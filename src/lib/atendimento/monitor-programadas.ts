@@ -3,6 +3,7 @@ import type { ConfigSecretaria } from './secretaria/config';
 import { politicaConsultaDia, textoLembreteDoDia } from './biblioteca/selecao';
 import { consultaSuspensa, situacaoConsulta } from './situacao-consulta';
 import { origemMensagem } from './secretaria/origem';
+import { bloqueioExplicitoDaEquipe } from './operacional/confirmacao';
 
 /**
  * Mensagens programadas da conta (próximas 36 h) para o painel de Automações, calculadas com as MESMAS regras das
@@ -48,14 +49,16 @@ export function programadasDaConta(casos: { id: string; nome: string; dados: Con
       const motivo = semRecibo ?? (foraJanela ? 'fora da janela do lembrete (8h–12h e até 30 min antes)' : !pol.permitido ? pol.motivo : !texto.ok ? (texto.detalhe ?? (texto.faltando?.length ? `falta ${texto.faltando.join(', ')}` : 'modelo indisponível')) : undefined);
       programadas.push({ conversaId: id, nome, tipo: 'lembrete', quando: quando.toISOString(), estado: motivo ? 'nao_sai' : 'prevista', ...(motivo ? { motivo } : {}) });
     }
-    // Confirmação de presença (antecedência configurada).
+    // Confirmação de presença 40 min antes (camada operacional, mesmas regras de `decidirConfirmacaoOperacional`;
+    // contato, permissões e canal aparecem no painel de Integrações → Automações críticas).
     const c40 = c.agenteAna?.confirmacao40;
     if (c40?.inicio === inicio && (c40.enviadoEm || c40.reservadoEm)) programadas.push({ conversaId: id, nome, tipo: 'confirmacao', quando: c40.enviadoEm ?? c40.reservadoEm ?? inicio, estado: 'enviada' });
     else {
       const previsto = new Date(t - config.confirmacaoAntecedenciaMin * 60000);
       const quando = previsto.getTime() < agora.getTime() ? agora : previsto;
-      const pol = politicaConsultaDia(c, inicio, 'confirmacao', quando);
-      const motivo = semRecibo ?? (c40?.inicio === inicio && c40.avisadoEm ? 'virou aviso para a equipe' : !pol.permitido ? pol.motivo : undefined);
+      const a = c.agenteAna;
+      const pendencia = a?.erro || a?.alteracaoConsulta === 'remarcar' || (a?.confirmacaoCancelamento && Date.parse(a.confirmacaoCancelamento.expira) > quando.getTime()) ? 'cancelamento/remarcação em andamento ou falha de agenda' : undefined;
+      const motivo = semRecibo ?? pendencia ?? (bloqueioExplicitoDaEquipe(c) ? 'conversa no modo Bloqueado definido pela equipe' : t - quando.getTime() <= 30 * 60000 ? 'menos de 30 min para a consulta: não sai atrasada' : undefined);
       programadas.push({ conversaId: id, nome, tipo: 'confirmacao', quando: quando.toISOString(), estado: motivo ? 'nao_sai' : 'prevista', ...(motivo ? { motivo } : {}) });
     }
   }

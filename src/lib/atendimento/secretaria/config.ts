@@ -36,7 +36,7 @@ export const FUNCIONALIDADES: Record<Funcionalidade, { titulo: string; descricao
   resposta_conversacional: { titulo: 'Atendimento conversacional', descricao: 'Atendimento inicial, qualificação, dúvidas autorizadas e coleta de dados (só no modo Automático).', camada: 'conversacional', maximo: 'automatico' },
   resposta_automacao: { titulo: 'Responder dentro de uma automação', descricao: 'Respostas curtas do cliente a uma automação ativa (ex.: "ok" na confirmação).', camada: 'operacional', maximo: 'automatico' },
   sugestao_interna: { titulo: 'Sugestões internas', descricao: 'Textos sugeridos para a equipe revisar; nunca saem sozinhos.', camada: 'interna', maximo: 'automatico' },
-  confirmacao_consulta: { titulo: 'Confirmação de presença', descricao: 'Texto oficial da confirmação da consulta do dia (padrão 2 h antes).', camada: 'operacional', maximo: 'automatico' },
+  confirmacao_consulta: { titulo: 'Confirmação de presença', descricao: 'Texto oficial da confirmação da consulta do dia (40 min antes).', camada: 'operacional', maximo: 'automatico' },
   lembrete_consulta: { titulo: 'Lembrete das 08:00', descricao: 'Lembrete do dia da consulta com SIM/NÃO.', camada: 'operacional', maximo: 'automatico' },
   reagendamento: { titulo: 'Reagendamento', descricao: 'Oferece horários verificados, confirma a escolha e só comunica sucesso com o recibo da agenda.', camada: 'operacional', maximo: 'automatico' },
   cancelamento: { titulo: 'Cancelamento autorizado', descricao: 'Cancela só com pedido explícito, confirmação posterior e recibo.', camada: 'operacional', maximo: 'automatico' },
@@ -102,8 +102,13 @@ export interface ConfigSecretaria {
    * 26/11/2026 (pedido da Dra.); desliga só com `false` explícito ou com a chave mestra do servidor.
    */
   ativa: boolean;
-  /** Antecedência da confirmação de presença, em minutos (padrão 2 h). */
+  /** Antecedência da confirmação de presença, em minutos (padrão 40 min, regra da Dra. de 27/11/2026). */
   confirmacaoAntecedenciaMin: number;
+  /**
+   * Quando a antecedência foi escolhida na tela. Valor gravado antes da regra dos 40 min (ex.: os 120 min padrão de
+   * 26/11) não vale mais; só conta escolha feita depois de `REGRA_CONFIRMACAO_40_DESDE`.
+   */
+  confirmacaoAntecedenciaDefinidaEm?: string | undefined;
   testeAutomacoes: TesteAutomacoes;
   permissoes: MatrizPermissoes;
   /** Minutos depois de uma mensagem da equipe em que automações não urgentes ficam adiadas. */
@@ -120,7 +125,10 @@ export interface ConfigSecretaria {
   atualizadoPor?: string | undefined;
 }
 
-export const ANTECEDENCIA_CONFIRMACAO_PADRAO_MIN = 120;
+/** Confirmação de consulta 40 min antes (10h → 9h20; 14h → 13h20; 16h30 → 15h50), pedido da Dra. em 27/11/2026. */
+export const ANTECEDENCIA_CONFIRMACAO_PADRAO_MIN = 40;
+/** Antecedência gravada antes desta data é configuração antiga em conflito com a regra dos 40 min e é ignorada. */
+export const REGRA_CONFIRMACAO_40_DESDE = '2026-11-27T20:00:00.000Z';
 
 export const CONFIG_SECRETARIA_PADRAO: ConfigSecretaria = {
   eventos: CONFIG_EVENTOS_PADRAO,
@@ -182,11 +190,14 @@ export function lerConfigSecretaria(salvo: unknown): ConfigSecretaria {
     diasConfirmacaoEvento: ev['diasConfirmacaoEvento'] === null || ev['diasConfirmacaoEvento'] === undefined ? null : inteiro(ev['diasConfirmacaoEvento'], 1, 15, 2),
     antecedenciaAudiencia: typeof ev['antecedenciaAudiencia'] === 'string' && ev['antecedenciaAudiencia'].trim() ? ev['antecedenciaAudiencia'].trim().slice(0, 60) : null,
   };
+  const definidaEm = typeof s['confirmacaoAntecedenciaDefinidaEm'] === 'string' && Number.isFinite(Date.parse(s['confirmacaoAntecedenciaDefinidaEm']))
+    && s['confirmacaoAntecedenciaDefinidaEm'] >= REGRA_CONFIRMACAO_40_DESDE ? s['confirmacaoAntecedenciaDefinidaEm'] : undefined;
   return {
     eventos,
     aprovacoesTexto,
     ativa: s['ativa'] !== false,
-    confirmacaoAntecedenciaMin: inteiro(s['confirmacaoAntecedenciaMin'], 30, 24 * 60, ANTECEDENCIA_CONFIRMACAO_PADRAO_MIN),
+    confirmacaoAntecedenciaMin: definidaEm ? inteiro(s['confirmacaoAntecedenciaMin'], 30, 24 * 60, ANTECEDENCIA_CONFIRMACAO_PADRAO_MIN) : ANTECEDENCIA_CONFIRMACAO_PADRAO_MIN,
+    ...(definidaEm ? { confirmacaoAntecedenciaDefinidaEm: definidaEm } : {}),
     // Sem número válido o modo de teste não liga (nunca vira "ninguém recebe nada" por engano silencioso).
     testeAutomacoes: { ativo: teste['ativo'] === true && numeroTeste.length >= 10 && numeroTeste.length <= 15, numero: numeroTeste.length >= 10 && numeroTeste.length <= 15 ? numeroTeste : null },
     permissoes,

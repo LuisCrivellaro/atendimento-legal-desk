@@ -19,7 +19,12 @@ export { ID_MONITOR, type EstadoMonitor, type ResultadoEtapa } from './monitor-e
 
 type Db = SupabaseClient<Database>;
 
-const ORCAMENTO_MS = 45000;
+/**
+ * Orçamento padrão do ciclo. Desde 29/11/2026 o monitor roda em segundo plano depois de responder ao agendador
+ * (`waitUntil`, ~30 s) e depois das automações críticas; antes eram 45 s dentro da requisição, que o job do
+ * Lovable corta em poucos segundos.
+ */
+const ORCAMENTO_MS = 22000;
 const HISTORICO = 24;
 
 function horaSP(agora: Date) {
@@ -152,7 +157,7 @@ export type ResultadoMonitor = EstadoMonitor | { ignorado: string };
  * Executa todas as automações dentro do orçamento de tempo e grava o estado. Justiça: etapas adiadas no ciclo anterior
  * rodam primeiro; cada etapa tem limite próprio; etapa adiada nunca é marcada como executada (mantém a data real).
  */
-export async function executarMonitorOperacional(db: Db, request: Request, agora = new Date(), opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; token?: string } = {}): Promise<ResultadoMonitor> {
+export async function executarMonitorOperacional(db: Db, request: Request, agora = new Date(), opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; token?: string; orcamentoMs?: number } = {}): Promise<ResultadoMonitor> {
   const token = opcoes.token ?? `${agora.getTime()}-${Math.random().toString(36).slice(2, 10)}`;
   if (!(await adquirirTrava(db, agora, token))) return { ignorado: 'outra execução do monitor em andamento' };
   try {
@@ -162,9 +167,10 @@ export async function executarMonitorOperacional(db: Db, request: Request, agora
   }
 }
 
-async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[] }): Promise<EstadoMonitor> {
+async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; orcamentoMs?: number }): Promise<EstadoMonitor> {
   const relogio = opcoes.relogio ?? (() => Date.now());
   const comeco = relogio();
+  const orcamento = opcoes.orcamentoMs ?? ORCAMENTO_MS;
   const anteriorRow = await db.from('ana_monitoramento').select('estado').eq('id', ID_MONITOR).maybeSingle();
   const anterior = (anteriorRow.data?.estado ?? undefined) as unknown as EstadoMonitor | undefined;
   const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
@@ -178,7 +184,8 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
     // Primeiro: com a IA pausada, testa a chave e retoma; as mensagens da pausa voltam à fila antes de 'recuperar-ana'.
     { nome: 'pausa-ia', executar: async () => (await import('./pausa-ia.server')).verificarPausaIA(db, agora) },
     { nome: 'agenda-projuris', executar: async () => { const r = await sincronizarConsultasProjuris(db, agora, opcoes.portasAgenda); projuris = r.ok ? 'ok' : 'falha'; if (!r.ok) throw new Error(r.erro); pendenciasAgenda = r.pendencias; return { vinculadas: r.vinculadas, atualizadas: r.atualizadas, suspensas: r.suspensas, retomadas: r.retomadas, pendencias: r.pendencias.length }; }, limiteMs: 25000 },
-    { nome: 'confirmacoes', executar: async () => (await import('./confirmacao-consulta.server')).enviarConfirmacoesConsulta(db, agora) },
+    // Confirmação 40 min antes e relatório do Fernando: camada operacional crítica (`operacional/camada.server.ts`),
+    // que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.
     { nome: 'lembretes', quando: () => (h >= 8 && h < 12 ? undefined : 'lembrete do dia só entre 8h e 12h ("Bom dia")'), executar: async () => (await import('./lembrete-consulta.server')).enviarLembretesConsulta(db, agora) },
     { nome: 'registro-consultas', executar: () => avisarRegistrosPendentes(db, agora) },
     { nome: 'eventos-processuais', executar: async () => (await import('./eventos-processuais.server')).enviarLembretesEventos(db, agora) },
@@ -189,11 +196,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
     { nome: 'vendedor', quando: () => aCada(30)('vendedor'), executar: async () => (await import('./vendedor.server')).enviarFollowupsVendedor(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'reservas-pendentes', executar: async () => ({ lancadas: await (await import('./projuris-agenda.server')).sincronizarReservasPendentes(db) }) },
     { nome: 'relatorio-diario', quando: () => (h >= 8 && h < 10 ? undefined : 'relatório só entre 8h e 10h'), executar: async () => (await import('./relatorio-diario.server')).enviarRelatorioDiario(db) as unknown as Promise<Record<string, unknown>> },
-    // Fila do advogado: varredura incremental de todas as conversas (passagem nova a cada 30 min, sem enviar nada).
-    { nome: 'reconciliar-advogado', limiteMs: 20000, executar: async () => { const r = await (await import('./reconciliacao-advogado.server')).reconciliarFilaAdvogado(db, agora, { inicioMinimo: new Date(agora.getTime() - 30 * 60000).toISOString(), limiteMs: 15000 }); return { completa: r.completa, ok: r.ok, analisadas: r.resumo.analisadas, pendentes: r.resumo.contagem.pendente, ambiguas: r.resumo.contagem.ambigua }; } },
-    // Pendências do advogado responsável (Fernando) nos horários configurados (padrão 09:00 e 16:00); reserva por horário.
-    // Exige reconciliação iniciada no próprio horário; sem ela espera e, no fim da janela, avisa que a lista não foi validada.
-    { nome: 'relatorio-advogado', limiteMs: 25000, quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), executar: async () => (await import('./relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora) as unknown as Promise<Record<string, unknown>> },
+    // Fila do advogado (sem enviar nada): verificação incremental das conversas alteradas e, com o tempo que sobrar,
+    // a passagem completa continua de onde parou (nova só 6 h depois da última terminada).
+    { nome: 'reconciliar-advogado', limiteMs: 12000, executar: async () => (await import('./reconciliacao-advogado.server')).manterReconciliacao(db, agora, { limiteMs: 10000 }) as unknown as Promise<Record<string, unknown>> },
   ];
   const resultados: Record<string, ResultadoEtapa> = {};
   // Justiça: as etapas adiadas por falta de tempo no ciclo anterior vão para a frente (ordem relativa preservada).
@@ -204,7 +209,7 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
     const previa = anterior?.etapas?.[e.nome];
     const pular = e.quando?.(agora, anterior);
     if (pular) { resultados[e.nome] = { ...(previa ?? { ok: true, executadoEm: '', duracaoMs: 0 }), adiada: undefined, pulada: pular }; continue; }
-    const restante = ORCAMENTO_MS - (inicio - comeco);
+    const restante = orcamento - (inicio - comeco);
     if (restante < MINIMO_RESTANTE_MS) {
       // Adiada não é executada: mantém a data e o resultado reais da última execução.
       resultados[e.nome] = { ...(previa ?? { ok: true, executadoEm: '', duracaoMs: 0 }), pulada: 'tempo do ciclo esgotado; roda primeiro no próximo ciclo', adiada: true };

@@ -31,6 +31,8 @@ export interface ReferenciaCanal {
   botoes?: { texto: string; dados: string }[];
   /** Entrada do WhatsApp aberta: qualquer número é aceito no envio (decidido no servidor). */
   entradaAberta?: boolean;
+  /** Chave da tarefa operacional (conferência no provedor antes de qualquer nova tentativa). */
+  referenceId?: string;
 }
 
 export interface AdaptadorCanal {

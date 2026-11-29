@@ -105,6 +105,14 @@ interface EnvioBase {
   contaMaster?: boolean;
   /** Secretaria digital: envio de uma automação; só sai se a reserva dessa automação ainda valer (conferência final). */
   automacaoId?: string | undefined;
+  /**
+   * Camada operacional (confirmação de consulta, desde 27/11/2026): independe da Anne conversacional. A conferência
+   * final exige só a reserva vigente desta automação e deste texto; modo da conversa, equipe atendendo e agente
+   * desligado não barram (esses são bloqueios da conversa, não do envio).
+   */
+  operacional?: boolean | undefined;
+  /** Chave da tarefa operacional, enviada ao provedor para a conferência antes de nova tentativa. */
+  referenceId?: string | undefined;
 }
 
 /** Destino WhatsApp da conversa: contato liberado e vinculado, restrições de produção e credenciais. Mesmo para texto e anexo. */
@@ -191,17 +199,20 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
       if(owner.error)throw new Error('Conversa indisponível.');
       const ws=await supabase.from('office_workspace').select('dados').eq('owner_id',owner.data.owner_id).maybeSingle();
       const state=ws.data?.dados as {automations?:{modoIA?:AIMode}}|undefined;
-      const { conferirReservaEnvio } = await import('./secretaria/operacional');
-      const conferencia=ws.error||!config.agente_ativo?{ok:false as const,motivo:'agente_desligado' as const}:conferirReservaEnvio(owner.data.dados as unknown as Conversa,{automacaoId:entrada.automacaoId,texto:entrada.texto},state?.automations?.modoIA??defaultAutomations.modoIA);
+      const { conferirReservaEnvio, conferirReservaOperacional } = await import('./secretaria/operacional');
+      const conferencia=entrada.operacional
+        ? conferirReservaOperacional(owner.data.dados as unknown as Conversa,{automacaoId:entrada.automacaoId,texto:entrada.texto})
+        : ws.error||!config.agente_ativo?{ok:false as const,motivo:'agente_desligado' as const}:conferirReservaEnvio(owner.data.dados as unknown as Conversa,{automacaoId:entrada.automacaoId,texto:entrada.texto},state?.automations?.modoIA??defaultAutomations.modoIA);
       if(!conferencia.ok){
         await auditar(supabase, ator, entrada.acao, 'Automação barrada na conferência final', 'bloqueado', conferencia.motivo);
         throw Object.assign(new Error('Automação barrada na conferência final; nada foi enviado.'),{code:'ana_envio_bloqueado'});
       }
     }
-    const resultado = await ultramsgAdapter.enviarTexto(contato.contato_externo, entrada.texto, { ...(entrada.horarios?.length ? { botoes: botoesHorarios(entrada.horarios) } : {}), entradaAberta });
+    const resultado = await ultramsgAdapter.enviarTexto(contato.contato_externo, entrada.texto, { ...(entrada.horarios?.length ? { botoes: botoesHorarios(entrada.horarios) } : {}), entradaAberta, ...(entrada.referenceId ? { referenceId: entrada.referenceId } : {}) });
     if (!resultado.ok) {
       await auditar(supabase, ator, entrada.acao, 'Falha no envio pelo WhatsApp', 'erro', resultado.erro);
-      throw new Error('O envio pelo WhatsApp não foi concluído. Nada foi registrado como enviado.');
+      // `ambiguo`: o provedor não respondeu (a mensagem pode ter saído) — quem chama nunca reenvia sem conferir.
+      throw Object.assign(new Error('O envio pelo WhatsApp não foi concluído. Nada foi registrado como enviado.'), { code: 'envio_canal_falhou', ambiguo: resultado.ambiguo === true, erroProvedor: resultado.erro ?? '' });
     }
     await auditar(supabase, ator, entrada.acao, resumoEnvio('whatsapp', contato.contato_externo, contato.telefone_ficticio, entrada.texto.length), 'sucesso');
     return { ok: true as const, simulado: false as const, canal: 'ultramsg' as const, idExterno: resultado.idExterno };
@@ -328,11 +339,11 @@ export const enviarAnexoCanal = createServerFn({ method: 'POST' })
   });
 
 /** Envio pelo sistema (agente/lembretes): só chamável no servidor, pronto para a fase 3. Ainda não usado. */
-export async function enviarMensagemSistema(deps: { supabase: Db; conversaId: string; texto: string; motivo: string; contatoEsperado?:string; horarios?: string[]; mensagemOrigem?:string; controleHumanoEm?:string|undefined; permitirEncaminhamento?:boolean; automacaoId?:string }) {
+export async function enviarMensagemSistema(deps: { supabase: Db; conversaId: string; texto: string; motivo: string; contatoEsperado?:string; horarios?: string[]; mensagemOrigem?:string; controleHumanoEm?:string|undefined; permitirEncaminhamento?:boolean; automacaoId?:string; operacional?: boolean; referenceId?: string }) {
   return enviarComRegras(
     deps.supabase,
     { nome: 'agente', perfil: 'sistema' },
-    { conversaId: deps.conversaId, acao: `sistema:${deps.motivo}`.slice(0, 60), texto: deps.texto,mensagemOrigem:deps.mensagemOrigem,controleHumanoEm:deps.controleHumanoEm,permitirEncaminhamento:deps.permitirEncaminhamento, ...(deps.contatoEsperado?{contatoEsperado:deps.contatoEsperado}:{}), ...(deps.horarios?.length?{horarios:deps.horarios}:{}), ...(deps.automacaoId?{automacaoId:deps.automacaoId}:{}) },
+    { conversaId: deps.conversaId, acao: `sistema:${deps.motivo}`.slice(0, 60), texto: deps.texto,mensagemOrigem:deps.mensagemOrigem,controleHumanoEm:deps.controleHumanoEm,permitirEncaminhamento:deps.permitirEncaminhamento, ...(deps.contatoEsperado?{contatoEsperado:deps.contatoEsperado}:{}), ...(deps.horarios?.length?{horarios:deps.horarios}:{}), ...(deps.automacaoId?{automacaoId:deps.automacaoId}:{}), ...(deps.operacional?{operacional:true}:{}), ...(deps.referenceId?{referenceId:deps.referenceId}:{}) },
   );
 }
 

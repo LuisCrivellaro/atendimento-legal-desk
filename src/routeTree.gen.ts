@@ -28,6 +28,7 @@ import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.
 import { Route as AuthenticatedContenciosoAndamentosRouteImport } from './routes/_authenticated/contencioso.andamentos'
 import { Route as AuthenticatedContenciosoProcessosRouteImport } from './routes/_authenticated/contencioso.processos'
 import { Route as AuthenticatedContenciosoProcessosCodigoRouteImport } from './routes/_authenticated/contencioso.processos_.$codigo'
+import { Route as ApiPublicAtendimentoAutomacoesOperacionaisRouteImport } from './routes/api/public/atendimento/automacoes-operacionais'
 import { Route as ApiPublicAtendimentoConfirmacaoConsultaRouteImport } from './routes/api/public/atendimento/confirmacao-consulta'
 import { Route as ApiPublicAtendimentoLembreteConsultaRouteImport } from './routes/api/public/atendimento/lembrete-consulta'
 import { Route as ApiPublicAtendimentoLembretesAtendimentoRouteImport } from './routes/api/public/atendimento/lembretes-atendimento'
@@ -140,6 +141,12 @@ const AuthenticatedContenciosoProcessosCodigoRoute =
     path: '/contencioso/processos/$codigo',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicAtendimentoAutomacoesOperacionaisRoute =
+  ApiPublicAtendimentoAutomacoesOperacionaisRouteImport.update({
+    id: '/api/public/atendimento/automacoes-operacionais',
+    path: '/api/public/atendimento/automacoes-operacionais',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicAtendimentoConfirmacaoConsultaRoute =
   ApiPublicAtendimentoConfirmacaoConsultaRouteImport.update({
     id: '/api/public/atendimento/confirmacao-consulta',
@@ -214,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/contencioso/andamentos': typeof AuthenticatedContenciosoAndamentosRoute
   '/contencioso/processos': typeof AuthenticatedContenciosoProcessosRoute
   '/contencioso/processos/$codigo': typeof AuthenticatedContenciosoProcessosCodigoRoute
+  '/api/public/atendimento/automacoes-operacionais': typeof ApiPublicAtendimentoAutomacoesOperacionaisRoute
   '/api/public/atendimento/confirmacao-consulta': typeof ApiPublicAtendimentoConfirmacaoConsultaRoute
   '/api/public/atendimento/lembrete-consulta': typeof ApiPublicAtendimentoLembreteConsultaRoute
   '/api/public/atendimento/lembretes-atendimento': typeof ApiPublicAtendimentoLembretesAtendimentoRoute
@@ -243,6 +251,7 @@ export interface FileRoutesByTo {
   '/contencioso/andamentos': typeof AuthenticatedContenciosoAndamentosRoute
   '/contencioso/processos': typeof AuthenticatedContenciosoProcessosRoute
   '/contencioso/processos/$codigo': typeof AuthenticatedContenciosoProcessosCodigoRoute
+  '/api/public/atendimento/automacoes-operacionais': typeof ApiPublicAtendimentoAutomacoesOperacionaisRoute
   '/api/public/atendimento/confirmacao-consulta': typeof ApiPublicAtendimentoConfirmacaoConsultaRoute
   '/api/public/atendimento/lembrete-consulta': typeof ApiPublicAtendimentoLembreteConsultaRoute
   '/api/public/atendimento/lembretes-atendimento': typeof ApiPublicAtendimentoLembretesAtendimentoRoute
@@ -274,6 +283,7 @@ export interface FileRoutesById {
   '/_authenticated/contencioso/andamentos': typeof AuthenticatedContenciosoAndamentosRoute
   '/_authenticated/contencioso/processos': typeof AuthenticatedContenciosoProcessosRoute
   '/_authenticated/contencioso/processos_/$codigo': typeof AuthenticatedContenciosoProcessosCodigoRoute
+  '/api/public/atendimento/automacoes-operacionais': typeof ApiPublicAtendimentoAutomacoesOperacionaisRoute
   '/api/public/atendimento/confirmacao-consulta': typeof ApiPublicAtendimentoConfirmacaoConsultaRoute
   '/api/public/atendimento/lembrete-consulta': typeof ApiPublicAtendimentoLembreteConsultaRoute
   '/api/public/atendimento/lembretes-atendimento': typeof ApiPublicAtendimentoLembretesAtendimentoRoute
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/contencioso/andamentos'
     | '/contencioso/processos'
     | '/contencioso/processos/$codigo'
+    | '/api/public/atendimento/automacoes-operacionais'
     | '/api/public/atendimento/confirmacao-consulta'
     | '/api/public/atendimento/lembrete-consulta'
     | '/api/public/atendimento/lembretes-atendimento'
@@ -334,6 +345,7 @@ export interface FileRouteTypes {
     | '/contencioso/andamentos'
     | '/contencioso/processos'
     | '/contencioso/processos/$codigo'
+    | '/api/public/atendimento/automacoes-operacionais'
     | '/api/public/atendimento/confirmacao-consulta'
     | '/api/public/atendimento/lembrete-consulta'
     | '/api/public/atendimento/lembretes-atendimento'
@@ -364,6 +376,7 @@ export interface FileRouteTypes {
     | '/_authenticated/contencioso/andamentos'
     | '/_authenticated/contencioso/processos'
     | '/_authenticated/contencioso/processos_/$codigo'
+    | '/api/public/atendimento/automacoes-operacionais'
     | '/api/public/atendimento/confirmacao-consulta'
     | '/api/public/atendimento/lembrete-consulta'
     | '/api/public/atendimento/lembretes-atendimento'
@@ -381,6 +394,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiPublicAtendimentoAutomacoesOperacionaisRoute: typeof ApiPublicAtendimentoAutomacoesOperacionaisRoute
   ApiPublicAtendimentoConfirmacaoConsultaRoute: typeof ApiPublicAtendimentoConfirmacaoConsultaRoute
   ApiPublicAtendimentoLembreteConsultaRoute: typeof ApiPublicAtendimentoLembreteConsultaRoute
   ApiPublicAtendimentoLembretesAtendimentoRoute: typeof ApiPublicAtendimentoLembretesAtendimentoRoute
@@ -527,6 +541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedContenciosoProcessosCodigoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/atendimento/automacoes-operacionais': {
+      id: '/api/public/atendimento/automacoes-operacionais'
+      path: '/api/public/atendimento/automacoes-operacionais'
+      fullPath: '/api/public/atendimento/automacoes-operacionais'
+      preLoaderRoute: typeof ApiPublicAtendimentoAutomacoesOperacionaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/atendimento/confirmacao-consulta': {
       id: '/api/public/atendimento/confirmacao-consulta'
       path: '/api/public/atendimento/confirmacao-consulta'
@@ -640,6 +661,8 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiPublicAtendimentoAutomacoesOperacionaisRoute:
+    ApiPublicAtendimentoAutomacoesOperacionaisRoute,
   ApiPublicAtendimentoConfirmacaoConsultaRoute:
     ApiPublicAtendimentoConfirmacaoConsultaRoute,
   ApiPublicAtendimentoLembreteConsultaRoute:

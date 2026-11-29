@@ -41,6 +41,17 @@ export function vincularEco(c: Conversa, texto: string, idWhatsApp: string, agor
   return { ...c, mensagens: c.mensagens.map((m, i) => i === alvo ? { ...m, idWhatsApp } : m) };
 }
 
+/**
+ * Eco de uma confirmação de consulta reservada por uma tarefa operacional e ainda sem recibo gravado: prova de que a
+ * mensagem saiu (a execução pode ter caído entre o envio e a gravação). Nunca vale para outro texto.
+ */
+export function ecoDaConfirmacao(c: Pick<Conversa, 'agenteAna'>, texto: string): boolean {
+  const c40 = c.agenteAna?.confirmacao40;
+  if (!c40?.tarefa || !c40.reservadoEm || c40.enviadoEm || c40.ecoEm || !c40.texto) return false;
+  const corpo = normalizar(texto), n = normalizar(c40.texto);
+  return !!n && (corpo === n || corpo.startsWith(n));
+}
+
 /** Aplica o recibo sem voltar atrás (lida não volta a entregue) e nunca promove mensagem simulada ou sem envio. */
 export function aplicarAck(c: Conversa, idWhatsApp: string, status: StatusRecibo): Conversa | undefined {
   if (!idWhatsApp) return undefined;

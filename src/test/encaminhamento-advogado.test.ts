@@ -203,14 +203,16 @@ describe('relatório ao advogado: texto, horários e fuso', () => {
       '📱 WhatsApp: +55 11 99000-0001',
       '💬 Solicitação: Ainda não informada (o cliente só cumprimentou).',
       '📂 Processo: Não identificado',
-      '🕐 Aguardando desde: 24/11/2026 16:10',
+      '📊 Status: Aguardando atendimento',
+      '🕐 Aguardando desde: 24/11/2026 16:10 (há 1 dia e 16 h)',
       '🔗 Conversa: https://atendimento-legal-desk.lovable.app/atendimento?conversa=b',
       '━━━━━━━━━━━━━━━━',
       '👤 Cliente: Marina Fictícia Souza',
       '📱 WhatsApp: +55 11 99000-0001',
       '💬 Solicitação: Quero falar com a Dra. sobre a audiência',
       '📂 Processo: nº 1000001-11.2026.5.02.0001 · TRT-2',
-      '🕐 Aguardando desde: 26/11/2026 08:30',
+      '📊 Status: Aguardando atendimento',
+      '🕐 Aguardando desde: 26/11/2026 08:30 (há 30 min)',
       '🔗 Conversa: https://atendimento-legal-desk.lovable.app/atendimento?conversa=a',
       '━━━━━━━━━━━━━━━━',
       'Por gentileza, realize o atendimento dos clientes listados acima.',
@@ -355,11 +357,62 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(enviar).toHaveBeenCalledTimes(1);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))?.estado).toBe('incerto');
   });
-  it('planos: reserva vencida sem desfecho vira incerto; esgotadas as tentativas, pula', () => {
+  it('planos: reserva vencida ou incerta é conferida no provedor; intervalo progressivo; esgotadas ou definitiva, pula', () => {
     expect(planoRelatorio(undefined)).toBe('reservar');
-    expect(planoRelatorio({ estado: 'enviando', tentativas: 1, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:05:00Z'))).toBe('marcar_incerto');
-    expect(planoRelatorio({ estado: 'falhou', tentativas: 3, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T13:00:00Z'))).toBe('pular');
+    expect(planoRelatorio({ estado: 'enviando', tentativas: 1, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:05:00Z'))).toBe('conferir');
+    expect(planoRelatorio({ estado: 'enviando', tentativas: 1, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:01:00Z'))).toBe('pular');
+    expect(planoRelatorio({ estado: 'incerto', tentativas: 1, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:01:00Z'))).toBe('conferir');
+    expect(planoRelatorio({ estado: 'incerto', tentativas: 1, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z', conferidoEm: '2026-11-26T12:01:00Z' }, new Date('2026-11-26T12:03:00Z'))).toBe('pular');
+    // 1ª falha: 5 min; 2ª: 10 min; 3ª: 15 min (intervalo progressivo).
+    expect(planoRelatorio({ estado: 'falhou', tentativas: 2, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:09:00Z'))).toBe('pular');
+    expect(planoRelatorio({ estado: 'falhou', tentativas: 2, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T12:10:00Z'))).toBe('retentar');
+    expect(planoRelatorio({ estado: 'falhou', tentativas: 5, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T13:00:00Z'))).toBe('pular');
+    expect(planoRelatorio({ estado: 'falhou', tentativas: 1, definitiva: true, reservadoEm: '', ultimaTentativa: '2026-11-26T12:00:00Z' }, new Date('2026-11-26T13:00:00Z'))).toBe('pular');
     expect(planoRelatorio({ estado: 'enviado', tentativas: 1, reservadoEm: '', ultimaTentativa: '' })).toBe('pular');
+  });
+  it('envio incerto: conferido no UltraMsg; localizado não reenvia; "não saiu" confirmado libera uma nova tentativa', async () => {
+    const NOVE = new Date('2026-11-26T12:00:00Z');
+    const b = bancoFalso([casoPendente('a')]);
+    const enviar = vi.fn().mockResolvedValueOnce({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }).mockResolvedValueOnce({ ok: true, idExterno: 'w3' });
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    const id = idRelatorio('5511991737442', '2026-11-26', '09:00');
+    // Só o cabeçalho (sem dado de cliente) fica gravado para a conferência.
+    expect(b.monitor.get(id)).toMatchObject({ estado: 'incerto', inicioTexto: expect.stringMatching(/^📋 ATENDIMENTOS PENDENTES — CS LAWYERS\n/) });
+    const conferir = vi.fn(async () => ({ estado: 'ausente' as const }));
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 60000), { enviar, reconciliar: VERIFICADA, conferir });
+    expect(conferir).toHaveBeenCalledWith(expect.objectContaining({ numero: '5511991737442', texto: expect.stringMatching(/^📋 ATENDIMENTOS PENDENTES/) }));
+    expect(b.monitor.get(id)).toMatchObject({ estado: 'falhou' });
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 2 * 60000), { enviar, reconciliar: VERIFICADA });
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(b.monitor.get(id)).toMatchObject({ estado: 'enviado', tentativas: 2 });
+    // Outro horário: incerto localizado na lista do provedor vira enviado sem reenvio.
+    const c = bancoFalso([casoPendente('a')]);
+    const enviar2 = vi.fn(async () => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
+    await enviarRelatoriosAdvogado(c.db, NOVE, { enviar: enviar2, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(c.db, new Date(NOVE.getTime() + 60000), { enviar: enviar2, reconciliar: VERIFICADA, conferir: async () => ({ estado: 'encontrada' as const, idExterno: 'uid-7' }) });
+    expect(enviar2).toHaveBeenCalledOnce();
+    expect(c.monitor.get(id)).toMatchObject({ estado: 'enviado', idExterno: 'uid-7' });
+  });
+  it('falha definitiva do provedor (HTTP 400): sem nova tentativa', async () => {
+    const NOVE = new Date('2026-11-26T12:00:00Z');
+    const b = bancoFalso([casoPendente('a')]);
+    const enviar = vi.fn(async () => ({ ok: false, erro: 'UltraMsg recusou o envio (HTTP 400).' }));
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 30 * 60000), { enviar, reconciliar: VERIFICADA });
+    expect(enviar).toHaveBeenCalledOnce();
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'falhou', definitiva: true });
+  });
+  it('verificação da fila não terminou: espera no máximo 10 min depois do horário e sai avisando (nunca "nenhum cliente")', async () => {
+    const NOVE = new Date('2026-11-26T12:00:00Z');
+    const b = bancoFalso([]);
+    const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
+    const incompleta = async () => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação das conversas alteradas não terminou a tempo' });
+    expect(await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 5 * 60000), { enviar, reconciliar: incompleta })).toMatchObject({ aguardandoVerificacao: 1 });
+    expect(enviar).not.toHaveBeenCalled();
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 10 * 60000), { enviar, reconciliar: incompleta });
+    expect(enviar).toHaveBeenCalledOnce();
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar a lista completa/);
+    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/não há clientes aguardando/);
   });
   it('destinatário exclusivo: número de contato de cliente é bloqueado; configuração própria troca o destino', async () => {
     const bloqueio = bancoFalso([casoPendente('a', '5511991737442')]);
@@ -373,9 +426,15 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total de clientes pendentes: 1/);
     expect(enviar.mock.calls[1]?.[1]).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
   });
-  it('roda pelo monitor de 5 minutos (servidor, sem navegador): etapa registrada', () => {
-    const fonte = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/monitor-operacional.server.ts'), 'utf8');
-    expect(fonte).toMatch(/nome: 'relatorio-advogado'[^\n]+enviarRelatoriosAdvogado\(db, agora\)/);
+  it('roda na camada operacional crítica (job de 1 min e monitor de 5 min, servidor, sem navegador)', () => {
+    const camada = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/operacional/camada.server.ts'), 'utf8');
+    expect(camada).toMatch(/nome: 'relatorio-fernando'/);
+    expect(camada).toMatch(/enviarRelatoriosAdvogado\(db, agora, opcoes\.relatorio\)/);
+    for (const rota of ['automacoes-operacionais', 'monitorar-ana']) {
+      const fonte = readFileSync(path.join(process.cwd(), `src/routes/api/public/atendimento/${rota}.ts`), 'utf8');
+      expect(fonte).toMatch(/executarCamadaOperacional\(supabaseAdmin/);
+      expect(fonte).toMatch(/executarDepoisDeResponder\(request/);
+    }
   });
 });
 

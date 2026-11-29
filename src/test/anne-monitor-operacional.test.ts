@@ -24,6 +24,7 @@ vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: moc
 const SP = (hhmm: string, dia = '2026-11-25') => new Date(`${dia}T${hhmm}:00-03:00`);
 const iso = (hhmm: string, dia = '2026-11-25') => SP(hhmm, dia).toISOString();
 const CONTATO = '5511900000001';
+const SEM_ESPERA = { esperar: async () => undefined, conferir: async () => ({ estado: 'indeterminado' as const, motivo: 'teste' }) };
 const base = conversas[0] as Conversa;
 
 function conversa(extra: Partial<Conversa> = {}, agente: Partial<NonNullable<Conversa['agenteAna']>> = {}): Conversa {
@@ -162,7 +163,7 @@ describe('sincronização com a agenda oficial (planejamento puro)', () => {
 });
 
 describe('consulta criada no ProJuris: sincronização, confirmação e cancelamento verificado', () => {
-  it('vincula, a confirmação de 2 h sai com o texto oficial e não repete; eventos duplicados não duplicam nada', async () => {
+  it('vincula, a confirmação de 40 min sai com o texto oficial e não repete; eventos duplicados não duplicam nada', async () => {
     const { db, ler } = criarDb({ 'c-1': conversa() });
     const portas: PortasAgendaMonitor = { listar: async () => [compromisso(701, iso('14:30'))], situacao: async () => 'ativo' };
     expect(await sincronizarConsultasProjuris(db, SP('09:00'), portas)).toMatchObject({ ok: true, vinculadas: 1 });
@@ -171,8 +172,8 @@ describe('consulta criada no ProJuris: sincronização, confirmação e cancelam
     expect(c.consultaAgendada).toBe(iso('14:30'));
     expect(c.agenteAna?.reservaCalendar).toMatchObject({ id: 'pj:701', origem: 'projuris_sincronizado' });
     expect(c.timeline.filter(t => /reconhecida por telefone/.test(t.evento))).toHaveLength(1);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(1);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:35'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(1);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:55'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).toHaveBeenCalledOnce();
     expect(mocks.enviar.mock.calls[0]?.[0].texto).toContain('às 14h30');
   });
@@ -182,8 +183,8 @@ describe('consulta criada no ProJuris: sincronização, confirmação e cancelam
     await sincronizarConsultasProjuris(db, SP('09:00'), { listar: async () => [compromisso(702, iso('14:30'))] });
     await sincronizarConsultasProjuris(db, SP('10:00'), { listar: async () => [compromisso(702, iso('16:00'))] });
     expect(ler().consultaAgendada).toBe(iso('16:00'));
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
-    expect((await enviarConfirmacoesConsulta(db, SP('14:00'))).enviados).toBe(1);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('15:20'), undefined, SEM_ESPERA)).enviados).toBe(1);
     expect(mocks.enviar.mock.calls[0]?.[0].texto).toContain('às 16h');
   });
 
@@ -196,13 +197,13 @@ describe('consulta criada no ProJuris: sincronização, confirmação e cancelam
     expect(c.consultaAgendada).toBe(iso('14:30'));
     expect(situacaoConsulta(c).estado).toBe('agendada');
     expect(c.avisosEquipe?.filter(a => a.id === `agenda-suspensa:${iso('14:30')}` && a.prioridade)).toHaveLength(1);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).not.toHaveBeenCalled();
-    // Equipe reabre o compromisso no ProJuris: as automações voltam sozinhas.
-    expect(await sincronizarConsultasProjuris(db, SP('12:00'), { listar: async () => [compromisso(703, iso('14:30'))] })).toMatchObject({ retomadas: 1 });
+    // Equipe reabre o compromisso no ProJuris: as automações voltam sozinhas (ainda dentro do prazo).
+    expect(await sincronizarConsultasProjuris(db, SP('13:51'), { listar: async () => [compromisso(703, iso('14:30'))] })).toMatchObject({ retomadas: 1 });
     expect(ler().agenteAna?.consultaSuspensa).toBeUndefined();
     expect(ler().avisosEquipe?.find(a => a.id === `agenda-suspensa:${iso('14:30')}`)?.resolvidoEm).toBeTruthy();
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(1);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:52'), undefined, SEM_ESPERA)).enviados).toBe(1);
   });
 
   it('compromisso concluído depois do início (consulta aconteceu): nada muda, a equipe registra realizada/ausência', async () => {
@@ -287,7 +288,7 @@ describe('monitor operacional central', () => {
     const portas: PortasAgendaMonitor = { listar: async () => [compromisso(801, iso('14:30'))] };
     const etapas = (agora: Date) => [
       { nome: 'agenda-projuris', executar: async () => sincronizarConsultasProjuris(db, agora, portas) },
-      { nome: 'confirmacoes', executar: () => enviarConfirmacoesConsulta(db, agora) },
+      { nome: 'confirmacoes', executar: () => enviarConfirmacoesConsulta(db, agora, undefined, SEM_ESPERA) },
       { nome: 'lembretes', executar: () => enviarLembretesConsulta(db, agora) },
     ];
     await executarMonitorOperacional(db, new Request('http://localhost'), SP('09:00'), { etapas: etapas(SP('09:00')) });
@@ -300,8 +301,8 @@ describe('monitor operacional central', () => {
     expect(estado).toMatchObject({ ok: true, ultimaExecucao: SP('09:10').toISOString(), proximaPrevista: SP('09:15').toISOString() });
     expect(estado.etapas['agenda-projuris']).toMatchObject({ ok: true });
     expect(estado.historico).toHaveLength(3);
-    // Presença: lembrete enviado às 9h05 → a confirmação das 12h30 respeita a política (sem redundância de 90 min, sai).
-    const tarde = est(await executarMonitorOperacional(db, new Request('http://localhost'), SP('12:30'), { etapas: etapas(SP('12:30')) }));
+    // Lembrete enviado às 9h05 e a confirmação sai 40 min antes (13h50), sem navegador.
+    const tarde = est(await executarMonitorOperacional(db, new Request('http://localhost'), SP('13:50'), { etapas: etapas(SP('13:50')) }));
     expect(tarde.etapas['confirmacoes']?.resumo).toMatchObject({ enviados: 1 });
   });
 
@@ -367,7 +368,7 @@ describe('monitor operacional central', () => {
     let t = 0;
     const ordem: string[] = [];
     const etapas = [{ nome: 'a', executar: async () => { ordem.push('a'); return {}; } }, { nome: 'b', executar: async () => { ordem.push('b'); return {}; } }];
-    const r = est(await executarMonitorOperacional(db, new Request('http://localhost'), SP('09:00'), { relogio: () => (t += 30000), etapas }));
+    const r = est(await executarMonitorOperacional(db, new Request('http://localhost'), SP('09:00'), { relogio: () => (t += 30000), etapas, orcamentoMs: 45000 }));
     expect(r.etapas['a']?.ok).toBe(true);
     expect(r.etapas['b']).toMatchObject({ adiada: true, executadoEm: '', pulada: expect.stringMatching(/tempo do ciclo/) });
     expect(r.adiadas).toEqual(['b']);
@@ -397,14 +398,17 @@ describe('mensagens programadas do painel', () => {
     const r = programadasDaConta([{ id: 'c-1', nome: 'Maria Teste', dados: marcada }], config, SP('07:00'));
     expect(r.programadas).toEqual([
       expect.objectContaining({ tipo: 'lembrete', estado: 'prevista', quando: SP('08:00').toISOString() }),
-      expect.objectContaining({ tipo: 'confirmacao', estado: 'prevista', quando: SP('12:30').toISOString() }),
+      expect.objectContaining({ tipo: 'confirmacao', estado: 'prevista', quando: SP('13:50').toISOString() }),
     ]);
+    // Presença confirmada pelo lembrete: a confirmação de 40 min continua prevista (regra da Dra. de 27/11/2026).
     const confirmada = { ...marcada, agenteAna: { ...marcada.agenteAna, lembreteConsulta: { inicio: iso('14:30'), enviadoEm: iso('08:00'), confirmadoEm: iso('08:10') } } };
     const depois = programadasDaConta([{ id: 'c-1', nome: 'Maria Teste', dados: confirmada }], config, SP('09:00'));
     expect(depois.programadas).toEqual([
       expect.objectContaining({ tipo: 'lembrete', estado: 'enviada' }),
-      expect.objectContaining({ tipo: 'confirmacao', estado: 'nao_sai', motivo: 'cliente já confirmou presença pelo lembrete' }),
+      expect.objectContaining({ tipo: 'confirmacao', estado: 'prevista', quando: SP('13:50').toISOString() }),
     ]);
+    const bloqueada = aplicarModo(marcada, 'bloqueado', { tipo: 'equipe' }, SP('07:00'));
+    expect(programadasDaConta([{ id: 'c-1', nome: 'Maria Teste', dados: bloqueada }], config, SP('09:00')).programadas.find(p => p.tipo === 'confirmacao')).toMatchObject({ estado: 'nao_sai', motivo: 'conversa no modo Bloqueado definido pela equipe' });
     const tarde = programadasDaConta([{ id: 'c-1', nome: 'Maria Teste', dados: marcada }], config, SP('13:00'));
     expect(tarde.programadas.find(p => p.tipo === 'lembrete')).toMatchObject({ estado: 'nao_sai', motivo: expect.stringMatching(/janela do lembrete/) });
   });
@@ -419,8 +423,10 @@ describe('independência das camadas', () => {
     mocks.enviar.mockClear();
     const b = criarDb({ 'c-1': bloqueada });
     expect((await enviarLembretesConsulta(b.db, SP('08:00'))).enviados).toBe(0);
-    expect((await enviarConfirmacoesConsulta(b.db, SP('12:30'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(b.db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).not.toHaveBeenCalled();
+    // Híbrido (equipe conduz): a confirmação de 40 min sai.
+    expect((await enviarConfirmacoesConsulta(a.db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(1);
   });
 
   it('automação desligada individualmente (lembrete/confirmação) não envia mesmo com a conversa no Automático', async () => {
@@ -428,7 +434,7 @@ describe('independência das camadas', () => {
     const desligada = { ...defaultState, secretaria: { ativa: true, permissoes: { confirmacao_consulta: 'desligado', lembrete_consulta: 'desligado' } } } as OfficeState;
     const { db } = criarDb({ 'c-1': marcada }, { workspace: desligada });
     expect((await enviarLembretesConsulta(db, SP('08:00'))).enviados).toBe(0);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).not.toHaveBeenCalled();
   });
 

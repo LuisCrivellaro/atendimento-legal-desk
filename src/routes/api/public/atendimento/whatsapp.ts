@@ -12,7 +12,7 @@ import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendan
 import { decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, mensagemDoSistema } from '@/lib/atendimento/entrada-whatsapp';
 import type { Conversa } from '@/lib/mock-data';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
-import { aplicarAck, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
+import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
@@ -90,6 +90,12 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
   if (sistema(conversa)) {
     // Eco de envio do sistema (equipe pelo Manager ou Anne): guarda o id do WhatsApp para os recibos de entrega/leitura.
     if (vincularEco(conversa, texto, data.id)) await atualizarConversa(admin, conversaId, c => vincularEco(c, texto, data.id) ?? c).catch(() => undefined);
+    // Confirmação de consulta reservada e ainda sem recibo gravado: o eco prova que saiu (a execução pode ter caído
+    // antes de gravar). A tarefa operacional usa isso para nunca reenviar.
+    if (ecoDaConfirmacao(conversa, texto)) await atualizarConversa(admin, conversaId, c => {
+      const c40 = c.agenteAna?.confirmacao40;
+      return c40 && ecoDaConfirmacao(c, texto) ? { ...c, agenteAna: { ...c.agenteAna, confirmacao40: { ...c40, ecoEm: new Date().toISOString(), idWhatsApp: data.id } } } : c;
+    }).catch(() => undefined);
     return Response.json({ ok: true, sistema: true });
   }
   const agora = new Date(timestampWhatsApp(data.timestamp));

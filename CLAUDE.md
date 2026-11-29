@@ -43,6 +43,20 @@ Regras de tamanho: texto 13–14px, secundário 12–13px (nunca abaixo de 12px)
 24px (EB Garamond), botões 32–36px, campos 36px, raio 6–8px, espaçamento em múltiplos de 4px. Nada de zoom ou escala
 global. No Atendimento a conversa é o elemento central; os avisos críticos nunca ficam escondidos.
 
+## Automações críticas da Anne (27–29/11/2026)
+
+Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `docs/AUTOMATIONS_ARCHITECTURE.md` e
+`docs/AUTOMATIONS_QA.md`. Regras que valem daqui em diante:
+- O job agendado do Lovable corta a chamada em poucos segundos: rota de agendador responde 202 e termina em segundo
+  plano (`operacional/segundo-plano.ts`), com menos de ~30 s de trabalho. Nada de ciclo longo dentro da requisição.
+- Confirmação e relatório são camada operacional: não param por Anne desligada, IA pausada, equipe atendendo ou
+  modo Humano/Híbrido; param por contato bloqueado/não vinculado, consulta cancelada/remarcada, modo de teste,
+  instrução, permissão, modo Bloqueado da equipe e WhatsApp desligado.
+- Toda mensagem automática crítica tem tarefa com chave idempotente; nunca reenviar falha incerta sem conferir no
+  UltraMsg; "entregue" só com recibo.
+- Status em 29/11/2026: pronto e testado localmente, **não publicado**; falta o job de 1 min no Lovable e a
+  verificação em produção (painel Integrações → Automações críticas).
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

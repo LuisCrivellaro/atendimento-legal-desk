@@ -166,6 +166,20 @@ export function conferirReservaEnvio(c: Conversa, envio: { automacaoId: string; 
   return { ok: true };
 }
 
+/**
+ * Conferência final da camada operacional (confirmação de consulta): só a reserva desta automação e deste texto,
+ * recente. Modo da conversa, equipe atendendo e agente desligado são da camada conversacional e não barram;
+ * bloqueios específicos de envio (contato bloqueado ou não liberado, modo de teste, instrução, administração) já
+ * foram conferidos pela rotina e pela camada de envio (destino liberado e vinculado).
+ */
+export function conferirReservaOperacional(c: Conversa, envio: { automacaoId: string; texto: string }, agora = new Date()): { ok: true } | { ok: false; motivo: CodigoMotivo } {
+  const r = c.agenteAna?.secretaria?.envio;
+  if (!r || r.automacaoId !== envio.automacaoId || r.texto !== envio.texto) return { ok: false, motivo: 'automacao_invalida' };
+  const desde = Date.parse(r.desde);
+  if (!Number.isFinite(desde) || desde + VALIDADE_RESERVA_MS < agora.getTime()) return { ok: false, motivo: 'automacao_invalida' };
+  return { ok: true };
+}
+
 function registrarEnviada(c: Conversa, automacaoId: string, texto: string, idExterno: string | undefined, agora: Date, canal: string, mensagemOrigem?: string): Conversa {
   const msg: Mensagem = newMessage(texto, { autor: AUTOR_AUTOMACAO, canal, automacaoKey: automacaoId, status: 'enviada', ...(idExterno ? { idExterno } : {}), ...(mensagemOrigem ? { respostaAnaDe: mensagemOrigem } : {}) });
   const s = c.agenteAna?.secretaria;

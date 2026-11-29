@@ -42,9 +42,9 @@ export function textoComOpcoes(texto: string, botoes?: { texto: string; dados?: 
   return `${texto}\n\n${faltam.map(b => `• ${b.texto.replace(/^🗓️\s*/u, '')}`).join('\n')}`;
 }
 
-export async function enviarTextoUltramsg(numero: string, texto: string, cred: { instancia: string; token: string }, entradaAberta = false): Promise<ResultadoEnvio> {
+export async function enviarTextoUltramsg(numero: string, texto: string, cred: { instancia: string; token: string }, entradaAberta = false, referenceId?: string): Promise<ResultadoEnvio> {
   if (!numeroWhatsAppAtendido(numero, entradaAberta)) return { ok: false, erro: 'Número não autorizado nesta fase de produção.' };
-  return enviarSemLista(numero, texto, cred);
+  return enviarSemLista(numero, texto, cred, referenceId);
 }
 
 /**
@@ -57,7 +57,11 @@ export async function enviarTextoRevisora(texto: string, env: Record<string, str
   return enviarSemLista(revisora, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' });
 }
 
-async function enviarSemLista(numero: string, texto: string, cred: { instancia: string; token: string }): Promise<ResultadoEnvio> {
+/**
+ * `referenceId`: identificador da tarefa operacional enviado junto (o UltraMsg o devolve na lista de mensagens nas
+ * versões que o aceitam; se for ignorado, a conferência usa destino + texto). Nunca leva dado de cliente.
+ */
+async function enviarSemLista(numero: string, texto: string, cred: { instancia: string; token: string }, referenceId?: string): Promise<ResultadoEnvio> {
   if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
   const ctrl = new AbortController();
   const limite = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -65,7 +69,7 @@ async function enviarSemLista(numero: string, texto: string, cred: { instancia: 
     const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/messages/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: cred.token, to: `+${numeroWhatsApp(numero)}`, body: texto }).toString(),
+      body: new URLSearchParams({ token: cred.token, to: `+${numeroWhatsApp(numero)}`, body: texto, ...(referenceId ? { referenceId: referenceId.slice(0, 100) } : {}) }).toString(),
       signal: ctrl.signal,
     });
     const corpo = (await r.json().catch(() => undefined)) as { sent?: string | boolean; id?: string | number; error?: unknown } | undefined;
@@ -82,10 +86,45 @@ async function enviarSemLista(numero: string, texto: string, cred: { instancia: 
  * Relatório ao advogado responsável (encaminhamentos): só o número da configuração central, celular brasileiro
  * completo; nunca grupo nem lista. Mesmo envio da revisora, fora da lista de clientes liberados.
  */
-export async function enviarTextoResponsavel(numero: string, texto: string, env: Record<string, string | undefined> = process.env): Promise<ResultadoEnvio> {
+export async function enviarTextoResponsavel(numero: string, texto: string, env: Record<string, string | undefined> = process.env, referenceId?: string): Promise<ResultadoEnvio> {
   const destino = whatsappResponsavelValido(numero);
   if (!destino) return { ok: false, erro: 'WhatsApp do responsável inválido.' };
-  return enviarSemLista(destino, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' });
+  return enviarSemLista(destino, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' }, referenceId);
+}
+
+/**
+ * Envio de TESTE pelo painel de automações: só o número de teste configurado pela administração
+ * (`secretaria.testeAutomacoes.numero`) ou o WhatsApp do responsável; quem chama confere que não é contato de cliente.
+ */
+export async function enviarTextoTesteAutorizado(numero: string, texto: string, env: Record<string, string | undefined> = process.env): Promise<ResultadoEnvio> {
+  const d = numeroWhatsApp(numero);
+  if (d.length < 12 || d.length > 13 || !d.startsWith('55')) return { ok: false, erro: 'Número de teste inválido (use 55 + DDD + número).' };
+  return enviarSemLista(d, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' });
+}
+
+/** Lista recente de mensagens do provedor (conferência antes de nova tentativa) e estado da instância. */
+export async function lerMensagensRecentesUltramsg(env: Record<string, string | undefined> = process.env): Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string }> {
+  const inst = env['ULTRAMSG_INSTANCE_ID']?.trim(), token = env['ULTRAMSG_TOKEN']?.trim();
+  if (!inst || !token) return { ok: false, erro: 'WhatsApp não configurado.' };
+  try {
+    const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(inst)}/messages?${new URLSearchParams({ token, page: '1', limit: '100', status: 'all', sort: 'desc' }).toString()}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!r.ok) return { ok: false, erro: `UltraMsg não respondeu à consulta (HTTP ${r.status}).` };
+    return { ok: true, corpo: await r.json() };
+  } catch {
+    return { ok: false, erro: 'Falha de comunicação com o UltraMsg.' };
+  }
+}
+
+export async function lerEstadoInstanciaUltramsg(env: Record<string, string | undefined> = process.env): Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string }> {
+  const inst = env['ULTRAMSG_INSTANCE_ID']?.trim(), token = env['ULTRAMSG_TOKEN']?.trim();
+  if (!inst || !token) return { ok: false, erro: 'WhatsApp não configurado.' };
+  try {
+    const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(inst)}/instance/status?token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return { ok: false, erro: `UltraMsg não respondeu (HTTP ${r.status}).` };
+    return { ok: true, corpo: await r.json() };
+  } catch {
+    return { ok: false, erro: 'Falha de comunicação com o UltraMsg.' };
+  }
 }
 
 /**
@@ -125,5 +164,5 @@ export const ultramsgAdapter: AdaptadorCanal = {
   enviarTexto: (contato, texto, ref) => enviarTextoUltramsg(contato, textoComOpcoes(texto, ref?.botoes), {
     instancia: process.env['ULTRAMSG_INSTANCE_ID'] ?? '',
     token: ref?.token ?? process.env['ULTRAMSG_TOKEN'] ?? '',
-  }, ref?.entradaAberta ?? false),
+  }, ref?.entradaAberta ?? false, ref?.referenceId),
 };

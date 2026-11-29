@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { dataHoraCurta } from '@/lib/atendimento';
 import { monitorAtrasado, ROTULOS_ETAPA } from '@/lib/atendimento/monitor-estado';
+import { camadaAtrasada, ultimaAgendada } from '@/lib/atendimento/operacional/camada-estado';
 import { lerMonitorOperacionalAnne, lerSaudeMonitorAnne, retomarIAAnne } from '@/lib/atendimento/secretaria/secretaria.functions';
 
 const ROTULO_PROGRAMADA = { lembrete: 'Lembrete 08h', confirmacao: 'Confirmação de presença' } as const;
@@ -89,11 +90,21 @@ export function MonitorAutomacoes() {
 export function AlertaMonitorParado() {
   const ler = useServerFn(lerSaudeMonitorAnne);
   const { data } = useQuery({ queryKey: ['monitor-saude'], queryFn: () => ler(), staleTime: 120000, refetchInterval: 300000, retry: false });
-  if (!data || !monitorAtrasado(data.ultimaExecucao ? { ultimaExecucao: data.ultimaExecucao } : null)) return null;
+  if (!data) return null;
+  const critica = data.critica?.ultimaExecucao ? { ultimaExecucao: data.critica.ultimaExecucao, porOrigem: data.critica.porOrigem } : null;
+  const criticaParada = camadaAtrasada(critica);
+  const monitorParado = monitorAtrasado(data.ultimaExecucao ? { ultimaExecucao: data.ultimaExecucao } : null);
+  const zapCaiu = data.critica?.whatsapp === 'desconectado';
+  if (!criticaParada && !monitorParado && !zapCaiu) return null;
+  const agendada = ultimaAgendada(critica);
+  const titulo = criticaParada
+    ? (agendada ? `Confirmações e relatório do Fernando parados desde ${dataHoraCurta(agendada)}` : 'Confirmações e relatório do Fernando ainda não rodaram pelo agendador')
+    : monitorParado ? (data.ultimaExecucao ? `Automações da Anne paradas desde ${dataHoraCurta(data.ultimaExecucao)}` : 'Automações da Anne ainda não rodaram no servidor')
+      : 'WhatsApp (UltraMsg) desconectado';
   return (
     <div role="alert" className="mx-2 mt-2 flex shrink-0 items-start gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-2.5 py-2 text-xs text-destructive-soft-foreground">
       <AlertTriangle className="size-4 shrink-0 text-destructive" />
-      <span><span className="font-semibold">{data.ultimaExecucao ? `Automações da Anne paradas desde ${dataHoraCurta(data.ultimaExecucao)}` : 'Automações da Anne ainda não rodaram no servidor'}</span>: lembretes e confirmações não estão saindo. Veja Automações do atendimento.</span>
+      <span><span className="font-semibold">{titulo}</span>: {zapCaiu && !criticaParada && !monitorParado ? 'confirmações e relatório não saem até reconectar.' : 'lembretes e confirmações não estão saindo.'} Veja Integrações → Automações críticas.</span>
     </div>
   );
 }

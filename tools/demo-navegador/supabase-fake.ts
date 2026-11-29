@@ -145,6 +145,8 @@ function rpc(name: string, args: any = {}) {
       });
       return ok({ entireOffice: true, rows, lawyers: [{ id: USER, name: 'Dra. Carolina Santos' }, { id: LAWYER2, name: 'Dr. Rafael Costa' }], updatedAt: new Date().toISOString() });
     }
+    // Papéis da demonstração (mesma regra de `user_roles` do sistema): telas só de sênior/admin aparecem.
+    if (name === 'has_role') return ok(db.user_roles.some((r: { user_id: string; role: string }) => r.user_id === args._user_id && r.role === args._role));
     if (name === 'schedule_draft_review') {
       db.draft_review_assignments = db.draft_review_assignments.filter((x) => x.caso_id !== args.p_case);
       db.draft_review_assignments.push({ caso_id: args.p_case, lawyer_id: args.p_lawyer ?? null, due_date: args.p_due ?? null });

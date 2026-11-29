@@ -9,7 +9,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
 import { aplicarReconciliacao, avaliarConversaAdvogado } from '@/lib/atendimento/reconciliacao-advogado';
 import { encaminhamentoPendente, marcarEncaminhamento, registrarEncaminhamento, relatorioVazioPermitido, textoRelatorioAdvogado } from '@/lib/atendimento/encaminhamento-advogado';
-import { reconciliarFilaAdvogado, lerEstadoReconciliacao } from '@/lib/atendimento/reconciliacao-advogado.server';
+import { reconciliarFilaAdvogado, lerEstadoReconciliacao, manterReconciliacao } from '@/lib/atendimento/reconciliacao-advogado.server';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { SAUDACAO_CONTATO_ANA } from '@/lib/atendimento/ana-demanda';
 
@@ -173,7 +173,8 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
         eq: (k: string, v: unknown) => { eq.push([k, String(v)]); return q; },
         gt: (_k: string, v: string) => { gt = v; return q; },
         not: () => { comEncaminhamentos = true; return q; },
-        in: () => q, order: () => q, limit: (n: number) => { limite = n; return q; },
+        // `or(updated_at/last_message_at ≥ marca)`: o banco falso devolve todas as conversas (conservador e correto).
+        in: () => q, or: () => q, order: () => q, limit: (n: number) => { limite = n; return q; },
         maybeSingle: async () => exec(), single: async () => exec(),
         then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro),
       };
@@ -253,17 +254,36 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total de clientes pendentes: 1/);
     expect((await lerEstadoReconciliacao(b.db)).ultimaCompleta).toMatchObject({ analisadas: 7, ok: true });
   });
-  it('às 16h exige verificação nova (a das 09h não serve); duplicatas não acontecem entre rodadas', async () => {
+  it('às 16h exige verificação nova (incremental, iniciada no horário; a das 09h não serve); duplicatas não acontecem', async () => {
     const b = banco([linha('aaa', conversa('aaa', [msg('m1', 'cliente', 'Preciso falar com a Dra.', t(DIA))]))]);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
-    const antes = (await lerEstadoReconciliacao(b.db)).ultimaCompleta?.iniciadaEm;
+    const e09 = await lerEstadoReconciliacao(b.db);
+    // Primeira vez: passagem completa (sem marca anterior); a marca verificada fica no início dela.
+    expect(e09.ultimaCompleta?.iniciadaEm).toBe(AGORA.toISOString());
+    expect(e09.marcaVerificada).toBe(AGORA.toISOString());
     const as16 = new Date('2026-11-27T19:00:00Z');
     await enviarRelatoriosAdvogado(b.db, as16, { enviar });
-    const depois = (await lerEstadoReconciliacao(b.db)).ultimaCompleta?.iniciadaEm;
-    expect(antes).toBe(AGORA.toISOString()); expect(depois).toBe(as16.toISOString());
+    const e16 = await lerEstadoReconciliacao(b.db);
+    // Às 16h: só as conversas alteradas desde a marca, verificação iniciada às 16h; a passagem completa não recomeça.
+    expect(e16.ultimaIncremental?.iniciadaEm).toBe(as16.toISOString());
+    expect(e16.marcaVerificada).toBe(as16.toISOString());
+    expect(e16.ultimaCompleta?.iniciadaEm).toBe(AGORA.toISOString());
     expect(enviar).toHaveBeenCalledTimes(2);
+    expect(String(enviar.mock.calls[1]?.[1])).toMatch(/Total de clientes pendentes: 1/);
     expect(b.linhas[0]!.dados.encaminhamentos).toHaveLength(1);
+  });
+  it('passagem completa longa não recomeça a cada 30 min: o monitor continua de onde parou até terminar', async () => {
+    const linhasTeste = Array.from({ length: 6 }, (_, i) => resolvidaDe(`r${i}`));
+    const b = banco(linhasTeste);
+    let relogio = 0;
+    // Passagem começa às 09h e avança devagar (uma conversa por rodada).
+    await reconciliarFilaAdvogado(b.db, AGORA, { pagina: 2, limiteMs: 1, relogio: () => (relogio += 5) });
+    const inicio = (await lerEstadoReconciliacao(b.db)).emAndamento?.iniciadaEm;
+    for (let i = 1; i <= 8; i++) await manterReconciliacao(b.db, new Date(AGORA.getTime() + i * 3600000), { limiteMs: 2001, relogio: () => (relogio += 1000) });
+    const e = await lerEstadoReconciliacao(b.db);
+    expect(e.ultimaCompleta?.iniciadaEm).toBe(inicio);
+    expect(e.ultimaCompleta).toMatchObject({ analisadas: 6, ok: true });
   });
   it('casos de demonstração (sem mensagem do WhatsApp) nunca entram na fila', async () => {
     const demo = linha('ddd', { ...conversa('ddd', []), mensagens: [{ id: 'd1', de: 'cliente', texto: 'Preciso falar com a Dra. sobre meu processo', hora: '10:00' }] });
@@ -273,9 +293,10 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     expect(r.resumo).toMatchObject({ analisadas: 1, foraDoWhatsApp: 1, criadas: 0 });
     expect(b.linhas[0]!.dados.encaminhamentos).toBeUndefined();
   });
-  it('roda pelo monitor de 5 minutos (servidor, sem Manager aberto): verificação contínua antes do relatório', () => {
-    const fonte = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/monitor-operacional.server.ts'), 'utf8');
-    const iRec = fonte.indexOf("nome: 'reconciliar-advogado'"), iRel = fonte.indexOf("nome: 'relatorio-advogado'");
-    expect(iRec).toBeGreaterThan(0); expect(iRel).toBeGreaterThan(iRec);
+  it('roda no servidor sem Manager aberto: manutenção contínua no monitor e verificação incremental antes de cada relatório', () => {
+    const monitor = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/monitor-operacional.server.ts'), 'utf8');
+    expect(monitor).toMatch(/nome: 'reconciliar-advogado'[^\n]+manterReconciliacao\(db, agora/);
+    const relatorio = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/relatorio-advogado.server.ts'), 'utf8');
+    expect(relatorio).toMatch(/verificarAlteradasDesde\(db, agora, \{ exigirInicioApos: inicioMinimo/);
   });
 });

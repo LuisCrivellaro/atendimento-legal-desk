@@ -20,7 +20,7 @@ const NIVEIS: { valor: NivelPermissao; rotulo: string }[] = [
   { valor: 'aprovacao', rotulo: 'Com aprovação' },
   { valor: 'desligado', rotulo: 'Desligado' },
 ];
-const ANTECEDENCIAS = [30, 45, 60, 90, 120, 180, 240];
+const ANTECEDENCIAS = [40, 45, 60, 90, 120, 180, 240];
 
 /** Textos automáticos propostos (não oficiais) com a versão atual salva em Mensagens prontas. */
 function textosParaAprovar(respostasProntas: Parameters<typeof textosColeta>[0]): { chave: ChaveTextoAprovado; titulo: string; texto: string }[] {
@@ -125,7 +125,7 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
             <SelectTrigger className="h-9 text-xs" aria-label="Antecedência da confirmação de presença"><SelectValue /></SelectTrigger>
             <SelectContent>{[...new Set([...ANTECEDENCIAS, c.confirmacaoAntecedenciaMin])].sort((a, b) => a - b).map(a => <SelectItem key={a} value={String(a)}>{a >= 60 ? `${a / 60} h antes` : `${a} min antes`}</SelectItem>)}</SelectContent>
           </Select>
-          <span className="block text-xs text-muted-foreground">Não sai se o cliente já confirmou ou se a equipe já falou da consulta hoje. O lembrete das 08h continua.</span>
+          <span className="block text-xs text-muted-foreground">Regra da Dra. (27/11/2026): 40 min antes. Sai mesmo com a equipe atendendo ou a Anne pausada; não sai para contato bloqueado ou consulta cancelada. O lembrete das 08h continua.</span>
         </label>
         <div className="space-y-1">
           <label className="flex items-center justify-between gap-3">

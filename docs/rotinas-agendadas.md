@@ -1,5 +1,14 @@
 # Rotinas agendadas do Atendimento
 
+> **Atualização de 29/11/2026** (detalhes em `docs/AUTOMATIONS_ARCHITECTURE.md`):
+> - O job do Lovable corta a chamada em poucos segundos. As rotas abaixo agora respondem **202** na hora e terminam o
+>   trabalho em segundo plano (`waitUntil`), em menos de ~30 s.
+> - **Novo agendamento recomendado**: `POST https://atendimento-legal-desk.lovable.app/api/public/atendimento/automacoes-operacionais`
+>   a cada **1 minuto** (mesma autenticação). Roda só as automações críticas: confirmação de consulta **40 min antes**
+>   e relatório do Fernando às 09h/16h. Sem ele, o `monitorar-ana` continua rodando essas duas automações a cada 5 min.
+> - A confirmação de presença passou a ser **40 min antes** (não mais 2 h) e não depende mais da Anne conversacional.
+> - As etapas `confirmacoes` e `relatorio-advogado` saíram do monitor (estão na camada crítica, que roda antes dele).
+
 Desde 26/11/2026 existe **um único agendamento**: o monitor central `monitorar-ana`, a cada 5 minutos.
 Ele executa todas as automações da Anne no servidor (sem navegador aberto e sem ninguém conectado) e grava o
 resultado de cada etapa em `ana_monitoramento` (id `monitor-operacional`), que aparece em
@@ -68,6 +77,9 @@ select cron.schedule('manageradv-monitorar-ana', '*/5 * * * *', $$select rotinas
 - Textos propostos editáveis em Mensagens prontas (`/lembrecontrato`, `/lembrefaltantes`); o servidor usa a versão salva.
 
 ## Confirmação de presença
+
+> Desde 27–29/11/2026 valem as regras de `docs/AUTOMATIONS_ARCHITECTURE.md` (40 min antes, camada operacional,
+> tarefas idempotentes). O texto abaixo é o histórico da versão de 26/11.
 
 - Envia no primeiro ciclo em que faltam no máximo a antecedência configurada (padrão **2 h**, de 30 min a 24 h em
   Automações → Secretaria digital) e mais de 30 minutos; com 30 minutos ou menos vira aviso à equipe.

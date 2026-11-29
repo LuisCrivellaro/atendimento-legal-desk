@@ -55,3 +55,23 @@ design). Pesquisa anterior: `research/` (começar por `research/RESEARCH_SUMMARY
 ## Pendências conhecidas
 
 Ver a seção "Pendências" de `REDESIGN_QA.md`.
+
+## Automações críticas da Anne (27–29/11/2026)
+
+Correção pedida pela Dra.: relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes. Detalhes em
+`AUTOMATIONS_ARCHITECTURE.md` (causas, arquitetura, regras, falhas, ativação) e `AUTOMATIONS_QA.md` (testes,
+evidências, checklist). O essencial para quem continuar:
+
+- O job agendado do Lovable corta a chamada em poucos segundos. Rota chamada por agendador responde 202 e trabalha em
+  segundo plano com `executarDepoisDeResponder` (`src/lib/atendimento/operacional/segundo-plano.ts`), com orçamento
+  abaixo de ~30 s. Nunca voltar a rodar um ciclo longo dentro da requisição.
+- Confirmação e relatório ficam na camada operacional crítica (`operacional/camada.server.ts`), chamada pelo job de
+  1 min (`/api/public/atendimento/automacoes-operacionais`) e, como reserva, pelo `monitorar-ana`. Ela não depende da
+  Anne conversacional (agente desligado, IA pausada, equipe atendendo, modo Humano/Híbrido não impedem); respeita
+  contato bloqueado/não vinculado, cancelamento/remarcação, modo de teste, instruções, permissões e o modo Bloqueado
+  definido pela equipe.
+- Envio de automação operacional: `enviarMensagemSistema({ ..., operacional: true, automacaoId, referenceId })`.
+- Tarefas idempotentes em `ana_monitoramento` (`tarefa:*`, troca condicional pela versão). Falha ambígua nunca é
+  reenviada sem conferir no UltraMsg (`provedor.ts`). "Entregue" só com recibo do WhatsApp.
+- Status em 29/11/2026: código pronto e testado localmente; **não publicado**; o job de 1 min ainda não existe;
+  estado real em produção não verificado (precisa de login). Painel: Integrações → Automações críticas.

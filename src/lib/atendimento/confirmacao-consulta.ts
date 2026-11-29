@@ -5,7 +5,7 @@ import { textoConfirmacaoDoDia } from './biblioteca/selecao';
 import type { BibliotecaSalva } from './biblioteca/renderizar';
 
 /**
- * Confirmação de presença antes da consulta (padrão 2 h, ver JANELA_CONFIRMACAO). Desde 26/11/2026 o envio automático usa a BIBLIOTECA OFICIAL
+ * Confirmação de presença antes da consulta (40 min, ver JANELA_CONFIRMACAO). Desde 26/11/2026 o envio automático usa a BIBLIOTECA OFICIAL
  * (modelo 02 de manhã, 08.2 a partir do meio-dia; ver biblioteca/selecao.ts). Este texto (aprovado em 25/11/2026,
  * saudação pelo horário do envio) continua na mensagem pronta /confirmar e como versão aprovada de reserva.
  * Mantém o espaço antes do "!" ("Bom dia ! 😊").
@@ -13,11 +13,11 @@ import type { BibliotecaSalva } from './biblioteca/renderizar';
 export const MODELO_CONFIRMACAO_CONSULTA = 'Olá\n{saudacao} ! 😊\n📍Passando para confirmar o seu atendimento hoje às {horadaconsulta}, ok?!\nEquipe CS Advocacia ⚖️\nLawyers';
 
 /**
- * Confirmação de presença: primeiro ciclo do monitor (a cada 5 min) em que faltam no máximo `antecedenciaMin`
- * (padrão 2 h, configurável pela equipe) e mais de 30 minutos. Nunca com 30 minutos ou menos (vira aviso).
- * O nome "confirmacao40" ficou nos campos por compatibilidade com conversas já gravadas.
+ * Confirmação de presença: primeira execução da camada operacional em que faltam no máximo `antecedenciaMin`
+ * (40 min, regra da Dra. de 27/11/2026) e mais de 30 minutos. Nunca com 30 minutos ou menos (vira aviso à equipe;
+ * nunca sai atrasada). O nome "confirmacao40" ficou nos campos por compatibilidade com conversas já gravadas.
  */
-export const JANELA_CONFIRMACAO = { minimo: 30, maximo: 120 } as const;
+export const JANELA_CONFIRMACAO = { minimo: 30, maximo: 40 } as const;
 
 /** Até quanto tempo depois do início uma resposta curta ainda vale como resposta à confirmação. */
 const RESPOSTA_VALIDA_APOS_INICIO_MS = 60 * 60000;
@@ -45,7 +45,7 @@ export function preencherConfirmacao(texto: string, inicio: string, agora = new 
 
 export type FaseConfirmacao = 'cedo' | 'janela' | 'perdida' | 'passada';
 
-/** Em que ponto a consulta está em relação à janela de confirmação (padrão: até 2 h antes, mais de 30 min). */
+/** Em que ponto a consulta está em relação à janela de confirmação (padrão: até 40 min antes, mais de 30 min). */
 export function faseConfirmacao(inicio: string, agora = new Date(), antecedenciaMin: number = JANELA_CONFIRMACAO.maximo): FaseConfirmacao {
   const minutos = (Date.parse(inicio) - agora.getTime()) / 60000;
   if (!Number.isFinite(minutos) || minutos <= 0) return 'passada';
@@ -74,6 +74,11 @@ export interface Confirmacao40 {
   texto?: string | undefined;
   /** Modelo da biblioteca usado no envio. */
   modelo?: { id: string; versao: number } | undefined;
+  /** Tarefa operacional (chave idempotente) que reservou este envio; nova tentativa só pela mesma tarefa. */
+  tarefa?: string | undefined;
+  /** Eco do próprio envio recebido pelo webhook (evidência de que saiu, mesmo se a execução caiu antes do recibo). */
+  ecoEm?: string | undefined;
+  idWhatsApp?: string | undefined;
 }
 
 /** Texto automático da confirmação de hoje: biblioteca oficial (02/08.2) ou, se nenhum servir, a versão aprovada anterior. */

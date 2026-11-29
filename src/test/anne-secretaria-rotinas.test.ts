@@ -6,6 +6,7 @@ import { defaultState, type OfficeState } from '@/lib/office';
 import { enviarConfirmacoesConsulta } from '@/lib/atendimento/confirmacao-consulta.server';
 import { enviarLembretesConsulta } from '@/lib/atendimento/lembrete-consulta.server';
 import { aplicarModo } from '@/lib/atendimento/secretaria/modos';
+import { comMonitoramento } from './helpers/ana-monitoramento-memoria';
 
 const mocks = vi.hoisted(() => ({ enviar: vi.fn() }));
 vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: mocks.enviar }));
@@ -55,53 +56,61 @@ function criarDb(casos: Record<string, Conversa>, workspace: OfficeState) {
     },
     rpc: async () => ({ error: null }),
   };
-  return { db: db as unknown as SupabaseClient<Database>, ler: () => store.get('c-conf')?.dados as Conversa };
+  return { db: comMonitoramento(db as unknown as SupabaseClient<Database>).db, ler: () => store.get('c-conf')?.dados as Conversa };
 }
 
 beforeEach(() => { mocks.enviar.mockReset(); mocks.enviar.mockResolvedValue({ ok: true, simulado: false, canal: 'ultramsg', idExterno: 'wamid-1' }); });
 
-describe('confirmação de 40 min com a secretaria digital', () => {
-  it('flag desligada: equipe no controle continua só gerando aviso (comportamento anterior)', async () => {
+const SEM_ESPERA = { esperar: async () => undefined, conferir: async () => ({ estado: 'indeterminado' as const, motivo: 'teste' }) };
+
+describe('confirmação de 40 min: camada operacional independente da Anne conversacional (27/11/2026)', () => {
+  it('secretaria desligada e equipe no controle: a confirmação sai (antes virava só aviso)', async () => {
     const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { humano: true }) }, DESLIGADA);
-    const r = await enviarConfirmacoesConsulta(db, SP('13:45'));
-    expect(r).toMatchObject({ enviados: 0, avisos: 1 });
-    expect(mocks.enviar).not.toHaveBeenCalled();
-    expect(ler().agenteAna?.secretaria).toBeUndefined();
+    const r = await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA);
+    expect(r).toMatchObject({ enviados: 1, avisos: 0 });
+    // Sem a secretaria, nenhuma automação fica registrada para respostas (vale `confirmacao40Respondivel`).
+    expect(ler().agenteAna?.secretaria?.automacoes).toBeUndefined();
+    expect(ler().agenteAna?.secretaria?.envio).toBeUndefined();
+    expect(ler().agenteAna?.humano).toBe(true);
   });
 
   it('sem configuração gravada a secretaria vem ligada: Anne conversacional assumida pela equipe não para a confirmação', async () => {
     const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { humano: true }) }, defaultState);
-    const r = await enviarConfirmacoesConsulta(db, SP('12:30'));
+    const r = await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA);
     expect(r.enviados).toBe(1);
     expect(ler().agenteAna?.humano).toBe(true);
   });
 
-  it('padrão de 2 h: sai no primeiro ciclo com até 2 h de antecedência, nunca antes e nunca duas vezes', async () => {
+  it('padrão de 40 min: sai na primeira execução a 40 min, nunca antes e nunca duas vezes', async () => {
     const { db } = criarDb({ 'c-conf': conversa(iso('14:30')) }, LIGADA);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:20'))).enviados).toBe(0);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(1);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:35'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:49'), undefined, SEM_ESPERA)).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(1);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:55'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).toHaveBeenCalledOnce();
   });
 
-  it('antecedência configurada (1 h) é respeitada', async () => {
-    const UMA_HORA = { ...defaultState, secretaria: { ativa: true, confirmacaoAntecedenciaMin: 60 } } as OfficeState;
+  it('antecedência escolhida na tela depois da regra (1 h) é respeitada; a gravada antes (2 h) não', async () => {
+    const UMA_HORA = { ...defaultState, secretaria: { ativa: true, confirmacaoAntecedenciaMin: 60, confirmacaoAntecedenciaDefinidaEm: '2026-11-28T12:00:00.000Z' } } as OfficeState;
     const { db } = criarDb({ 'c-conf': conversa(iso('14:30')) }, UMA_HORA);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
-    expect((await enviarConfirmacoesConsulta(db, SP('13:30'))).enviados).toBe(1);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:29'), undefined, SEM_ESPERA)).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:30'), undefined, SEM_ESPERA)).enviados).toBe(1);
+    mocks.enviar.mockClear();
+    const ANTIGA = { ...defaultState, secretaria: { ativa: true, confirmacaoAntecedenciaMin: 120 } } as OfficeState;
+    const antiga = criarDb({ 'c-conf': conversa(iso('14:30')) }, ANTIGA);
+    expect((await enviarConfirmacoesConsulta(antiga.db, SP('12:30'), undefined, SEM_ESPERA)).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(antiga.db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(1);
   });
 
-  it('presença já confirmada pelo lembrete das 08h: não pede de novo', async () => {
+  it('presença já confirmada pelo lembrete das 08h: a confirmação de 40 min sai mesmo assim (pedido da Dra.)', async () => {
     const { db } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { lembreteConsulta: { inicio: iso('14:30'), enviadoEm: iso('08:00'), confirmadoEm: iso('08:10') } }) }, LIGADA);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
-    expect(mocks.enviar).not.toHaveBeenCalled();
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(1);
   });
 
   it('consulta registrada como realizada, ausência ou cancelada: nada sai', async () => {
     for (const estado of ['realizada', 'ausente', 'cancelada'] as const) {
       mocks.enviar.mockClear();
       const { db } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { situacaoConsulta: { inicio: iso('14:30'), estado, em: iso('09:00'), por: 'Equipe' } }) }, LIGADA);
-      expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
+      expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
       expect((await enviarLembretesConsulta(db, SP('08:00'))).enviados).toBe(0);
       expect(mocks.enviar).not.toHaveBeenCalled();
     }
@@ -110,33 +119,32 @@ describe('confirmação de 40 min com a secretaria digital', () => {
   it('modo de teste: cliente fora do número autorizado não recebe nada (nem aviso falso de envio)', async () => {
     const TESTE = { ...defaultState, secretaria: { ativa: true, testeAutomacoes: { ativo: true, numero: '5511988887777' } } } as OfficeState;
     const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30')) }, TESTE);
-    expect((await enviarConfirmacoesConsulta(db, SP('12:30'))).enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
     const lembrete = await enviarLembretesConsulta(db, SP('08:00'));
     expect(lembrete).toMatchObject({ enviados: 0, bloqueados: 1, motivo: 'modo de teste' });
     expect(mocks.enviar).not.toHaveBeenCalled();
     expect(ler().mensagens).toHaveLength(0);
   });
 
-  it('falha do UltraMsg: nada é marcado como enviado e a equipe recebe aviso', async () => {
-    mocks.enviar.mockRejectedValueOnce(new Error('UltraMsg indisponível'));
+  it('falha antes do provedor: nada marcado como enviado; novas tentativas com intervalo; esgotadas, aviso à equipe', async () => {
+    mocks.enviar.mockRejectedValue(new Error('UltraMsg indisponível'));
     const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30')) }, LIGADA);
-    const r = await enviarConfirmacoesConsulta(db, SP('12:30'));
-    expect(r.enviados).toBe(0);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
+    await enviarConfirmacoesConsulta(db, SP('13:51'), undefined, SEM_ESPERA);
+    await enviarConfirmacoesConsulta(db, SP('13:53'), undefined, SEM_ESPERA);
+    await enviarConfirmacoesConsulta(db, SP('13:58'), undefined, SEM_ESPERA);
+    expect(mocks.enviar).toHaveBeenCalledTimes(3);
     const c = ler();
     expect(c.mensagens).toHaveLength(0);
     expect(c.agenteAna?.confirmacao40?.enviadoEm).toBeUndefined();
     expect((c.avisosEquipe ?? []).length).toBeGreaterThan(0);
-    // Ciclo seguinte não reenvia sozinho (envio ambíguo nunca é repetido).
-    mocks.enviar.mockClear();
-    await enviarConfirmacoesConsulta(db, SP('12:35'));
-    expect(mocks.enviar).not.toHaveBeenCalled();
   });
 
   it('flag ligada e modo Híbrido: a confirmação sai com reserva da automação e fica aguardando a resposta', async () => {
     const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { humano: true }) }, LIGADA);
-    const r = await enviarConfirmacoesConsulta(db, SP('13:45'));
+    const r = await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA);
     expect(r.enviados).toBe(1);
-    expect(mocks.enviar).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'confirmacao', automacaoId: `confirmacao_consulta:${iso('14:30')}` }));
+    expect(mocks.enviar).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'confirmacao', automacaoId: `confirmacao_consulta:${iso('14:30')}`, operacional: true }));
     const c = ler();
     expect(c.agenteAna?.secretaria?.automacoes?.[0]).toMatchObject({ tipo: 'confirmacao_consulta', estado: 'aguardando_resposta', mensagem: { idExterno: 'wamid-1' } });
     expect(c.agenteAna?.secretaria?.envio).toBeUndefined();
@@ -144,29 +152,28 @@ describe('confirmação de 40 min com a secretaria digital', () => {
     expect(c.mensagens.at(-1)).toMatchObject({ automacaoKey: `confirmacao_consulta:${iso('14:30')}`, idExterno: 'wamid-1' });
   });
 
-  it('flag ligada e modo Humano ou Bloqueado: nada sai; aviso com texto pronto', async () => {
-    for (const modo of ['humano', 'bloqueado'] as const) {
-      mocks.enviar.mockClear();
-      const { db, ler } = criarDb({ 'c-conf': aplicarModo(conversa(iso('14:30')), modo, { tipo: 'equipe' }, SP('09:00')) }, LIGADA);
-      const r = await enviarConfirmacoesConsulta(db, SP('13:45'));
-      expect(r).toMatchObject({ enviados: 0, avisos: 1 });
-      expect(mocks.enviar).not.toHaveBeenCalled();
-      expect(ler().avisosEquipe?.[0]?.textoPronto).toContain('14h30');
-    }
+  it('modo Humano definido pela equipe: a confirmação sai (camada conversacional); modo Bloqueado da equipe: não sai, aviso com texto pronto', async () => {
+    const humano = criarDb({ 'c-conf': aplicarModo(conversa(iso('14:30')), 'humano', { tipo: 'equipe' }, SP('09:00')) }, LIGADA);
+    expect(await enviarConfirmacoesConsulta(humano.db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1 });
+    mocks.enviar.mockClear();
+    const bloqueado = criarDb({ 'c-conf': aplicarModo(conversa(iso('14:30')), 'bloqueado', { tipo: 'equipe' }, SP('09:00')) }, LIGADA);
+    expect(await enviarConfirmacoesConsulta(bloqueado.db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, avisos: 1 });
+    expect(mocks.enviar).not.toHaveBeenCalled();
+    expect(bloqueado.ler().avisosEquipe?.[0]?.textoPronto).toContain('14h30');
   });
 
-  it('flag ligada e equipe escrevendo agora: a confirmação urgente vira aviso prioritário', async () => {
-    const humana = { id: 'e1', de: 'escritorio' as const, texto: 'Oi! Já te ligo.', hora: '', dataHora: iso('13:40'), autor: 'Dra. Carolina' };
-    const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30'), { mensagens: [humana] }, { humano: true }) }, LIGADA);
-    const r = await enviarConfirmacoesConsulta(db, SP('13:45'));
-    expect(r).toMatchObject({ enviados: 0, avisos: 1 });
-    expect(ler().avisosEquipe?.[0]).toMatchObject({ prioridade: true });
+  it('equipe escrevendo agora (Dra., Fernando ou equipe): a confirmação sai assim mesmo', async () => {
+    const humana = { id: 'e1', de: 'escritorio' as const, texto: 'Oi! Já te ligo.', hora: '', dataHora: iso('13:45'), autor: 'Dra. Carolina' };
+    const { db } = criarDb({ 'c-conf': conversa(iso('14:30'), { mensagens: [humana] }, { humano: true }) }, LIGADA);
+    expect(await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1, avisos: 0 });
   });
 
-  it('flag ligada com falha registrada (cancelamento não confirmado): a equipe confere, nada sai', async () => {
-    const { db } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { humano: true, erro: 'Falha ao cancelar; conferir agenda.' }) }, LIGADA);
-    const r = await enviarConfirmacoesConsulta(db, SP('13:45'));
-    expect(r.enviados).toBe(0);
+  it('falha de agenda registrada (cancelamento não confirmado) ou cancelamento em andamento: nada sai, a equipe confere', async () => {
+    const { db, ler } = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { humano: true, erro: 'Falha ao cancelar; conferir agenda.' }) }, LIGADA);
+    expect((await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA))).toMatchObject({ enviados: 0, avisos: 1 });
+    expect(ler().avisosEquipe?.[0]?.texto).toContain('cancelamento/remarcação em andamento');
+    const cancelando = criarDb({ 'c-conf': conversa(iso('14:30'), {}, { confirmacaoCancelamento: { expira: iso('14:00') } as never }) }, LIGADA);
+    expect((await enviarConfirmacoesConsulta(cancelando.db, SP('13:50'), undefined, SEM_ESPERA)).enviados).toBe(0);
     expect(mocks.enviar).not.toHaveBeenCalled();
   });
 });

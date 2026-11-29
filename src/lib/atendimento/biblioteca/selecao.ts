@@ -49,7 +49,7 @@ export function nomeVerificado(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePer
 
 export interface Selecionado { id: IdTemplate | 'anterior'; versao?: number | undefined; texto: string }
 
-/** Confirmação de presença do atendimento de hoje (padrão 2 h antes): 02 de manhã ("Bom dia"), 08.2 a partir do meio-dia. */
+/** Confirmação de presença do atendimento de hoje (40 min antes): 02 de manhã ("Bom dia"), 08.2 a partir do meio-dia. */
 export function textoConfirmacaoDoDia(inicio: string, agora = new Date(), biblioteca?: BibliotecaSalva): Selecionado | undefined {
   if (!mesmoDia(inicio, agora)) return undefined;
   if (manha(agora)) {

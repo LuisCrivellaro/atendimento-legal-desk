@@ -7,20 +7,31 @@ import { lerConfigEncaminhamento, CONFIG_ENCAMINHAMENTO_PADRAO, type ConfigEncam
 import { urlPublicaApp } from './url-publica';
 import { automacaoSuspensa } from './instrucoes-operacionais';
 import type { ResultadoEnvio } from './canais/tipos';
+import { classificarFalha, type Conferencia } from './operacional/tarefas';
+import { conferirNaLista } from './operacional/provedor';
 
 type Db = SupabaseClient<Database>;
 
 /**
  * Relatório consolidado de pendências no WhatsApp do advogado responsável (Fernando), nos horários da configuração
- * central (padrão 09:00 e 16:00, America/Sao_Paulo, segunda a sexta, fora de feriado nacional), pelo monitor de
- * 5 minutos — funciona sem ninguém com o Manager aberto. Correção de 27/11/2026: antes de cada relatório é obrigatória
- * a reconciliação completa das conversas (`reconciliacao-advogado.server.ts`), iniciada no próprio horário; sem ela o
- * relatório espera, e perto do fim da janela sai avisando que a lista não pôde ser validada — "não há clientes
- * aguardando" só com verificação completa e sem falhas.
- * Uma mensagem por horário e destinatário, reservada em `ana_monitoramento` antes do envio:
- * - recusa definitiva do UltraMsg → nova tentativa (até 3, com 5 min de intervalo, dentro da janela do horário);
- * - falha sem resposta do provedor (pode ter saído) → "incerto", sem reenvio automático (nunca duplica);
- * - o envio só lê as conversas: a situação das pendências nunca muda por causa do relatório.
+ * central (padrão 09:00 e 16:00, America/Sao_Paulo, segunda a sexta, fora de feriado nacional). Roda na camada
+ * operacional crítica (`operacional/camada.server.ts`): agendador de 1 min e, como reserva, o monitor de 5 min — sem
+ * navegador aberto, sem mensagem nova e sem a Anne conversacional.
+ *
+ * Correção de 29/11/2026 (o relatório não chegava no horário):
+ * - a verificação da fila no horário é incremental (conversas alteradas desde a última verificação; segundos), e não
+ *   mais a varredura de todas as conversas, que numa base grande nunca terminava;
+ * - sem verificação completa, espera no máximo 10 min depois do horário e sai avisando que a lista não pôde ser
+ *   validada (antes esperava até 15 min antes do fim da janela: 17h15/10h45). "Não há clientes aguardando" continua
+ *   só com verificação completa e sem falhas;
+ * - registro por horário e destinatário em `ana_monitoramento` (`relatorio-advogado:<número>:<dia>T<hh:mm>`),
+ *   reservado antes do envio (uma mensagem por horário, mesmo com execuções simultâneas):
+ *   - falha temporária do UltraMsg → nova tentativa com intervalo progressivo (5, 10, 15, 20 min), até 5, dentro da
+ *     janela do horário; falha definitiva (número inválido, credencial) → sem repetição, registrada;
+ *   - sem resposta do provedor (pode ter saído) ou execução interrompida no meio → "incerto": confere na lista de
+ *     mensagens do UltraMsg; só "não saiu" confirmado libera nova tentativa (nunca reenvio às cegas);
+ * - o envio só lê as conversas: a situação das pendências nunca muda por causa do relatório; só o último horário
+ *   do dia ainda dentro da janela é recuperado (nunca relatórios acumulados).
  */
 export interface EstadoRelatorioAdvogado {
   estado: 'enviando' | 'enviado' | 'falhou' | 'incerto' | 'bloqueado';
@@ -31,21 +42,35 @@ export interface EstadoRelatorioAdvogado {
   enviadoEm?: string | undefined;
   idExterno?: string | undefined;
   erro?: string | undefined;
+  /** Falha definitiva (repetir não resolve): sem nova tentativa. */
+  definitiva?: boolean | undefined;
   /** Como estava a verificação da fila no envio. */
   verificacao?: 'completa' | 'com_falhas' | 'incompleta' | undefined;
+  /** Início do texto (cabeçalho, sem dado de cliente) para conferir no provedor depois de uma falha incerta. */
+  inicioTexto?: string | undefined;
+  conferidoEm?: string | undefined;
+  /** Envio de teste pelo painel (não conta como o relatório do horário). */
+  teste?: boolean | undefined;
 }
-export const MAX_TENTATIVAS_RELATORIO = 3;
-const INTERVALO_TENTATIVA_MS = 5 * 60000;
-/** Reserva "enviando" sem desfecho depois disto: o ciclo caiu no meio do envio → incerto (sem reenvio). */
+export const MAX_TENTATIVAS_RELATORIO = 5;
+const ESPERAS_TENTATIVA_MIN = [5, 10, 15, 20];
+/** Reserva "enviando" sem desfecho depois disto: a execução caiu no meio do envio → conferir no provedor. */
 const RESERVA_VENCIDA_MS = 2 * 60000;
-/** Se a verificação não terminar, o relatório espera; faltando isto para fechar a janela, sai com o aviso. */
-const MINUTOS_LIMITE_ESPERA = 15;
+/** Sem verificação completa, o relatório espera no máximo isto depois do horário e sai com o aviso. */
+export const MINUTOS_MAX_ESPERA_VERIFICACAO = 10;
+/** Intervalo mínimo entre conferências de um envio incerto. */
+const INTERVALO_CONFERENCIA_MS = 5 * 60000;
+
+export function esperaRelatorioMs(tentativas: number) {
+  return (ESPERAS_TENTATIVA_MIN[Math.max(0, Math.min(ESPERAS_TENTATIVA_MIN.length - 1, tentativas - 1))] ?? 20) * 60000;
+}
 
 /** O que fazer com o horário devido, dado o registro dele (puro, testado). */
-export function planoRelatorio(r: EstadoRelatorioAdvogado | undefined, agora = new Date()): 'reservar' | 'retentar' | 'marcar_incerto' | 'pular' {
+export function planoRelatorio(r: EstadoRelatorioAdvogado | undefined, agora = new Date()): 'reservar' | 'retentar' | 'conferir' | 'pular' {
   if (!r) return 'reservar';
-  if (r.estado === 'falhou') return r.tentativas < MAX_TENTATIVAS_RELATORIO && agora.getTime() - Date.parse(r.ultimaTentativa) >= INTERVALO_TENTATIVA_MS ? 'retentar' : 'pular';
-  if (r.estado === 'enviando') return agora.getTime() - Date.parse(r.ultimaTentativa) >= RESERVA_VENCIDA_MS ? 'marcar_incerto' : 'pular';
+  if (r.estado === 'falhou') return !r.definitiva && r.tentativas < MAX_TENTATIVAS_RELATORIO && agora.getTime() - Date.parse(r.ultimaTentativa) >= esperaRelatorioMs(r.tentativas) ? 'retentar' : 'pular';
+  if (r.estado === 'enviando') return agora.getTime() - Date.parse(r.ultimaTentativa) >= RESERVA_VENCIDA_MS ? 'conferir' : 'pular';
+  if (r.estado === 'incerto') return !r.conferidoEm || agora.getTime() - Date.parse(r.conferidoEm) >= INTERVALO_CONFERENCIA_MS ? 'conferir' : 'pular';
   return 'pular';
 }
 
@@ -87,18 +112,27 @@ export async function pendenciasDoDestinatario(db: Db, d: Destinatario, configPo
 }
 
 type Reconciliar = (inicioMinimo: string) => Promise<{ completa: boolean; ok: boolean; naoVerificadas: number; falha?: string | undefined }>;
+type Conferir = (alvo: { numero: string; texto: string; desdeMs: number; referencia: string }) => Promise<Conferencia>;
 
-export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps: { enviar?: (numero: string, texto: string) => Promise<ResultadoEnvio>; base?: string; reconciliar?: Reconciliar } = {}) {
+async function conferirNoUltramsg(alvo: { numero: string; texto: string; desdeMs: number; referencia: string }): Promise<Conferencia> {
+  const { lerMensagensRecentesUltramsg } = await import('./canais/ultramsg');
+  const r = await lerMensagensRecentesUltramsg();
+  if (!r.ok) return { estado: 'indeterminado', motivo: r.erro };
+  return conferirNaLista(r.corpo, alvo);
+}
+
+export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps: { enviar?: (numero: string, texto: string, referencia?: string) => Promise<ResultadoEnvio>; base?: string; reconciliar?: Reconciliar; conferir?: Conferir; limiteVerificacaoMs?: number } = {}) {
   const ws = await db.from('office_workspace').select('owner_id,dados');
   if (ws.error) throw new Error('Configuração indisponível.');
   const { lista, configPorOwner } = destinatariosRelatorio((ws.data ?? []) as { owner_id: string; dados: unknown }[], agora);
   const devidos = lista.flatMap(d => { const h = horarioRelatorioDevido(d.horarios, agora); return h ? [{ d, ...h, id: idRelatorio(d.numero, h.dia, h.horario) }] : []; });
-  const resultado = { devidos: devidos.length, enviados: 0, falhas: 0, incertos: 0, pendentes: 0, aguardandoVerificacao: 0 };
+  const resultado = { devidos: devidos.length, enviados: 0, falhas: 0, incertos: 0, pendentes: 0, aguardandoVerificacao: 0, conferidos: 0 };
   if (!devidos.length) return resultado;
-  const enviar = deps.enviar ?? (async (numero: string, texto: string) => (await import('./canais/ultramsg')).enviarTextoResponsavel(numero, texto));
+  const enviar = deps.enviar ?? (async (numero: string, texto: string, referencia?: string) => (await import('./canais/ultramsg')).enviarTextoResponsavel(numero, texto, process.env, referencia));
+  const conferir = deps.conferir ?? conferirNoUltramsg;
   const reconciliar: Reconciliar = deps.reconciliar ?? (async inicioMinimo => {
-    const r = await (await import('./reconciliacao-advogado.server')).reconciliarFilaAdvogado(db, agora, { inicioMinimo, limiteMs: 12000 });
-    return { completa: r.completa, ok: r.ok, naoVerificadas: r.resumo.naoVerificadas, falha: r.resumo.falha };
+    const { verificarAlteradasDesde } = await import('./reconciliacao-advogado.server');
+    return verificarAlteradasDesde(db, agora, { exigirInicioApos: inicioMinimo, limiteMs: deps.limiteVerificacaoMs ?? 8000 });
   });
   const base = deps.base ?? urlPublicaApp(process.env['PUBLIC_APP_URL']);
   for (const { d, horario, dia, id } of devidos) {
@@ -107,15 +141,17 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
     const registro = (atual.data?.estado ?? undefined) as unknown as EstadoRelatorioAdvogado | undefined;
     const plano = planoRelatorio(registro, agora);
     if (plano === 'pular') continue;
-    if (plano === 'marcar_incerto') {
-      await db.from('ana_monitoramento').update({ estado: { ...registro, estado: 'incerto', erro: 'Envio interrompido no meio; não reenviado para não duplicar.' } as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', 'enviando');
-      await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado', p_resumo: `Relatório das ${horario} para ${d.responsavel}: envio não confirmado (não reenviado)`, p_status: 'erro', p_erro: 'Envio interrompido; conferir o WhatsApp do responsável.' });
-      resultado.incertos++;
+    if (plano === 'conferir' && registro) {
+      resultado.conferidos++;
+      const r = await conferirRelatorio(db, id, registro, d, horario, agora, conferir);
+      if (r === 'incerto') resultado.incertos++;
       continue;
     }
-    // Reconciliação obrigatória, iniciada no próprio horário. Falha nunca vira "não há clientes aguardando".
-    const rec = await reconciliar(new Date(`${dia}T${horario}:00-03:00`).toISOString()).catch(() => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação da fila falhou' }));
-    if (!rec.completa && minutosRestantesJanela(horario, agora) > MINUTOS_LIMITE_ESPERA) { resultado.aguardandoVerificacao++; continue; }
+    // Verificação da fila iniciada no próprio horário (incremental). Falha nunca vira "não há clientes aguardando".
+    const inicioHorario = new Date(`${dia}T${horario}:00-03:00`);
+    const rec = await reconciliar(inicioHorario.toISOString()).catch(() => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação da fila falhou' }));
+    const minutosDesdeHorario = (agora.getTime() - inicioHorario.getTime()) / 60000;
+    if (!rec.completa && minutosDesdeHorario < MINUTOS_MAX_ESPERA_VERIFICACAO && minutosRestantesJanela(horario, agora) > 0) { resultado.aguardandoVerificacao++; continue; }
     const verificacao: VerificacaoRelatorio = rec.completa
       ? { completa: true, naoVerificadas: rec.naoVerificadas, ...(rec.ok ? {} : { falha: rec.falha ?? 'falhas durante a verificação' }) }
       : { completa: false, naoVerificadas: rec.naoVerificadas, falha: rec.falha ?? 'verificação não concluída a tempo' };
@@ -130,15 +166,22 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
     let final: EstadoRelatorioAdvogado;
     let pendentes = 0;
     try {
+      // Estados reais lidos imediatamente antes do envio (a reserva já está gravada).
       const { itens, deCliente } = await pendenciasDoDestinatario(db, d, configPorOwner, base, agora);
       pendentes = itens.length;
       const situacao = !verificacao.completa ? 'incompleta' as const : verificacao.falha || verificacao.naoVerificadas ? 'com_falhas' as const : 'completa' as const;
       if (deCliente) {
-        final = { ...reserva, estado: 'bloqueado', verificacao: situacao, erro: 'O número configurado pertence a um contato de cliente.' };
+        final = { ...reserva, estado: 'bloqueado', definitiva: true, verificacao: situacao, erro: 'O número configurado pertence a um contato de cliente.' };
       } else {
-        const r = await enviar(d.numero, textoRelatorioAdvogado(itens, agora, d.responsavel, verificacao, `${base}/atendimento`)).catch((): ResultadoEnvio => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
-        final = r.ok ? { ...reserva, estado: 'enviado', verificacao: situacao, enviadoEm: agora.toISOString(), pendentes, ...(r.idExterno ? { idExterno: r.idExterno } : {}) }
-          : { ...reserva, estado: r.ambiguo ? 'incerto' : 'falhou', verificacao: situacao, pendentes, erro: (r.erro ?? 'Envio recusado.').slice(0, 160) };
+        const texto = textoRelatorioAdvogado(itens, agora, d.responsavel, verificacao, `${base}/atendimento`);
+        const inicioTexto = texto.slice(0, 40);
+        // Grava o cabeçalho antes da chamada: se a execução cair no meio, a conferência no provedor sabe o que procurar.
+        const marcado = await db.from('ana_monitoramento').update({ estado: { ...reserva, inicioTexto } as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', 'enviando').select('id');
+        const r = !marcado.data?.length ? { ok: false, erro: 'Registro do relatório indisponível antes do envio (temporário).' } as ResultadoEnvio
+          : await enviar(d.numero, texto, id).catch((): ResultadoEnvio => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
+        const tipo = r.ok ? undefined : classificarFalha(r);
+        final = r.ok ? { ...reserva, inicioTexto, estado: 'enviado', verificacao: situacao, enviadoEm: agora.toISOString(), pendentes, ...(r.idExterno ? { idExterno: r.idExterno } : {}) }
+          : { ...reserva, inicioTexto, estado: tipo === 'ambigua' ? 'incerto' : 'falhou', ...(tipo === 'permanente' ? { definitiva: true } : {}), verificacao: situacao, pendentes, erro: (r.erro ?? 'Envio recusado.').slice(0, 160) };
       }
     } catch (erro) {
       // Lista não montada: nada é enviado (próxima tentativa); nunca um relatório vazio por falha.
@@ -146,13 +189,36 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
     }
     await db.from('ana_monitoramento').update({ estado: final as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id);
     const ok = final.estado === 'enviado';
+    const semMais = final.estado === 'falhou' && (final.definitiva || final.tentativas >= MAX_TENTATIVAS_RELATORIO);
     await db.rpc('registrar_audit_log', {
       p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado',
-      p_resumo: `Relatório das ${horario} para ${d.responsavel}: ${pendentes} cliente(s) pendente(s) · verificação ${final.verificacao ?? 'não montada'} · tentativa ${tentativas} · ${final.estado}`,
+      p_resumo: `Relatório das ${horario} para ${d.responsavel}: ${pendentes} cliente(s) pendente(s) · verificação ${final.verificacao ?? 'não montada'} · tentativa ${tentativas} · ${final.estado === 'enviado' ? 'aceito pelo WhatsApp' : final.estado}${semMais ? ' (sem nova tentativa)' : ''}`,
       p_status: ok ? 'sucesso' : final.estado === 'bloqueado' ? 'bloqueado' : 'erro',
       ...(ok ? {} : { p_erro: final.erro ?? 'Envio não confirmado.' }),
     });
     if (ok) { resultado.enviados++; resultado.pendentes += pendentes; } else if (final.estado === 'incerto') resultado.incertos++; else resultado.falhas++;
   }
   return resultado;
+}
+
+/**
+ * Envio incerto ou interrompido: confere na lista de mensagens do UltraMsg (destino + cabeçalho, depois da reserva).
+ * Localizada → enviado; "não saiu" confirmado → falhou (a regra de novas tentativas decide); sem certeza → continua
+ * incerto e é conferido de novo em 5 min. Nunca reenvia sem conferir.
+ */
+async function conferirRelatorio(db: Db, id: string, r: EstadoRelatorioAdvogado, d: Destinatario, horario: string, agora: Date, conferir: Conferir): Promise<'enviado' | 'falhou' | 'incerto'> {
+  const c: Conferencia = r.inicioTexto
+    ? await conferir({ numero: d.numero, texto: r.inicioTexto, desdeMs: Date.parse(r.ultimaTentativa), referencia: id }).catch(() => ({ estado: 'indeterminado' as const, motivo: 'conferência indisponível' }))
+    : { estado: 'ausente' }; // caiu antes de montar o texto: a chamada ao provedor nunca aconteceu
+  const novo: EstadoRelatorioAdvogado = c.estado === 'encontrada'
+    ? { ...r, estado: 'enviado', enviadoEm: r.enviadoEm ?? agora.toISOString(), conferidoEm: agora.toISOString(), erro: undefined, ...(c.idExterno ? { idExterno: c.idExterno } : {}) }
+    : c.estado === 'ausente'
+      ? { ...r, estado: 'falhou', conferidoEm: agora.toISOString(), ultimaTentativa: new Date(agora.getTime() - esperaRelatorioMs(r.tentativas)).toISOString(), erro: 'Provedor confirma que o relatório não saiu; nova tentativa liberada.' }
+      : { ...r, estado: 'incerto', conferidoEm: agora.toISOString(), erro: `Envio não confirmado (${c.motivo}); conferir o WhatsApp do responsável.` };
+  const gravado = await db.from('ana_monitoramento').update({ estado: novo as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', r.estado).eq('estado->>tentativas', String(r.tentativas)).select('id');
+  if (!gravado.data?.length) return 'incerto';
+  if (r.estado !== novo.estado || c.estado !== 'indeterminado') {
+    await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado', p_resumo: `Relatório das ${horario} para ${d.responsavel}: conferência no WhatsApp → ${c.estado === 'encontrada' ? 'localizado (não reenviado)' : c.estado === 'ausente' ? 'não saiu; nova tentativa liberada' : 'ainda sem confirmação'}`, p_status: c.estado === 'encontrada' ? 'sucesso' : 'erro', ...(c.estado === 'encontrada' ? {} : { p_erro: novo.erro ?? 'Envio não confirmado.' }) });
+  }
+  return novo.estado === 'enviado' ? 'enviado' : novo.estado === 'falhou' ? 'falhou' : 'incerto';
 }

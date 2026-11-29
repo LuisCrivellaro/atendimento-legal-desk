@@ -28,11 +28,15 @@ describe('configuração da secretaria (feature flag)', () => {
     expect(lerConfigSecretaria({ ativa: 'false' }).ativa).toBe(true);
     expect(lerConfigSecretaria({ ativa: false }).ativa).toBe(false);
   });
-  it('confirmação de presença: padrão 2 h, configurável entre 30 min e 24 h', () => {
-    expect(lerConfigSecretaria(undefined).confirmacaoAntecedenciaMin).toBe(120);
-    expect(lerConfigSecretaria({ confirmacaoAntecedenciaMin: 60 }).confirmacaoAntecedenciaMin).toBe(60);
-    expect(lerConfigSecretaria({ confirmacaoAntecedenciaMin: 5 }).confirmacaoAntecedenciaMin).toBe(30);
-    expect(lerConfigSecretaria({ confirmacaoAntecedenciaMin: 99999 }).confirmacaoAntecedenciaMin).toBe(1440);
+  it('confirmação de presença: 40 min (regra da Dra. de 27/11/2026); valor antigo gravado (120 min) não vale; escolha nova na tela vale', () => {
+    expect(lerConfigSecretaria(undefined).confirmacaoAntecedenciaMin).toBe(40);
+    // Configuração antiga sem data (ou anterior à regra): conflito resolvido para 40 min.
+    expect(lerConfigSecretaria({ confirmacaoAntecedenciaMin: 120 }).confirmacaoAntecedenciaMin).toBe(40);
+    expect(lerConfigSecretaria({ confirmacaoAntecedenciaMin: 120, confirmacaoAntecedenciaDefinidaEm: '2026-11-26T17:00:00.000Z' }).confirmacaoAntecedenciaMin).toBe(40);
+    const nova = { confirmacaoAntecedenciaDefinidaEm: '2026-11-28T12:00:00.000Z' };
+    expect(lerConfigSecretaria({ ...nova, confirmacaoAntecedenciaMin: 60 }).confirmacaoAntecedenciaMin).toBe(60);
+    expect(lerConfigSecretaria({ ...nova, confirmacaoAntecedenciaMin: 5 }).confirmacaoAntecedenciaMin).toBe(30);
+    expect(lerConfigSecretaria({ ...nova, confirmacaoAntecedenciaMin: 99999 }).confirmacaoAntecedenciaMin).toBe(1440);
   });
   it('modo de teste só liga com número válido e bloqueia qualquer outro contato', () => {
     expect(lerConfigSecretaria({ testeAutomacoes: { ativo: true, numero: '123' } }).testeAutomacoes).toEqual({ ativo: false, numero: null });

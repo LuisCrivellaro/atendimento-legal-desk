@@ -364,6 +364,17 @@ export function itensRelatorioAdvogado(conversas: { id: string; conversa: Conver
 }
 
 const SEPARADOR = '━━━━━━━━━━━━━━━━';
+/** "há 35 min", "há 2 h 15 min", "há 1 dia e 3 h", "há 4 dias" (só a partir de datas reais da solicitação). */
+export function tempoAguardando(desde: string, agora: Date): string {
+  const min = Math.max(0, Math.floor((agora.getTime() - Date.parse(desde)) / 60000));
+  if (!Number.isFinite(min)) return 'tempo não identificado';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `há ${h} h ${m} min` : `há ${h} h`;
+  const dias = Math.floor(h / 24), resto = h % 24;
+  if (dias >= 3 || !resto) return `há ${dias} dia${dias > 1 ? 's' : ''}`;
+  return `há ${dias} dia${dias > 1 ? 's' : ''} e ${resto} h`;
+}
 /** Mensagem de lista vazia: só permitida com verificação completa, sem falhas e sem conversa não verificada. */
 export function relatorioVazioPermitido(itens: ItemRelatorioAdvogado[], v: VerificacaoRelatorio): boolean {
   return !itens.length && v.completa && !v.falha && v.naoVerificadas === 0;
@@ -375,12 +386,14 @@ export function textoRelatorioAdvogado(itens: ItemRelatorioAdvogado[], agora: Da
     ? `⚠️ Não foi possível validar a lista completa neste horário${verificacao.falha ? ` (${verificacao.falha})` : ''}: pode haver outros clientes aguardando. Confira a fila no Manager ADV${linkFila ? `: ${linkFila}` : '.'}`
     : verificacao.naoVerificadas > 0 ? `⚠️ ${verificacao.naoVerificadas} conversa(s) não puderam ser verificadas automaticamente; confira a fila no Manager ADV${linkFila ? `: ${linkFila}` : '.'}` : '';
   if (!itens.length) return `Olá, ${responsavel}! ${aviso}`;
+  // Modelo da Dra. preservado; desde 29/11/2026 cada cliente traz também o status e há quanto tempo aguarda.
   const blocos = itens.map(i => [
     `👤 Cliente: ${i.nome}`,
     `📱 WhatsApp: ${i.telefone}`,
     `💬 Solicitação: ${i.conferir ? '(conferir) ' : ''}${i.resumo}`,
     `📂 Processo: ${i.processo}`,
-    `🕐 Aguardando desde: ${dataSP(new Date(i.desde))} ${horaSP(new Date(i.desde))}`,
+    `📊 Status: ${ROTULO_STATUS_ENCAMINHAMENTO[i.status]}`,
+    `🕐 Aguardando desde: ${dataSP(new Date(i.desde))} ${horaSP(new Date(i.desde))} (${tempoAguardando(i.desde, agora)})`,
     `🔗 Conversa: ${i.link}`,
   ].join('\n'));
   return [

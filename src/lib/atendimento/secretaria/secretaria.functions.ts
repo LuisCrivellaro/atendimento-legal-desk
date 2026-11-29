@@ -158,14 +158,19 @@ export const lerSaudeMonitorAnne = createServerFn({ method: 'GET' })
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { ID_MONITOR } = await import('../monitor-estado');
     const { pausasIA } = await import('../pausa-ia.server');
-    const [r, pausas] = await Promise.all([
+    const { ID_CAMADA } = await import('../operacional/camada-estado');
+    const [r, pausas, camada] = await Promise.all([
       supabaseAdmin.from('ana_monitoramento').select('estado').eq('id', ID_MONITOR).maybeSingle(),
       pausasIA(supabaseAdmin).catch(() => []),
+      supabaseAdmin.from('ana_monitoramento').select('estado').eq('id', ID_CAMADA).maybeSingle(),
     ]);
     const e = r.data?.estado as { ultimaExecucao?: string; ok?: boolean } | null | undefined;
+    const k = camada.data?.estado as { ultimaExecucao?: string; porOrigem?: Record<string, string>; whatsapp?: { estado?: string } } | null | undefined;
     const primeira = pausas.map(p => p.pausa).sort((a, b) => String(a.desde ?? '').localeCompare(String(b.desde ?? '')))[0];
     return {
       ultimaExecucao: e?.ultimaExecucao ?? null, ok: e?.ok ?? null,
+      // Automações críticas (confirmação 40 min e relatório do Fernando): só horários e estado da conexão.
+      critica: { ultimaExecucao: k?.ultimaExecucao ?? null, porOrigem: k?.porOrigem ?? {}, whatsapp: k?.whatsapp?.estado ?? null },
       pausaIA: primeira ? { desde: primeira.desde ?? null, motivo: String(primeira.motivo ?? '').slice(0, 160) } : null,
       podeRetomar: !!primeira && (await ehGestor(context.supabase, context.userId)),
     };
@@ -228,7 +233,10 @@ export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })
       }));
       // Normaliza com as mesmas regras da leitura (ex.: andamento processual nunca automático).
       // Encaminhamento ao advogado: tela antiga (sem o campo) preserva o que já estava gravado.
-      const config = lerConfigSecretaria({ ...data, encaminhamento: data.encaminhamento ?? anterior.encaminhamento, aprovacoesTexto, atualizadoEm: agoraIso, atualizadoPor: autor });
+      // Antecedência da confirmação: só uma escolha nova na tela grava a data (valor antigo de 120 min não volta).
+      const antecedenciaNova = data.confirmacaoAntecedenciaMin !== undefined && data.confirmacaoAntecedenciaMin !== anterior.confirmacaoAntecedenciaMin;
+      const confirmacaoAntecedenciaDefinidaEm = antecedenciaNova ? agoraIso : anterior.confirmacaoAntecedenciaDefinidaEm;
+      const config = lerConfigSecretaria({ ...data, ...(confirmacaoAntecedenciaDefinidaEm ? { confirmacaoAntecedenciaDefinidaEm } : {}), encaminhamento: data.encaminhamento ?? anterior.encaminhamento, aprovacoesTexto, atualizadoEm: agoraIso, atualizadoPor: autor });
       const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), secretaria: config };
       const r = row.data
         ? await context.supabase.from('office_workspace').update({ dados: dados as unknown as Json, updated_at: new Date().toISOString() }).eq('owner_id', context.userId).eq('updated_at', row.data.updated_at).select('owner_id')
