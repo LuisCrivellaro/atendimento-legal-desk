@@ -5,6 +5,7 @@ import { pedidoHumano } from './ana-scheduling';
 import { emColeta } from './coleta';
 import { pedidoNoticiaProcesso } from './consulta-processo';
 import { origemMensagem } from './secretaria/origem';
+import { respondidaPelaConsulta } from './consulta-processual/estado';
 import { encaminhamentoAberto, mensagemSemConteudo, motivoEncaminhamento, pedidoAgendaTexto, respostaEfetivaEquipe, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
 import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
 
@@ -89,7 +90,9 @@ export function avaliarConversaAdvogado(c: Conversa, e: { situacao: string; agor
   const candidatas = depois.filter((m, k) => m.de === 'cliente' && !m.filtroComercial
     && (m.tipo === 'audio' || !!m.arquivo || !mensagemSemConteudo(m.texto))
     && !competenciaAnne(m, depois.slice(0, k), c)
-    && !(pedidoNoticiaProcesso(m.texto) && processoJaDecidido(c, m)));
+    && !(pedidoNoticiaProcesso(m.texto) && processoJaDecidido(c, m))
+    // Respondida pela consulta processual automática com informação conferida (30/11/2026): não vira pendência.
+    && !respondidaPelaConsulta(c, m.id));
   // 30/11/2026: só abre pendência com pedido de verdade (pergunta, pedido, cobrança de retorno ou assunto do caso).
   // Agradecimento, encerramento, conversa pessoal e arquivo sem texto não pedem ação do advogado; e o cliente que
   // disse depois que resolveu ou não precisa mais encerra o pedido.

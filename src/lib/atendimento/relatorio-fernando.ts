@@ -3,6 +3,7 @@ import { chaveTelefone } from '../projuris/telefone';
 import { classificarMensagemComercial } from './filtro-comercial';
 import { encaminhamentoPendente, mensagensDaSolicitacao, primeiroNomeCliente, telefoneLegivel, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
 import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
+import { somenteDra } from './consulta-processual/encaminhamento';
 
 /**
  * Relatório curto de pendências ao Fernando (pedido da Dra. de 30/11/2026). Puro e determinístico, sem IA.
@@ -16,7 +17,7 @@ import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
  * o restante vira uma linha com a quantidade e um único link para a lista completa.
  */
 
-export type ExclusaoPendencia = 'sem_pedido' | 'comercial' | 'encerrada_pelo_cliente';
+export type ExclusaoPendencia = 'sem_pedido' | 'comercial' | 'encerrada_pelo_cliente' | 'dra_carolina';
 
 export interface PendenciaFernando {
   conversaId: string;
@@ -137,7 +138,10 @@ export function analisarPendencia(e: EncaminhamentoAdvogado, c: Conversa, agora 
   const posterior = uteis.slice(uteis.indexOf(ultimo) + 1);
   if (posterior.some(m => clienteEncerrou(m.texto ?? ''))) return { incluir: false, exclusao: 'encerrada_pelo_cliente' };
   const textos = pedidos.map(m => m.texto ?? '').filter(Boolean);
-  return { incluir: true, motivo: motivoCurto(textos, pedidos.some(m => m.tipo === 'audio')), urgente: urgenciaJuridica(textos, c, agora) };
+  // Consulta processual (30/11/2026): o motivo curto gravado no encaminhamento (ex.: "Explicar ao cliente a última
+  // movimentação do processo") diz melhor o que o Fernando precisa fazer do que as palavras do cliente.
+  const motivo = e.origemFluxo === 'consulta_processual' && e.motivoRelatorio ? limitarPalavras(e.motivoRelatorio) : motivoCurto(textos, pedidos.some(m => m.tipo === 'audio'));
+  return { incluir: true, motivo, urgente: urgenciaJuridica(textos, c, agora) };
 }
 
 /** Pendência aberta que entra no relatório (mesma regra na fila do advogado do Atendimento). */
@@ -157,6 +161,8 @@ export function pendenciasFernando(conversas: { id: string; conversa: Conversa }
   for (const { id, conversa } of conversas) {
     const e = encaminhamentoPendente(conversa, canal, agora);
     if (!e) continue;
+    // Dúvida jurídica encaminhada só à Dra. Carolina (consulta processual): fica na fila, fora do relatório do Fernando.
+    if (somenteDra(e)) continue;
     const a = analisarPendencia(e, conversa, agora, canal);
     if (!a.incluir) continue;
     const nomeCompleto = [e.nomeCliente, conversa.agenteAna?.dados?.nome, conversa.nome].find(nomeValido)?.trim();
@@ -176,6 +182,7 @@ export const ROTULO_EXCLUSAO: Record<ExclusaoPendencia, string> = {
   sem_pedido: 'sem pedido (agradecimento, saudação, conversa pessoal ou arquivo sem texto)',
   comercial: 'propaganda ou bot',
   encerrada_pelo_cliente: 'o cliente disse que resolveu ou não precisa mais',
+  dra_carolina: 'dúvida jurídica encaminhada à Dra. Carolina',
 };
 
 /** Pendências abertas que ficaram fora do relatório e por quê (auditoria da Dra., sem envio). */
@@ -183,7 +190,7 @@ export function pendenciasExcluidas(conversas: { id: string; conversa: Conversa 
   return conversas.flatMap(({ id, conversa }) => {
     const e = encaminhamentoPendente(conversa, canal, agora);
     if (!e) return [];
-    const a = analisarPendencia(e, conversa, agora, canal);
+    const a: AnalisePendencia = somenteDra(e) ? { incluir: false, exclusao: 'dra_carolina' } : analisarPendencia(e, conversa, agora, canal);
     if (a.incluir) return [];
     const nome = primeiroNomeCliente([e.nomeCliente, conversa.agenteAna?.dados?.nome, conversa.nome].find(nomeValido)) ?? telefoneLegivel(e.telefone || conversa.telefone || '');
     return [{ conversaId: id, nome, exclusao: a.exclusao, desde: e.criadoEm }];

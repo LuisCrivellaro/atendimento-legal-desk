@@ -50,7 +50,13 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
   if (error || !data || !c) return <p className="pt-4 text-xs text-destructive">Configuração da secretaria indisponível.</p>;
   const editar = data.podeEditar;
   const mudar = (fn: (x: ConfigSecretaria) => ConfigSecretaria) => setC(x => (x ? fn(x) : x));
-  const gravar = () => void executar('Salvar secretaria digital', async () => {
+  const gravar = () => {
+    // Ligar a resposta automática para todos pede confirmação explícita (a revisão da Dra. deixa de ser obrigatória).
+    if (c.consultaProcessual.modo === 'automatico' && data.config.consultaProcessual.modo !== 'automatico'
+      && !window.confirm('Ligar a consulta processual automática para todos os clientes? As respostas de andamento passam a sair sem a aprovação da Dra. Decisões, dúvidas jurídicas e falhas continuam indo para a equipe.')) return;
+    void salvarConfig();
+  };
+  const salvarConfig = () => executar('Salvar secretaria digital', async () => {
     if (c.testeAutomacoes.ativo && (c.testeAutomacoes.numero ?? '').length < 10) throw new Error('Informe o número autorizado (com DDD) para ligar o modo de teste.');
     const whatsappResponsavel = whatsappResponsavelValido(c.encaminhamento.whatsapp ?? '');
     if (!whatsappResponsavel) throw new Error('WhatsApp do advogado responsável: use 55 + DDD + celular, só números (ex.: 5511991737442).');
@@ -58,7 +64,9 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
     const horarios = [...new Set(c.encaminhamento.horarios)].sort();
     if (!horarios.length) throw new Error('Informe ao menos um horário para o relatório do advogado.');
     const aprovacoesTexto = Object.fromEntries(Object.entries(c.aprovacoesTexto).flatMap(([k, v]) => (v ? [[k, { texto: v.texto }]] : [])));
-    const r = await salvar({ data: { encaminhamento: { ...c.encaminhamento, responsavel: c.encaminhamento.responsavel.trim() || 'Fernando', whatsapp: whatsappResponsavel, horarios }, aprovacoesTexto, eventos: { ...c.eventos, antecedenciaAudiencia: c.eventos.antecedenciaAudiencia?.trim() || null }, ativa: c.ativa, permissoes: c.permissoes, janelaPrioridadeHumanaMin: c.janelaPrioridadeHumanaMin, retornoAutomaticoHoras: c.retornoAutomaticoHoras, janelaAutomacoes: c.janelaAutomacoes, confirmacaoAntecedenciaMin: c.confirmacaoAntecedenciaMin, testeAutomacoes: c.testeAutomacoes, templates: Object.fromEntries(Object.entries(c.templates).filter(([k, v]) => (CHAVES_TEMPLATE as string[]).includes(k) && !!v?.trim())) as Record<string, string> } });
+    const telefonesTeste = [...new Set(c.consultaProcessual.telefonesTeste.map(t => t.replace(/\D/g, '')).filter(Boolean))];
+    if (telefonesTeste.some(t => !/^55[1-9]\d\d{8,9}$/.test(t))) throw new Error('Números de teste da consulta processual: use 55 + DDD + número, só dígitos (ex.: 5511999999999).');
+    const r = await salvar({ data: { consultaProcessual: { modo: c.consultaProcessual.modo, telefonesTeste, janelaEquipeHoras: c.consultaProcessual.janelaEquipeHoras }, encaminhamento: { ...c.encaminhamento, responsavel: c.encaminhamento.responsavel.trim() || 'Fernando', whatsapp: whatsappResponsavel, horarios }, aprovacoesTexto, eventos: { ...c.eventos, antecedenciaAudiencia: c.eventos.antecedenciaAudiencia?.trim() || null }, ativa: c.ativa, permissoes: c.permissoes, janelaPrioridadeHumanaMin: c.janelaPrioridadeHumanaMin, retornoAutomaticoHoras: c.retornoAutomaticoHoras, janelaAutomacoes: c.janelaAutomacoes, confirmacaoAntecedenciaMin: c.confirmacaoAntecedenciaMin, testeAutomacoes: c.testeAutomacoes, templates: Object.fromEntries(Object.entries(c.templates).filter(([k, v]) => (CHAVES_TEMPLATE as string[]).includes(k) && !!v?.trim())) as Record<string, string> } });
     await qc.invalidateQueries({ queryKey: ['secretaria-config'] });
     return r;
   });
@@ -186,6 +194,36 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
         </div>
         {editar && <FilaAdvogadoAuditoria />}
         <p className="text-xs text-muted-foreground">Uma mensagem consolidada por horário (horário de Brasília), só para este número, só de segunda a sexta (nunca em feriado nacional) e dentro do expediente (09:00–17:30); o envio não muda a situação das pendências.</p>
+      </div>
+      <div className="space-y-2 border-t pt-3">
+        <div>
+          <p className="text-xs font-medium text-muted-foreground">Consulta processual automática</p>
+          <p className="text-xs text-muted-foreground">A Anne identifica o cliente pelo telefone, consulta o ProJuris na hora e responde o andamento com dados conferidos. Decisões e sentenças vão ao advogado responsável, dúvidas jurídicas à Dra. Carolina e qualquer falha ou dúvida de identidade ao Fernando. Desligada, tudo segue como antes (toda notícia passa pela aprovação da Dra.).</p>
+          {data.consultaProcessualDesligadaServidor && <p className="text-xs font-medium text-destructive">Desligada pelo servidor (ANNE_CONSULTA_PROCESSUAL_DESLIGADA), inclusive para os números de teste.</p>}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-muted-foreground">Modo</span>
+            <Select value={c.consultaProcessual.modo} disabled={!editar} onValueChange={v => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, modo: v as ConfigSecretaria['consultaProcessual']['modo'] } }))}>
+              <SelectTrigger className="h-9 text-xs" aria-label="Modo da consulta processual"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desligado">Desligada (fluxo anterior)</SelectItem>
+                <SelectItem value="revisao">Revisão: a Dra. aprova cada resposta</SelectItem>
+                <SelectItem value="automatico">Automática</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-muted-foreground">Números de teste</span>
+            <Input inputMode="tel" placeholder="5511999999999, 5511988888888" value={c.consultaProcessual.telefonesTeste.join(', ')} disabled={!editar} onChange={e => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, telefonesTeste: e.target.value.split(/[,;\s]+/).map(t => t.replace(/\D/g, '')).filter(Boolean).slice(0, 5) } }))} aria-label="Números de teste da consulta processual" />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-xs font-medium text-muted-foreground">Pausa depois da equipe (horas)</span>
+            <Input type="number" min={1} max={720} value={c.consultaProcessual.janelaEquipeHoras} disabled={!editar} onChange={e => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, janelaEquipeHoras: Math.max(1, Math.min(720, Number(e.target.value) || 24)) } }))} aria-label="Horas sem resposta automática de andamento depois da última mensagem da equipe" />
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground">Os números de teste (até 5) recebem a resposta automática mesmo com o modo desligado ou em revisão. Na conversa assumida pela equipe (Híbrido), a Anne só responde andamento se ninguém da equipe escreveu dentro da pausa; em Humano e Bloqueado, nunca. Uma instrução em Orientações que suspenda a consulta processual também volta ao fluxo anterior.</p>
+        {c.consultaProcessual.alteradoEm && <p className="text-xs text-muted-foreground">Modo alterado por {c.consultaProcessual.alteradoPor ?? 'equipe'} em {dataHoraCurta(c.consultaProcessual.alteradoEm)}.</p>}
       </div>
       <p className="text-xs text-muted-foreground">T04, T11.2, T12.2 e T12.3 só saem sozinhos depois que a Dra. ativar o modelo na biblioteca oficial; até lá, a equipe recebe o texto pronto. O T12.2 sai na véspera da perícia em dia útil (se a véspera não for dia útil, vira pendência antecipada).</p>
 

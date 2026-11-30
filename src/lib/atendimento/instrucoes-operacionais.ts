@@ -23,6 +23,7 @@ export const AUTOMACOES_SUSPENSIVEIS = {
   lembretes: 'Lembretes de consulta', confirmacoes: 'Confirmações de presença', reagendamento_automatico: 'Reagendamento automático',
   coleta: 'Lembretes de coleta de documentos', vendedor: 'Lembrete a novos leads (vendedor)', eventos_processuais: 'Lembretes de audiências e perícias',
   relatorio_advogado: 'Relatório de pendências do advogado', encaminhamento_advogado: 'Encaminhamento de clientes ativos ao advogado',
+  consulta_processual: 'Consulta processual automática (andamento do processo)',
 } as const;
 export type AutomacaoSuspensivel = keyof typeof AUTOMACOES_SUSPENSIVEIS;
 export type PrioridadeInstrucao = 'baixa' | 'normal' | 'alta' | 'critica';
@@ -318,6 +319,7 @@ function automacaoDoTexto(t: string): AutomacaoSuspensivel | undefined {
   if (/\brelatorio\b.{0,30}\b(?:fernando|advogad\w*|pendencias)\b/.test(t)) return 'relatorio_advogado';
   if (/\bencaminh\w*\b.{0,30}\b(?:fernando|advogad\w*)\b/.test(t)) return 'encaminhamento_advogado';
   if (/\b(?:lembretes?|avisos?)\b.{0,40}\b(?:audiencias?|pericias?)\b/.test(t)) return 'eventos_processuais';
+  if (/\b(?:andamentos?|movimentac\w*|noticias? (?:de |dos? |sobre (?:o |os )?)?process\w*|consultas? (?:de |dos? )?process\w*|consulta processual)\b/.test(t)) return 'consulta_processual';
   if (/\b(?:coleta|documentos? (?:faltantes|pendentes)|cobranca de documentos|lembretes? de documentos?)\b/.test(t)) return 'coleta';
   if (/\b(?:vendedor|follow[- ]?up|lembretes? (?:para|aos?) (?:novos )?leads?)\b/.test(t)) return 'vendedor';
   if (/\b(?:reagend\w*|remarc\w*)\b/.test(t)) return 'reagendamento_automatico';
@@ -328,6 +330,7 @@ function automacaoDoTexto(t: string): AutomacaoSuspensivel | undefined {
 const CATEGORIA_AUTOMACAO: Record<AutomacaoSuspensivel, string> = {
   lembretes: 'lembretes', confirmacoes: 'confirmacoes', reagendamento_automatico: 'reagendamentos', coleta: 'coleta_documentos', vendedor: 'automacoes',
   eventos_processuais: 'audiencias_pericias', relatorio_advogado: 'encaminhamento_humano', encaminhamento_advogado: 'encaminhamento_humano',
+  consulta_processual: 'clientes_ativos',
 };
 function categoriaComportamental(t: string): string {
   if (/\bclientes? (?:ativos|da casa|cadastrados)\b/.test(t)) return 'clientes_ativos';

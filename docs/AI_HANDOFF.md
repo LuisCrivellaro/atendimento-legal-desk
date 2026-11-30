@@ -89,3 +89,25 @@ com cada problema, efeito e correção, em `ATENDIMENTO_REVISAO_2026-11-30.md`; 
 - Salvamentos da tela não desfazem mais o "equipe assumiu" nem campos gravados pelo servidor.
 - Pendências da Dra.: publicar; conferir contatos estrangeiros antigos com "55" a mais; decidir se o número do
   Fernando deve ser ignorado na entrada; decidir se mensagem fora do horário (T03) vira pendência sempre.
+
+## Consulta processual automática da Anne (30/11/2026)
+
+Pedido da Dra.: a Anne responde sozinha o andamento do processo, com segurança contra erro e alucinação. Registro
+completo em `ANNE_CONSULTA_PROCESSUAL_2026-11-30.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. O
+essencial para quem continuar:
+
+- Código em `src/lib/atendimento/consulta-processual/`: intenção → identidade estrita pelo telefone → leitura nova
+  no ProJuris (só leitura) → validação da sequência de movimentações → texto fixo (sem modelo) → conferência final.
+  O servidor (`fluxo.server.ts`) trava uma consulta por conversa, envia pela porta única com a conferência de controle
+  humano e registra os encaminhamentos na fila que já existia.
+- Chave em Automações do Atendimento (sênior/admin): desligada por padrão (fluxo anterior idêntico), revisão
+  (resposta vai para a aprovação da Dra.), automática; números de teste; `ANNE_CONSULTA_PROCESSUAL_DESLIGADA=1`.
+- Nada do texto do ProJuris vai ao cliente; decisão/sentença/movimentação fora do catálogo = só existência e data,
+  advogado responsável explica. Dúvida jurídica = Dra. Carolina (fora do relatório do Fernando, com aviso prioritário).
+  Falha, identidade ambígua, processo não localizado, conferência bloqueada = Fernando.
+- Testes: `src/test/consulta-processual-anne.test.ts` (64, os 33 cenários pedidos, inclusive ponta a ponta pelo
+  `processarAna`). Suíte completa verde em 30/11/2026.
+- Status: **não publicado**; não testado com ProJuris/WhatsApp reais. Antes de ligar: publicar, testar com números de
+  teste, rodar no modo revisão e confirmar com uma resposta real se `classeCnj`, `nomePessoaEnvolvido` e
+  `participacao` vêm do ProJuris (campos do Swagger oficial ainda não vistos numa resposta real). Decisões da Dra.
+  listadas no documento.

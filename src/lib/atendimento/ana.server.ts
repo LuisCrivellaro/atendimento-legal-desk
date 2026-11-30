@@ -106,6 +106,14 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     // Fora do Automático a camada operacional decide sozinha; no Automático só trata a resposta a um reagendamento
     // em andamento (o restante segue a Anne conversacional abaixo).
     const ctx=await contextoSecretaria(db,id,canal);
+    // Consulta processual (30/11/2026, só com a chave ligada): no Híbrido, sem mensagem da equipe dentro da janela
+    // configurada e sem automação aguardando resposta, a Anne ainda responde pedido de andamento; Humano e Bloqueado
+    // nunca (a função confere de novo). O que não for dela volta intacto para a camada operacional.
+    if(modoEfetivo(c,modoPadrao).modo==='hibrido'){
+      const {tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
+      const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),fase:'hibrido',state}).catch(erro=>{console.error('Consulta processual (Híbrido) interrompida',erro instanceof Error?erro.message:'erro');return 'ignorada' as const;});
+      if(consulta==='tratada')return;
+    }
     const operacional=await tratarMensagemOperacional(portasSupabase(db,row.data.owner_id,id),ctx,id,messageId);
     if(operacional.tratada||modoEfetivo(c,modoPadrao).modo!=='automatico')return;
   }
@@ -241,6 +249,13 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       if(decisaoEncaminhamento)await encaminhar('fora_horario');
       return;
     }
+    // Consulta processual automática (30/11/2026, chave em Automações): pedido de andamento, escolha na lista enviada
+    // ou dúvida jurídica de cliente identificado, sem modelo (vale também com a IA pausada). Desligada: nada muda.
+    if(canal==='ultramsg'&&mode==='Automática'){
+      const {tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
+      const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),fase:'antes_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
+      if(consulta==='tratada')return;
+    }
     // Antes do modelo só o que é claramente do advogado; com a IA pausada, tudo o que não é agenda/processo (nada fica parado).
     if(decisaoEncaminhamento&&(iaPausada(state)||encaminhamentoSemModelo(texto,cobranca))){await encaminhar('enviando');return;}
     // Vínculo ativo vem do cadastro (base local sincronizada), nunca do histórico da conversa.
@@ -367,11 +382,20 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     }
     const r=saudacaoClienteNovo(aplicarRegrasAna(primeiroContato?{...raw,intencao:'duvida_geral'}:raw,mode,texto,state.training.proibidos,{teste,horarios,ultimaResposta:previous,agendaReal,tipoCliente,nome,telefone,emailPendente:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),consultaInicial:rel.consultaInicial}),texto,{apresentado:!primeiroContato,tipoCliente,horarios,agendaReal});
     if(canal==='ultramsg'&&mode==='Automática') {
-      const { fluxoProcessoReal } = await import('./consulta-processo.server');
-      efeitosIniciados=true;
-      await marcarEfeito();
-      if(await fluxoProcessoReal(db,{conversa:c,owner:row.data.owner_id,telefone,contato:remetente.data?.contato_externo??'',texto:m.texto,intencao:raw.intencao,messageId}))return;
-      efeitosIniciados=false;
+      const {consultaProcessualLigada,tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
+      if(consultaProcessualLigada(state,remetente.data?.contato_externo??telefone)){
+        // Consulta nova ligada: a classificação do modelo só reforça a leitura do pedido (o fluxo anterior não roda).
+        if(raw.intencao==='consulta_processo'||raw.intencao==='processo'){
+          const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),intencaoModelo:raw.intencao,fase:'depois_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
+          if(consulta==='tratada')return;
+        }
+      }else{
+        const { fluxoProcessoReal } = await import('./consulta-processo.server');
+        efeitosIniciados=true;
+        await marcarEfeito();
+        if(await fluxoProcessoReal(db,{conversa:c,owner:row.data.owner_id,telefone,contato:remetente.data?.contato_externo??'',texto:m.texto,intencao:raw.intencao,messageId}))return;
+        efeitosIniciados=false;
+      }
     }
     // Caminhos excluídos ou outros modos nunca liberam conteúdo processual produzido pelo modelo.
     if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano){r.acao='rascunho';r.motivo_aprovacao='Notícia processual exige revisão individual.';}

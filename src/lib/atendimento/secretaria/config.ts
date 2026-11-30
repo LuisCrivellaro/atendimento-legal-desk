@@ -8,6 +8,7 @@
 import { CHAVES_TEMPLATE } from './templates';
 import { CONFIG_EVENTOS_PADRAO, type ConfigEventos } from '../eventos-processuais';
 import { CONFIG_ENCAMINHAMENTO_PADRAO, lerConfigEncaminhamento, type ConfigEncaminhamento } from './encaminhamento-config';
+import { CONFIG_CONSULTA_PROCESSUAL_PADRAO, lerConfigConsultaProcessual, type ConfigConsultaProcessual } from '../consulta-processual/config';
 
 /** Funcionalidades controladas pela matriz de permissões. */
 export type Funcionalidade =
@@ -121,6 +122,11 @@ export interface ConfigSecretaria {
   templates: Partial<Record<string, string>>;
   /** Encaminhamento de clientes ativos ao advogado responsável e relatório no WhatsApp dele. */
   encaminhamento: ConfigEncaminhamento;
+  /**
+   * Consulta processual automática (30/11/2026): desligada por padrão; revisão (a Dra. aprova cada resposta) ou
+   * automática; números de teste; janela depois da última mensagem da equipe. Independe da flag `ativa`.
+   */
+  consultaProcessual: ConfigConsultaProcessual;
   atualizadoEm?: string | undefined;
   atualizadoPor?: string | undefined;
 }
@@ -142,6 +148,7 @@ export const CONFIG_SECRETARIA_PADRAO: ConfigSecretaria = {
   janelaAutomacoes: { inicio: '09:00', fim: '18:00', diasUteis: true },
   templates: {},
   encaminhamento: CONFIG_ENCAMINHAMENTO_PADRAO,
+  consultaProcessual: CONFIG_CONSULTA_PROCESSUAL_PADRAO,
 };
 
 const NIVEIS: NivelPermissao[] = ['automatico', 'aprovacao', 'desligado'];
@@ -206,6 +213,7 @@ export function lerConfigSecretaria(salvo: unknown): ConfigSecretaria {
     janelaAutomacoes: { inicio, fim, diasUteis: j['diasUteis'] !== false },
     templates,
     encaminhamento: lerConfigEncaminhamento(s['encaminhamento']),
+    consultaProcessual: lerConfigConsultaProcessual(s['consultaProcessual']),
     ...(typeof s['atualizadoEm'] === 'string' ? { atualizadoEm: s['atualizadoEm'] } : {}),
     ...(typeof s['atualizadoPor'] === 'string' ? { atualizadoPor: s['atualizadoPor'].slice(0, 80) } : {}),
   };

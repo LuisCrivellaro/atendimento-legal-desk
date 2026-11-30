@@ -27,6 +27,8 @@ export interface AnaState {
   /** Pergunta de processo guardada enquanto o cadastro é localizado pelo CPF. */
   perguntaProcessoPendente?: string | undefined;
   consultaProcessoEmCurso?: { mensagemId: string; desde: string } | undefined;
+  /** Consulta processual automática (30/11/2026): trava, lista de escolha, última movimentação informada, rastro. */
+  consultaProcessual?: import('./consulta-processual/estado').EstadoConsultaProcessual | undefined;
   tipoCliente?: TipoCliente | undefined; telefone?: string | undefined;
   apresentado?: boolean; humano?: boolean; urgente?: boolean; motivo?: string; proximoPasso?: string;
   dados?: AnaResult['dados_coletados']; resultado?: AnaResult; erro?: string | undefined; pausa?: boolean;

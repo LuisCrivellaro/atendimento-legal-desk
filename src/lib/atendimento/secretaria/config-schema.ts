@@ -31,6 +31,12 @@ export const esquemaConfigSecretaria = z.object({
     relatorioAtivo: z.boolean(),
     horarios: z.array(HHMM.refine(horarioNoExpediente, 'Relatório só no expediente: de 09:00 até antes das 17:30.')).min(1).max(4),
   }).optional(),
+  /** Consulta processual automática (30/11/2026): tela antiga (sem o campo) preserva o que já estava gravado. */
+  consultaProcessual: z.object({
+    modo: z.enum(['desligado', 'revisao', 'automatico']),
+    telefonesTeste: z.array(z.string().regex(/^55[1-9]\d\d{8,9}$/, 'Número de teste: 55 + DDD + número, só dígitos.')).max(5),
+    janelaEquipeHoras: z.number().int().min(1).max(720),
+  }).optional(),
 });
 
 export type EntradaConfigSecretaria = z.infer<typeof esquemaConfigSecretaria>;

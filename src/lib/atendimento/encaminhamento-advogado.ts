@@ -74,6 +74,15 @@ export interface EncaminhamentoAdvogado {
   origem?: 'anne' | 'reconciliacao' | undefined;
   /** Motivo para conferência humana (caso ambíguo); vazio = pendência confirmada. */
   conferir?: string | undefined;
+  /**
+   * Consulta processual automática (30/11/2026): para quem é o retorno (Fernando, Dra. Carolina, advogado
+   * responsável), o motivo curto para a fila/relatório e os motivos técnicos (sem dado pessoal). Pendência só da
+   * Dra. Carolina fica fora do relatório do Fernando.
+   */
+  destinos?: ('fernando' | 'dra_carolina' | 'advogado_responsavel')[] | undefined;
+  motivoRelatorio?: string | undefined;
+  motivosInternos?: string[] | undefined;
+  origemFluxo?: 'consulta_processual' | undefined;
 }
 
 const fold = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

@@ -79,6 +79,19 @@ Valem daqui em diante:
   escolha não gravada nem pergunta de novo uma escolha gravada.
 - Status em 30/11/2026: testado localmente, **não publicado**.
 
+## Consulta processual automática da Anne (30/11/2026)
+
+Registro em `docs/ANNE_CONSULTA_PROCESSUAL_2026-11-30.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`.
+Valem daqui em diante:
+- Fica atrás da chave `secretaria.consultaProcessual` (desligada por padrão; revisão = a Dra. aprova cada resposta;
+  automática; números de teste; chave mestra `ANNE_CONSULTA_PROCESSUAL_DESLIGADA=1`). Desligada, o fluxo anterior
+  roda igual. Nunca ligar para clientes reais sem decisão da Dra.
+- Resposta só de dados lidos agora do ProJuris (somente leitura), por texto fixo (sem modelo) e depois da conferência
+  final (`verificacao.ts`). Texto do ProJuris nunca vai ao cliente; decisão/sentença = só existência e data.
+- Qualquer dúvida (identidade, dado, falha, conferência) vai para a fila do Fernando; dúvida jurídica para a Dra.
+- Status em 30/11/2026: testado localmente (64 testes novos, suíte completa verde), **não publicado**, não testado
+  contra o ProJuris nem o WhatsApp reais.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

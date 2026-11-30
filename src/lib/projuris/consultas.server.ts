@@ -58,6 +58,43 @@ export function criarConsultasProjuris(cliente: Pick<ClienteProjuris, 'chamar'> 
     return processosAtivosDoCliente(unicos, codigoPessoa, ativo);
   }
 
+  /**
+   * Consulta processual da Anne (30/11/2026): processos em que a pessoa é cliente, com o registro bruto (tipo da ação e
+   * partes vêm dele). Leitura nova a cada pedido, todas as páginas. Ativos por padrão; com `incluirEncerrados`, todas
+   * as situações (só quando o cliente pede processo encerrado/arquivado).
+   */
+  async function processosDoCliente(codigoPessoa: number, opcoes: { incluirEncerrados?: boolean } = {}): Promise<{ processo: ProcessoPJ; bruto: Record<string, unknown>; ativo: boolean }[]> {
+    const ativo = await codigoSituacaoAtivo();
+    const todos = new Map<number, { processo: ProcessoPJ; bruto: Record<string, unknown> }>();
+    let completa = false;
+    for (let pagina = 0; pagina < MAX_PAGINAS_PROCESSOS; pagina++) {
+      const raw = await cliente.chamar('processo.consultaCompleta', {
+        consulta: { pagina, 'quan-registros': POR_PAGINA },
+        corpo: { codigoPessoaEnvolvido: codigoPessoa, ...(opcoes.incluirEncerrados ? {} : { codigoSituacao: ativo }) },
+      });
+      const registrosPagina = registros(raw, CHAVES_PROCESSO);
+      const lote = registrosPagina.map(r => ({ processo: processoDe(r), bruto: r }));
+      if (lote.some(x => !x.processo)) throw new ErroProjuris('resposta', 'Processo sem identificação; consulta incompleta.');
+      const antes = todos.size;
+      for (const x of lote) todos.set(x.processo!.codigo, { processo: x.processo!, bruto: x.bruto });
+      const informado = raw && typeof raw === 'object' && !Array.isArray(raw) && typeof (raw as Record<string, unknown>)['totalRegistros'] === 'number';
+      if (informado ? todos.size >= totalRegistros(raw, CHAVES_PROCESSO) : !lote.length) { completa = true; break; }
+      if (!lote.length || antes === todos.size) throw new ErroProjuris('resposta', 'Paginação de processos sem avanço.');
+    }
+    if (!completa) throw new ErroProjuris('resposta', 'Consulta de processos incompleta; nenhuma informação será divulgada.');
+    return [...todos.values()]
+      .filter(x => x.processo.envolvidos.some(e => e.codigoPessoa === codigoPessoa && e.cliente) && (opcoes.incluirEncerrados || x.processo.codigoSituacao === ativo))
+      .map(x => ({ ...x, ativo: x.processo.codigoSituacao === ativo }));
+  }
+
+  /** Cadastro atual da pessoa (leitura nova): confirma que o telefone continua com ela antes de liberar informação. */
+  async function pessoaAtual(codigo: number): Promise<PessoaComTelefones> {
+    const raw = await cliente.chamar('pessoa.obter', { parametros: { codigo } });
+    const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? pessoaDe(raw as Record<string, unknown>) : undefined;
+    if (!p || p.codigo !== codigo) throw new ErroProjuris('resposta', 'Cadastro retornado não corresponde à pessoa consultada.');
+    return p;
+  }
+
   /** As n últimas movimentações não privadas do processo. */
   async function ultimosAndamentos(codigoProcesso: number, n = 3): Promise<AndamentoLegivel[]> {
     const { lerTodosAndamentos } = await import('./base.server');
@@ -74,5 +111,5 @@ export function criarConsultasProjuris(cliente: Pick<ClienteProjuris, 'chamar'> 
     });
   }
 
-  return { codigoSituacaoAtivo, pessoasCompletas, processosAtivos, ultimosAndamentos, pessoasPorCpf };
+  return { codigoSituacaoAtivo, pessoasCompletas, processosAtivos, processosDoCliente, pessoaAtual, ultimosAndamentos, pessoasPorCpf };
 }
