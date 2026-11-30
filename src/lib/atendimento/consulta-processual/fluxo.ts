@@ -64,7 +64,7 @@ export type DecisaoConsulta =
     /** Fatos para a revisora (modo revisão): movimentações originais usadas, por processo. */
     fatos: { processo: ProcessoConsultado; andamentos: { data: string; hora?: string | undefined; tipo?: string | undefined; descricao: string }[] }[];
   }
-  | { acao: 'encaminhar'; texto: string; nome?: string | undefined; motivo: string; encaminhamentos: EncaminhamentoConsulta[] };
+  | { acao: 'encaminhar'; texto: string; nome?: string | undefined; motivo: string; encaminhamentos: EncaminhamentoConsulta[]; /** Etapa e tipo da falha, para o log (sem dado pessoal). */ detalhe?: string | undefined };
 
 export interface EntradaConsulta {
   conversa: Conversa;
@@ -72,6 +72,31 @@ export interface EntradaConsulta {
   texto: string;
   intencao: Intencao;
   selecao?: SelecaoProcesso | undefined;
+  /** Primeiro nome do contato como o escritório o salvou (só para a saudação do encaminhamento, nunca para identificar). */
+  nomeConversa?: string | undefined;
+}
+
+/** "etapa:tipo" de uma falha (tipo do erro do ProJuris, prazo, resposta…), sem números nem dados pessoais. */
+export function detalheFalha(etapa: string, erro: unknown): string {
+  const e = (erro && typeof erro === 'object' ? erro : {}) as { tipo?: unknown; name?: unknown; message?: unknown };
+  const tipo = typeof e.tipo === 'string' ? e.tipo : typeof e.name === 'string' && e.name !== 'Error' ? e.name : 'erro';
+  const msg = typeof e.message === 'string' ? e.message.replace(/\d+/g, '#').replace(/\s+/g, ' ').slice(0, 80) : '';
+  return `${etapa}:${tipo}${msg ? `:${msg}` : ''}`;
+}
+
+/**
+ * Primeiro nome do contato como o escritório o salvou ("RT 283 Maria Luiza" → "Maria"; "RT 64/265 - Liliane" →
+ * "Liliane"), ou o nome informado pelo cliente. Só serve para cumprimentar no encaminhamento.
+ */
+export function nomeDoContato(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerfilWhatsApp'>): string | undefined {
+  const limpar = (n: string | undefined) => n?.replace(/^\s*(?:(?:RT|AC)\b[\s\-–|:/+.\d]*)+/i, '').replace(/^[\s\-–|:/+.\d]+/, '').trim();
+  for (const fonte of [c.agenteAna?.dados?.nome, c.nome]) {
+    const n = limpar(fonte);
+    if (!n || /^whatsapp\b|^novo contato$|^cliente$/i.test(n)) continue;
+    const primeiro = n.split(/\s+/)[0] ?? '';
+    if (/^[\p{L}'-]{2,40}$/u.test(primeiro) && !/^(?:rt|ac|dra?|sr|sra)$/i.test(primeiro)) return primeiro.charAt(0).toLocaleUpperCase('pt-BR') + primeiro.slice(1).toLocaleLowerCase('pt-BR');
+  }
+  return undefined;
 }
 
 // ---------- Convivência com a equipe ----------
@@ -117,6 +142,7 @@ const RELATORIO: Record<string, string> = {
   processo_sem_identificacao: 'Andamento: processo sem tipo nem número cadastrado',
   opcao_alterada: 'Andamento: processo escolhido mudou desde a lista',
   pedido_atendimento_humano: 'Pede atendimento humano depois do andamento',
+  sem_movimentacao: 'Andamento: processo ainda sem movimentações registradas',
 };
 const relatorio = (motivo: string) => RELATORIO[motivo] ?? 'Andamento do processo: conferir';
 
@@ -144,8 +170,8 @@ async function identificar(e: EntradaConsulta, portas: PortasConsultaProcessual)
   return { ok: true, codigo: id.pessoa.codigo, nome: primeiroNomeCliente(atual.nome, id.pessoa.nome) };
 }
 
-function encaminharFernando(motivo: string, nome?: string, extra: EncaminhamentoConsulta[] = []): Extract<DecisaoConsulta, { acao: 'encaminhar' }> {
-  return { acao: 'encaminhar', texto: mensagemEncaminhamentoCurta(nome), ...(nome ? { nome } : {}), motivo, encaminhamentos: [{ destino: 'fernando', motivo, motivoRelatorio: relatorio(motivo) }, ...extra] };
+function encaminharFernando(motivo: string, nome?: string, extra: EncaminhamentoConsulta[] = [], detalhe?: string): Extract<DecisaoConsulta, { acao: 'encaminhar' }> {
+  return { acao: 'encaminhar', texto: mensagemEncaminhamentoCurta(nome), ...(nome ? { nome } : {}), motivo, encaminhamentos: [{ destino: 'fernando', motivo, motivoRelatorio: relatorio(motivo) }, ...extra], ...(detalhe ? { detalhe } : {}) };
 }
 
 /**
@@ -155,17 +181,17 @@ function encaminharFernando(motivo: string, nome?: string, extra: Encaminhamento
 export async function decidirConsultaProcessual(e: EntradaConsulta, portas: PortasConsultaProcessual): Promise<DecisaoConsulta> {
   const i = e.intencao;
   if (i.tipo === 'nenhuma') return { acao: 'ignorar', motivo: 'sem_pedido_de_andamento' };
-  if (i.tipo === 'terceiro') return encaminharFernando('pedido_de_terceiro');
-  if (i.tipo === 'suspeita') return encaminharFernando('mensagem_suspeita');
+  if (i.tipo === 'terceiro') return encaminharFernando('pedido_de_terceiro', e.nomeConversa);
+  if (i.tipo === 'suspeita') return encaminharFernando('mensagem_suspeita', e.nomeConversa);
   if (i.tipo === 'selecao_invalida') {
     if (!e.selecao) return { acao: 'ignorar', motivo: 'sem_lista_vigente' };
-    if (e.selecao.tentativasInvalidas >= 1) return encaminharFernando('selecao_invalida_repetida');
+    if (e.selecao.tentativasInvalidas >= 1) return encaminharFernando('selecao_invalida_repetida', e.nomeConversa);
     const texto = mensagemSelecaoInvalida(e.selecao.opcoes.length);
     return { acao: 'responder', tipo: 'selecao_invalida', texto, codigoPessoa: e.selecao.codigoPessoa, citados: [], contemDadoProcessual: false, informados: [], selecao: 'manter_invalida', encaminhamentos: [], verificacao: { processos: [], citados: [], datas: [], horas: [], textosDados: [] }, fatos: [] };
   }
   const agora = portas.agora();
   let id: Identidade;
-  try { id = await identificar(e, portas); } catch { return encaminharFernando('falha_consulta'); }
+  try { id = await identificar(e, portas); } catch (erro) { return encaminharFernando('falha_consulta', e.nomeConversa, [], detalheFalha('identificacao', erro)); }
   if (i.tipo === 'duvida_juridica') {
     if (!id.ok) return { acao: 'ignorar', motivo: `duvida_sem_cliente_confirmado:${id.motivo}` };
     let todos: ProcessoLido[];
@@ -174,26 +200,28 @@ export async function decidirConsultaProcessual(e: EntradaConsulta, portas: Port
     return { acao: 'responder', tipo: 'duvida', texto: mensagemDuvidaJuridica(id.nome), nome: id.nome, codigoPessoa: id.codigo, citados: [], contemDadoProcessual: false, informados: [], encaminhamentos: [{ destino: 'dra_carolina', motivo: 'duvida_juridica', motivoRelatorio: 'Dúvida jurídica para a Dra. Carolina' }], verificacao: { nomeCliente: id.nome, processos: [], citados: [], datas: [], horas: [], textosDados: [] }, fatos: [] };
   }
   const generico = i.tipo === 'andamento' && i.generico;
-  if (!id.ok) return generico && id.motivo === 'nao_localizado' ? { acao: 'ignorar', motivo: 'generico_sem_cliente' } : encaminharFernando(id.motivo);
-  if (i.tipo === 'selecao' && (!e.selecao || e.selecao.codigoPessoa !== id.codigo)) return encaminharFernando('opcao_alterada', id.nome);
+  if (!id.ok) return generico && id.motivo === 'nao_localizado' ? { acao: 'ignorar', motivo: 'generico_sem_cliente' } : encaminharFernando(id.motivo, e.nomeConversa);
+  // Nome da saudação no encaminhamento: o do cadastro conferido; sem ele, o do contato salvo pelo escritório.
+  const nomeFila = id.nome ?? e.nomeConversa;
+  if (i.tipo === 'selecao' && (!e.selecao || e.selecao.codigoPessoa !== id.codigo)) return encaminharFernando('opcao_alterada', nomeFila);
   const incluirEncerrados = i.tipo === 'selecao' ? !!e.selecao?.incluirEncerrados : i.incluirEncerrados;
   let lidos: ProcessoLido[];
-  try { lidos = await portas.processos(id.codigo, incluirEncerrados); } catch { return encaminharFernando('falha_consulta', id.nome); }
+  try { lidos = await portas.processos(id.codigo, incluirEncerrados); } catch (erro) { return encaminharFernando('falha_consulta', nomeFila, [], detalheFalha('processos', erro)); }
   const valid = validarProcessos(lidos, id.codigo);
-  if (!valid.ok) return encaminharFernando('dados_inconsistentes', id.nome);
+  if (!valid.ok) return encaminharFernando('dados_inconsistentes', nomeFila, [], `processos:${valid.motivo}`);
   const todos = lidos.map(x => projetarProcesso(x, id.codigo));
   const considerados = incluirEncerrados ? todos : todos.filter(p => p.ativo);
-  if (!considerados.length) return generico ? { acao: 'ignorar', motivo: 'generico_sem_processo' } : encaminharFernando('sem_processo_ativo', id.nome);
+  if (!considerados.length) return generico ? { acao: 'ignorar', motivo: 'generico_sem_processo' } : encaminharFernando('sem_processo_ativo', nomeFila);
 
   let escolhidos: ProcessoConsultado[];
   if (i.tipo === 'selecao') {
     const codigo = e.selecao!.opcoes[i.opcao - 1];
     const alvo = considerados.find(p => p.codigo === codigo);
-    if (!alvo) return encaminharFernando('opcao_alterada', id.nome);
+    if (!alvo) return encaminharFernando('opcao_alterada', nomeFila);
     escolhidos = [alvo];
   } else {
     const citado = processoCitado(considerados, e.texto);
-    if (citado.tipo === 'nao_vinculado') return encaminharFernando('processo_nao_vinculado', id.nome);
+    if (citado.tipo === 'nao_vinculado') return encaminharFernando('processo_nao_vinculado', nomeFila);
     escolhidos = citado.tipo === 'citados' ? considerados.filter(p => citado.codigos.includes(p.codigo)) : considerados;
   }
   const publicos = escolhidos.filter(p => !p.segredo);
@@ -203,29 +231,30 @@ export async function decidirConsultaProcessual(e: EntradaConsulta, portas: Port
     ...(i.tipo === 'andamento' && i.duvidaJuridica ? [{ destino: 'dra_carolina' as const, motivo: 'duvida_juridica', motivoRelatorio: 'Dúvida jurídica para a Dra. Carolina' }] : []),
     ...(i.tipo === 'andamento' && i.pedeHumano ? [{ destino: 'fernando' as const, motivo: 'pedido_atendimento_humano', motivoRelatorio: relatorio('pedido_atendimento_humano') }] : []),
   ];
-  if (!publicos.length) return encaminharFernando('segredo_de_justica', id.nome, extras.filter(x => x.motivo !== 'segredo_de_justica'));
+  if (!publicos.length) return encaminharFernando('segredo_de_justica', nomeFila, extras.filter(x => x.motivo !== 'segredo_de_justica'));
   const duvida = i.tipo === 'andamento' && i.duvidaJuridica;
   const textosDados = (ps: ProcessoConsultado[]) => ps.flatMap(p => [p.tipoAcao, p.situacao, ...p.partesContrarias].filter((x): x is string => !!x));
 
   // Três ou mais: lista para escolha, sem ler movimentações (nenhuma consulta desnecessária).
   if (publicos.length >= 3 && i.tipo !== 'selecao') {
-    if (publicos.length > MAX_OPCOES_LISTA) return encaminharFernando('muitos_processos', id.nome, extras);
-    if (publicos.some(p => !p.tipoAcao && !p.numero)) return encaminharFernando('processo_sem_identificacao', id.nome, extras);
+    if (publicos.length > MAX_OPCOES_LISTA) return encaminharFernando('muitos_processos', nomeFila, extras);
+    if (publicos.some(p => !p.tipoAcao && !p.numero)) return encaminharFernando('processo_sem_identificacao', nomeFila, extras);
     let texto = mensagemLista(id.nome, publicos, { segredo });
     if (duvida) texto = texto.replace('Por gentileza, responda', `${TEXTO_DUVIDA_JUNTO}\n\nPor gentileza, responda`);
     const verificacao: ContextoVerificacao = { nomeCliente: id.nome, processos: todos, citados: publicos.map(p => p.codigo), datas: [], horas: [], textosDados: textosDados(publicos) };
     return { acao: 'responder', tipo: 'lista', texto, nome: id.nome, codigoPessoa: id.codigo, citados: publicos.map(p => p.codigo), contemDadoProcessual: true, informados: [], selecao: { opcoes: publicos.map(p => p.codigo), codigoPessoa: id.codigo, incluirEncerrados }, encaminhamentos: extras, verificacao, fatos: publicos.map(p => ({ processo: p, andamentos: [] })) };
   }
-  if (publicos.length === 2 && publicos.some(p => !p.tipoAcao && !p.numero)) return encaminharFernando('processo_sem_identificacao', id.nome, extras);
+  if (publicos.length === 2 && publicos.some(p => !p.tipoAcao && !p.numero)) return encaminharFernando('processo_sem_identificacao', nomeFila, extras);
 
   // Um ou dois (ou o escolhido na lista): leitura nova de todas as movimentações de cada um.
   const itens: ItemResposta[] = [];
   const fatos: Extract<DecisaoConsulta, { acao: 'responder' }>['fatos'] = [];
   for (const p of publicos) {
     let movimentos: AndamentoPJ[];
-    try { movimentos = await portas.movimentos(p.codigo); } catch { return encaminharFernando('falha_consulta', id.nome, extras); }
+    try { movimentos = await portas.movimentos(p.codigo); } catch (erro) { return encaminharFernando('falha_consulta', nomeFila, extras, detalheFalha('movimentos', erro)); }
     const analise = analisarProcesso(movimentos, agora, referenciaInformada(e.conversa, p.codigo));
-    if (analise.tipo === 'falha') return encaminharFernando('dados_inconsistentes', id.nome, extras);
+    // Processo sem nenhuma movimentação pública (ex.: ação ainda não distribuída): nada verificado para contar.
+    if (analise.tipo === 'falha') return encaminharFernando(analise.motivo === 'sem_movimentacao_publica' ? 'sem_movimentacao' : 'dados_inconsistentes', nomeFila, extras, `movimentos:${analise.motivo}`);
     itens.push({ processo: p, analise });
     fatos.push({ processo: p, andamentos: [{ data: analise.movimento.data, ...(analise.movimento.hora ? { hora: analise.movimento.hora } : {}), ...(analise.movimento.tipo ? { tipo: analise.movimento.tipo } : {}), descricao: analise.movimento.descricao }] });
   }

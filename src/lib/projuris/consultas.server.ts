@@ -68,8 +68,9 @@ export function criarConsultasProjuris(cliente: Pick<ClienteProjuris, 'chamar'> 
     const todos = new Map<number, { processo: ProcessoPJ; bruto: Record<string, unknown> }>();
     let completa = false;
     for (let pagina = 0; pagina < MAX_PAGINAS_PROCESSOS; pagina++) {
+      // Lotes de 20, como a carteira: a consulta completa de processos fica lenta (>15 s) com 50–100 registros.
       const raw = await cliente.chamar('processo.consultaCompleta', {
-        consulta: { pagina, 'quan-registros': POR_PAGINA },
+        consulta: { pagina, 'quan-registros': 20 },
         corpo: { codigoPessoaEnvolvido: codigoPessoa, ...(opcoes.incluirEncerrados ? {} : { codigoSituacao: ativo }) },
       });
       const registrosPagina = registros(raw, CHAVES_PROCESSO);
@@ -85,6 +86,24 @@ export function criarConsultasProjuris(cliente: Pick<ClienteProjuris, 'chamar'> 
     return [...todos.values()]
       .filter(x => x.processo.envolvidos.some(e => e.codigoPessoa === codigoPessoa && e.cliente) && (opcoes.incluirEncerrados || x.processo.codigoSituacao === ativo))
       .map(x => ({ ...x, ativo: x.processo.codigoSituacao === ativo }));
+  }
+
+  /**
+   * Uma página da busca leve de pessoas (`pessoa/consulta`, a mesma da sincronização de Clientes, que funciona em
+   * produção): código, nome e telefone principal (`telefonePrincipal`). A consulta completa (`pessoa.consultaCompleta`,
+   * todos os telefones) de todas as pessoas é pesada demais para caber no tempo de uma mensagem.
+   */
+  async function pessoasPrincipais(pagina: number, quantidade = 100): Promise<{ pessoas: PessoaComTelefones[]; total: number }> {
+    const raw = await cliente.chamar('pessoa.consulta', { consulta: { pagina, 'quan-registros': quantidade } });
+    const lote = registros(raw, ['pessoaConsulta', 'pessoas']);
+    const pessoas = lote.flatMap(r => {
+      const codigo = Number(r['codigoPessoa']);
+      if (!Number.isSafeInteger(codigo) || codigo <= 0) return [];
+      const nome = typeof r['nome'] === 'string' ? r['nome'].trim() : '';
+      const tel = typeof r['telefonePrincipal'] === 'string' ? r['telefonePrincipal'].trim() : typeof r['telefonePrincipal'] === 'number' ? String(r['telefonePrincipal']) : '';
+      return [{ codigo, nome, telefones: tel ? [{ numero: tel, principal: true }] : [] }];
+    });
+    return { pessoas, total: totalRegistros(raw, ['pessoaConsulta', 'pessoas']) };
   }
 
   /** Cadastro atual da pessoa (leitura nova): confirma que o telefone continua com ela antes de liberar informação. */
@@ -111,5 +130,5 @@ export function criarConsultasProjuris(cliente: Pick<ClienteProjuris, 'chamar'> 
     });
   }
 
-  return { codigoSituacaoAtivo, pessoasCompletas, processosAtivos, processosDoCliente, pessoaAtual, ultimosAndamentos, pessoasPorCpf };
+  return { codigoSituacaoAtivo, pessoasCompletas, pessoasPrincipais, processosAtivos, processosDoCliente, pessoaAtual, ultimosAndamentos, pessoasPorCpf };
 }

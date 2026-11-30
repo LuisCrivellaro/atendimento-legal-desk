@@ -28,7 +28,8 @@ import { hashTexto, mensagemRevisora, type FatoProcesso, type PedidoProcesso } f
 import { modoParaContato, type ModoConsultaProcessual } from './config';
 import { registrarPendenciaConsulta } from './encaminhamento';
 import { liberarConsulta, registrarResultadoConsulta, reservarConsulta, selecaoVigente } from './estado';
-import { conferirDecisao, decidirConsultaProcessual, permissaoConversa, type DecisaoConsulta, type PortasConsultaProcessual } from './fluxo';
+import { conferirDecisao, decidirConsultaProcessual, detalheFalha, nomeDoContato, permissaoConversa, type DecisaoConsulta, type PortasConsultaProcessual } from './fluxo';
+import { identificarEstrito, type PessoaComTelefones } from '../../projuris/identificacao';
 import { assuntoRecente, classificarIntencao, type Intencao } from './intencao';
 import { TEXTO_EM_CONFERENCIA } from './mensagens';
 
@@ -63,15 +64,65 @@ async function lerConversa(db: Db, id: string): Promise<Conversa> {
   return r.data.dados as unknown as Conversa;
 }
 
-async function portasProjuris(): Promise<PortasConsultaProcessual> {
+/** Prazo da busca leve de pessoas quando a base local não conhece o telefone. */
+export const PRAZO_INDICE_LEVE_MS = 12000;
+
+/**
+ * Identificação em produção (correção de 01/12/2026; em 30/11 a leitura completa de todas as pessoas caía em falha):
+ * 1. índice completo (todos os telefones) só se já estiver em memória — nunca é carregado aqui;
+ * 2. base local de clientes (carteira sincronizada, telefone principal): rápida, sem chamada ao ProJuris; com a busca
+ *    leve em memória, ela confere a base (número que mudou de dono ou ganhou duplicata);
+ * 3. telefone fora da base: busca leve atual de todas as pessoas (`pessoa/consulta`, telefone principal), com prazo.
+ * Depois, `pessoaAtual` relê o cadastro da pessoa (se falhar, vale a busca leve feita há menos de 30 min).
+ */
+export function portasIdentificacao(fontes: {
+  completo: () => PessoaComTelefones[] | undefined;
+  base: () => Promise<PessoaComTelefones[] | undefined>;
+  leveEmCache: () => PessoaComTelefones[] | undefined;
+  leve: () => Promise<PessoaComTelefones[]>;
+  pessoa: (codigo: number) => Promise<PessoaComTelefones>;
+}): Pick<PortasConsultaProcessual, 'identificar' | 'pessoaAtual'> {
+  return {
+    identificar: async t => {
+      const completo = fontes.completo();
+      if (completo) return identificarEstrito(t, completo);
+      const base = await fontes.base().catch(() => undefined);
+      const local = base ? identificarEstrito(t, base) : undefined;
+      if (local?.tipo === 'duplicado' || local?.tipo === 'telefone_invalido') return local;
+      const emMemoria = fontes.leveEmCache();
+      if (local?.tipo === 'unico') {
+        if (!emMemoria) return local;
+        const atual = identificarEstrito(t, emMemoria);
+        if (atual.tipo === 'unico' && atual.pessoa.codigo !== local.pessoa.codigo) return { tipo: 'duplicado', codigos: [local.pessoa.codigo, atual.pessoa.codigo].sort((a, b) => a - b) };
+        return atual.tipo === 'unico' ? local : atual;
+      }
+      return identificarEstrito(t, emMemoria ?? await fontes.leve());
+    },
+    pessoaAtual: async codigo => {
+      try { return await fontes.pessoa(codigo); }
+      catch (erro) {
+        const recente = fontes.leveEmCache()?.find(p => p.codigo === codigo);
+        if (recente) return recente;
+        throw erro;
+      }
+    },
+  };
+}
+
+async function portasProjuris(db: Db, owner: string): Promise<PortasConsultaProcessual> {
   const { criarConsultasProjuris } = await import('../../projuris/consultas.server');
-  const { identificarClienteProjurisEstrito } = await import('../../projuris/indice.server');
-  const { lerTodosAndamentos } = await import('../../projuris/base.server');
+  const { indiceCompletoEmCache, indiceLeveComPrazo, indiceLeveEmCache } = await import('../../projuris/indice.server');
+  const { lerBase, lerTodosAndamentos } = await import('../../projuris/base.server');
   const consultas = criarConsultasProjuris();
   return {
     agora: () => new Date(),
-    identificar: t => identificarClienteProjurisEstrito(t),
-    pessoaAtual: c => consultas.pessoaAtual(c),
+    ...portasIdentificacao({
+      completo: () => indiceCompletoEmCache(),
+      base: async () => (await lerBase(db, owner)).base?.lista.map(p => ({ codigo: p.codigo, nome: p.nome, telefones: p.telefone ? [{ numero: p.telefone, principal: true }] : [] })),
+      leveEmCache: () => indiceLeveEmCache(),
+      leve: () => indiceLeveComPrazo(PRAZO_INDICE_LEVE_MS),
+      pessoa: c => consultas.pessoaAtual(c),
+    }),
     processos: (p, encerrados) => consultas.processosDoCliente(p, { incluirEncerrados: encerrados }),
     movimentos: codigo => lerTodosAndamentos(codigo),
   };
@@ -222,11 +273,12 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
       return 'tratada';
     }
     let decidida: DecisaoConsulta;
+    const nomeConversa = nomeDoContato(atual);
     try {
-      const portas = e.portas ?? await portasProjuris();
-      decidida = conferirDecisao(await decidirConsultaProcessual({ conversa: atual, telefone: e.telefone, texto: e.texto, intencao, selecao }, portas));
-    } catch {
-      decidida = conferirDecisao({ acao: 'encaminhar', texto: (await import('./mensagens')).mensagemEncaminhamentoCurta(undefined), motivo: 'falha_consulta', encaminhamentos: [{ destino: 'fernando', motivo: 'falha_consulta', motivoRelatorio: 'Andamento do processo: consulta não concluída' }] });
+      const portas = e.portas ?? await portasProjuris(db, e.owner);
+      decidida = conferirDecisao(await decidirConsultaProcessual({ conversa: atual, telefone: e.telefone, texto: e.texto, intencao, selecao, nomeConversa }, portas));
+    } catch (erro) {
+      decidida = conferirDecisao({ acao: 'encaminhar', texto: (await import('./mensagens')).mensagemEncaminhamentoCurta(nomeConversa), ...(nomeConversa ? { nome: nomeConversa } : {}), motivo: 'falha_consulta', detalhe: detalheFalha('inesperado', erro), encaminhamentos: [{ destino: 'fernando', motivo: 'falha_consulta', motivoRelatorio: 'Andamento do processo: consulta não concluída' }] });
     }
     if (decidida.acao === 'ignorar') {
       resultado = 'ignorada'; motivo = decidida.motivo;
@@ -277,7 +329,7 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
     if (decisao.acao === 'encaminhar' && ultimaMensagemEscritorio(await lerConversa(db, e.conversaId), CANAL)?.texto === texto) {
       const motivoRepetido = decisao.motivo;
       await atualizarConversa(db, e.conversaId, c => registrarResultadoConsulta(pendencias({ ...c, mensagens: c.mensagens.map(concluir([e.mensagemId, ...e.turnoIds])) }), { mensagemId: e.mensagemId, turnoIds: e.turnoIds, resultado: 'encaminhamento_atualizado', motivo: motivoRepetido, processos: 0, destinos: destinos(decisao), respondida: false }, agora));
-      resultado = 'encaminhamento_atualizado'; motivo = motivoRepetido;
+      resultado = 'encaminhamento_atualizado'; motivo = [motivoRepetido, decisao.detalhe].filter(Boolean).join(' · ');
       return 'tratada';
     }
     const env = await enviar(db, e, texto, controle, perm.hibrido);
@@ -304,7 +356,8 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
       return x;
     });
     resultado = env.estado === 'enviado' ? (decisao.acao === 'responder' ? decisao.tipo : 'encaminhada') : env.estado;
-    motivo = decisao.acao === 'encaminhar' ? decisao.motivo : env.estado === 'nao_enviado' ? env.motivo : '';
+    // O log diz a etapa e o tipo da falha (ex.: "falha_consulta · identificacao:tempo"), sem dado pessoal.
+    motivo = decisao.acao === 'encaminhar' ? [decisao.motivo, decisao.detalhe].filter(Boolean).join(' · ') : env.estado === 'nao_enviado' ? env.motivo : '';
     return 'tratada';
   } finally {
     await atualizarConversa(db, e.conversaId, c => liberarConsulta(c, e.mensagemId)).catch(() => undefined);

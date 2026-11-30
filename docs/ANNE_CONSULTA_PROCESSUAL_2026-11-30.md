@@ -4,8 +4,40 @@ Pedido da Dra. Carolina: a Anne reconhece quando o cliente quer saber do process
 telefone, consulta o ProJuris na hora e responde com dados conferidos. Decisões vão ao advogado responsável, dúvidas
 jurídicas à Dra. Carolina, e falhas ou dúvidas de identidade ao Fernando.
 
-Status: implementado e testado localmente, desligado por padrão, **não publicado**. Com a chave desligada, o fluxo
+Status: publicado em 30/11/2026 e ligado pela Dra.; corrigido em 01/12/2026 (abaixo). Com a chave desligada, o fluxo
 anterior (toda notícia passa pela aprovação da Dra.) roda exatamente como antes.
+
+## Correção de 01/12/2026: a Anne encaminhava em vez de responder
+
+Caso real (30/11, 16:08): a cliente perguntou "Tem alguma atualização sobre as próximas etapas do processo?" e a
+Anne respondeu só "Olá, Já iremos retornar sua mensagem…". O log de auditoria registrou
+`encaminhada · falha_consulta · 0 processo(s) · modo automatico`: a consulta falhou antes de confirmar quem era a
+cliente (por isso sem nome).
+
+Causa: a identificação estrita lia **todas** as pessoas do ProJuris pela consulta completa (`pessoa.consultaCompleta`,
+todos os telefones), a cada instância do servidor. Essa leitura é pesada demais para o tempo de uma mensagem e falha
+em produção; o reconhecimento antigo de clientes usava o mesmo índice, mas engolia a falha e caía na base local, por
+isso ninguém tinha visto. A consulta nova não engole: encaminha ao Fernando.
+
+Correção:
+- identificação pela ordem: índice completo só se já estiver em memória (nunca é carregado na mensagem) → base local
+  de clientes (carteira sincronizada em Clientes, telefone principal; rápida, sem chamar o ProJuris) → telefone fora
+  da base: busca leve atual de todas as pessoas (`pessoa/consulta`, a mesma da sincronização de Clientes, telefone
+  principal), com prazo de 12 s e 30 min em memória. Duplicidade em qualquer fonte continua indo ao Fernando; a busca
+  leve em memória confere a base (número que mudou de dono ou saiu do cadastro);
+- o cadastro atual (`pessoa.obter`) continua confirmando o telefone; se essa leitura falhar, vale a busca leve feita
+  há menos de 30 min;
+- consulta de processos em lotes de 20 (como a carteira);
+- o log passa a dizer a etapa e o tipo de qualquer falha (ex.: `falha_consulta · identificacao:tempo`,
+  `movimentos:sem_movimentacao_publica`), sem números nem dados pessoais;
+- processo sem nenhuma movimentação (ex.: ação ainda não distribuída) vai ao Fernando com motivo próprio
+  ("Andamento: processo ainda sem movimentações registradas"), em vez de "dados inconsistentes";
+- sem identidade confirmada, a mensagem de encaminhamento cumprimenta pelo nome do contato salvo pelo escritório
+  ("RT 283 Maria Luiza" → "Maria"), nunca pelo cadastro.
+
+Limite que fica: a checagem de número também cadastrado como secundário em outra pessoa só acontece quando o índice
+completo já estiver em memória. Mantenha "Sincronizar cadastros" (Clientes) em dia: cliente novo fora da base depende
+da busca leve.
 
 ## Como ligar (sênior/admin)
 
@@ -119,9 +151,10 @@ Mensagem respondida com informação conferida não vira pendência na reconcili
   vêm só das movimentações. Link de audiência não existe na API: nunca é enviado.
 - Movimentação sem data é ignorada (como antes); se a mais recente do processo vier sem data, a Anne informa a última
   datada.
-- O índice de telefones fica 30 min em memória (ler todas as pessoas a cada mensagem não cabe no tempo do webhook).
-  A leitura nova do cadastro da pessoa compensa remoção de telefone; telefone acrescentado a outro cadastro nesses
-  30 min só é percebido na próxima leitura do índice.
+- A leitura completa de todas as pessoas não cabe no tempo de uma mensagem (ver a correção de 01/12/2026). A
+  identificação usa a base local e a busca leve (telefone principal); a leitura nova do cadastro da pessoa compensa
+  remoção de telefone. Número cadastrado como secundário em outra pessoa só é percebido quando o índice completo já
+  está em memória.
 
 ## Pendências para ativar com segurança
 

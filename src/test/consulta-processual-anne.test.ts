@@ -22,13 +22,16 @@ import { ASSINATURA, mensagemEncaminhamentoCurta, TEXTO_EM_CONFERENCIA } from '@
 import { pendenciasFernando, textoRelatorioFernando } from '@/lib/atendimento/relatorio-fernando';
 import { interpretarInstrucao } from '@/lib/atendimento/instrucoes-operacionais';
 import { avaliarConversaAdvogado } from '@/lib/atendimento/reconciliacao-advogado';
+import { portasIdentificacao } from '@/lib/atendimento/consulta-processual/fluxo.server';
+import { detalheFalha, nomeDoContato } from '@/lib/atendimento/consulta-processual/fluxo';
 import { processarAna } from '@/lib/atendimento/ana.server';
 
 const mocks = vi.hoisted(() => ({
-  indice: vi.fn(), estrito: vi.fn(), ativos: vi.fn(), processos: vi.fn(), pessoa: vi.fn(), movimentos: vi.fn(),
+  indice: vi.fn(), leve: vi.fn(), leveCache: vi.fn(), ativos: vi.fn(), processos: vi.fn(), pessoa: vi.fn(), movimentos: vi.fn(),
   gerar: vi.fn(), enviar: vi.fn(), base: vi.fn(), fluxoAntigo: vi.fn(), reservarCodigo: vi.fn(), revisora: vi.fn(),
 }));
-vi.mock('@/lib/projuris/indice.server', () => ({ identificarClienteProjuris: mocks.indice, identificarClienteProjurisEstrito: mocks.estrito }));
+// Produção (01/12/2026): o índice completo não é carregado na mensagem; a identificação usa a base local de clientes e a busca leve.
+vi.mock('@/lib/projuris/indice.server', () => ({ identificarClienteProjuris: mocks.indice, indiceCompletoEmCache: () => undefined, indiceLeveEmCache: () => mocks.leveCache(), indiceLeveComPrazo: mocks.leve }));
 vi.mock('@/lib/projuris/consultas.server', () => ({ criarConsultasProjuris: () => ({ processosAtivos: mocks.ativos, processosDoCliente: mocks.processos, pessoaAtual: mocks.pessoa }) }));
 vi.mock('@/lib/projuris/base.server', () => ({ lerBase: mocks.base, lerTodosAndamentos: mocks.movimentos }));
 vi.mock('@/lib/atendimento/ana.functions', () => ({ gerarRespostaAna: mocks.gerar }));
@@ -53,6 +56,8 @@ function bruto(codigo: number, numero: string | undefined, classe: string | unde
   };
 }
 const lido = (raw: Record<string, unknown>, ativo = true): ProcessoLido => ({ processo: processoDe(raw)!, bruto: raw, ativo });
+/** Base local de clientes (carteira sincronizada), como `lerBase` devolve. */
+const baseCom = (lista: { codigo: number; nome: string; telefone: string | null }[]) => ({ lista: lista.map(p => ({ ...p, tipo: '', cpfCnpj: null, email: null, endereco: null, cidade: null, estado: null, nascimento: null, classificacoes: null, habilitado: true, incluidoEm: '2025-02-01' })), processos: {}, nomes: {}, semData: 0, em: AGORA.toISOString() });
 const P1 = bruto(1001, '1000001-11.2026.5.02.0001', 'Reclamação Trabalhista', 'EMPRESA FICTÍCIA LTDA');
 const P2 = bruto(1002, '1000002-22.2026.8.26.0100', 'Alimentos', 'JOÃO FICTÍCIO');
 const P3 = bruto(1003, '1000003-33.2026.8.26.0100', 'Procedimento Comum Cível', 'BANCO FICTÍCIO S.A.');
@@ -466,6 +471,71 @@ describe('29 · fila e relatório das 09h/16h', () => {
   });
 });
 
+// ---------- Correção de 01/12/2026: identificação que funciona em produção ----------
+describe('Identificação em produção (30/11: a leitura completa de todas as pessoas caiu em falha)', () => {
+  const pessoa = (codigo: number, ...tel: [string, boolean][]): PessoaComTelefones => ({ codigo, nome: `PESSOA ${codigo}`, telefones: tel.map(([numero, principal]) => ({ numero, principal })) });
+  function fontes(o: { completo?: PessoaComTelefones[]; base?: PessoaComTelefones[]; leveCache?: PessoaComTelefones[]; leve?: PessoaComTelefones[] | Error; pessoa?: PessoaComTelefones | Error } = {}) {
+    const chamadas = { leve: 0 };
+    const f = portasIdentificacao({
+      completo: () => o.completo,
+      base: async () => o.base,
+      leveEmCache: () => o.leveCache,
+      leve: async () => { chamadas.leve++; if (o.leve instanceof Error) throw o.leve; return o.leve ?? []; },
+      pessoa: async c => { if (o.pessoa instanceof Error) throw o.pessoa; return o.pessoa ?? pessoa(c, ['11 99000-0001', true]); },
+    });
+    return { f, chamadas };
+  }
+  it('cliente da base local: identifica sem chamar o ProJuris para o índice', async () => {
+    const { f, chamadas } = fontes({ base: [pessoa(101, ['(11) 99000-0001', true])] });
+    expect(await f.identificar(TEL)).toEqual({ tipo: 'unico', pessoa: { codigo: 101, nome: 'PESSOA 101' } });
+    expect(chamadas.leve).toBe(0);
+  });
+  it('cliente que ainda não está na base local: a busca leve atual encontra', async () => {
+    const { f, chamadas } = fontes({ base: [], leve: [pessoa(7, ['11 3333-0000', true]), pessoa(101, ['11990000001', true])] });
+    expect(await f.identificar(TEL)).toMatchObject({ tipo: 'unico', pessoa: { codigo: 101 } });
+    expect(chamadas.leve).toBe(1);
+  });
+  it('base desatualizada: a busca leve em memória com outro dono vira duplicidade; número que saiu do cadastro não identifica', async () => {
+    expect(await fontes({ base: [pessoa(101, ['11990000001', true])], leveCache: [pessoa(202, ['11990000001', true])] }).f.identificar(TEL)).toEqual({ tipo: 'duplicado', codigos: [101, 202] });
+    expect(await fontes({ base: [pessoa(101, ['11990000001', true])], leveCache: [pessoa(101, ['11 98888-0000', true])] }).f.identificar(TEL)).toEqual({ tipo: 'nao_encontrado' });
+  });
+  it('duplicidade na base ou número compartilhado no índice completo em memória nunca identificam', async () => {
+    const dup = fontes({ base: [pessoa(101, ['11990000001', true]), pessoa(102, ['(11) 99000-0001', true])] });
+    expect(await dup.f.identificar(TEL)).toEqual({ tipo: 'duplicado', codigos: [101, 102] });
+    expect(dup.chamadas.leve).toBe(0);
+    expect(await fontes({ completo: [pessoa(101, ['11990000001', true]), pessoa(102, ['11 3333-0000', true], ['11990000001', false])] }).f.identificar(TEL)).toEqual({ tipo: 'compartilhado', codigos: [101, 102] });
+  });
+  it('cadastro atual indisponível: vale a busca leve recente; sem ela, a falha sobe', async () => {
+    const recente = pessoa(101, ['11990000001', true]);
+    expect(await fontes({ pessoa: new Error('403'), leveCache: [recente] }).f.pessoaAtual(101)).toBe(recente);
+    await expect(fontes({ pessoa: new Error('403') }).f.pessoaAtual(101)).rejects.toThrow('403');
+  });
+  it('busca leve fora do prazo: Fernando, com a etapa e o tipo da falha para o log', async () => {
+    const { f } = fontes({ base: [], leve: Object.assign(new Error('Índice de telefones demorou demais.'), { tipo: 'tempo' }) });
+    const { p } = portasFake();
+    const d = await decidirConsultaProcessual({ conversa: conversa(), telefone: TEL, texto: 'Como está meu processo?', intencao: classificarIntencao('Como está meu processo?', ctxBase), nomeConversa: 'Mariana' }, { ...p, ...f });
+    expect(d).toMatchObject({ acao: 'encaminhar', motivo: 'falha_consulta', nome: 'Mariana', detalhe: 'identificacao:tempo:Índice de telefones demorou demais.' });
+  });
+  it('processo sem nenhuma movimentação (ex.: ação ainda não distribuída): Fernando com motivo próprio', async () => {
+    const { d } = await decidir('Como está meu processo?', { movimentos: { 1001: [] } });
+    expect(encaminhar(d)).toMatchObject({ motivo: 'sem_movimentacao', detalhe: 'movimentos:sem_movimentacao_publica', nome: 'Marina' });
+  });
+  it('nome do contato salvo pelo escritório (só para cumprimentar), sem rótulo RT/AC nem número', () => {
+    const n = (nome: string) => nomeDoContato({ nome, agenteAna: {} });
+    expect(n('RT 999 Joana Teste')).toBe('Joana');
+    expect(n('RT 64/265 - Liliane da Silva')).toBe('Liliane');
+    expect(n('RT 33 + AC 409- Giuliano Pereira +')).toBe('Giuliano');
+    expect(n('RT - 206 - Rosangela Cliente')).toBe('Rosangela');
+    expect(n('Ac 346 Claudia')).toBe('Claudia');
+    expect(n('RT 38 + 174 | Bruna silva Cliente SP')).toBe('Bruna');
+    expect(n('WhatsApp (11) •••••-7190')).toBeUndefined();
+    expect(n('M')).toBeUndefined();
+  });
+  it('detalhe da falha sem números (nada de telefone ou processo no log)', () => {
+    expect(detalheFalha('movimentos', Object.assign(new Error('Falha no processo 1000001 do tel 11990000001'), { tipo: 'rede' }))).toBe('movimentos:rede:Falha no processo # do tel #');
+  });
+});
+
 // ---------- Ponta a ponta no servidor (processarAna → consulta → conferência → envio) ----------
 const resultadoModelo = (mensagem: string, intencao: AnaResult['intencao']): AnaResult => ({ acao: 'enviar', mensagem, motivo_aprovacao: '', intencao, urgente: false, encaminhar_humano: false, dados_coletados: { nome: '', cpf: '', assunto: '', email: '' }, proximo_passo: '' });
 function servidor(extra: Partial<Conversa> = {}, cp: Record<string, unknown> = { modo: 'automatico', telefonesTeste: [], janelaEquipeHoras: 24 }, estadoExtra: Record<string, unknown> = {}) {
@@ -473,9 +543,11 @@ function servidor(extra: Partial<Conversa> = {}, cp: Record<string, unknown> = {
   const estado = { ...defaultState, ...estadoExtra, secretaria: { consultaProcessual: cp } } as unknown as Record<string, unknown>;
   let saved: Conversa = conversa({ id: '33333333-3333-4333-8333-333333333333', ...extra });
   let seq = 0, envios = 0;
-  mocks.base.mockResolvedValue({ base: undefined });
+  const auditoria: string[] = [];
+  mocks.base.mockResolvedValue({ base: baseCom([{ codigo: 101, nome: 'MARINA FICTÍCIA SOUZA', telefone: '(11) 99000-0001' }]) });
+  mocks.leve.mockRejectedValue(new Error('busca leve não deveria ser necessária'));
+  mocks.leveCache.mockReturnValue(undefined);
   mocks.indice.mockResolvedValue({ tipo: 'unico', pessoa: PESSOA });
-  mocks.estrito.mockResolvedValue({ tipo: 'unico', pessoa: PESSOA });
   mocks.pessoa.mockResolvedValue({ ...PESSOA, telefones: [{ numero: '(11) 99000-0001', principal: true }] });
   mocks.ativos.mockResolvedValue([processoDe(P1)]);
   mocks.processos.mockResolvedValue([lido(P1)]);
@@ -501,9 +573,9 @@ function servidor(extra: Partial<Conversa> = {}, cp: Record<string, unknown> = {
     };
     const query = { select: () => query, eq: () => query, in: () => query, order: () => query, range: () => query, update: (value: { dados: Conversa }) => { patch = value; update = true; return query; }, single: async () => result(), maybeSingle: async () => result(), then: (resolve: (v: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve) };
     return query;
-  }, rpc: async () => ({ error: null }) } as unknown as SupabaseClient<Database>;
+  }, rpc: async (_f: string, args?: Record<string, unknown>) => { auditoria.push(String(args?.['p_resumo'] ?? '')); return { error: null }; } } as unknown as SupabaseClient<Database>;
   const h = {
-    db, get saved() { return saved; }, set saved(v: Conversa) { saved = v; },
+    db, auditoria, get saved() { return saved; }, set saved(v: Conversa) { saved = v; },
     novaMensagem(texto: string, de: Mensagem['de'] = 'cliente', autor?: string) { const id = de === 'cliente' ? `ultramsg:${saved.telefone}:${++seq}` : `equipe-${++seq}`; saved = { ...saved, mensagens: [...saved.mensagens, { id, de, canal: 'ultramsg', tipo: 'texto', texto, hora: '', dataHora: new Date().toISOString(), ...(autor ? { autor } : {}) }] }; return id; },
     async receber(texto: string) { const id = h.novaMensagem(texto); await processarAna(db, saved.id, id, new Request('http://localhost:8080')); return id; },
     enviados: () => mocks.enviar.mock.calls.map(c => (c[0] as { texto: string }).texto),
@@ -518,7 +590,8 @@ describe('Ponta a ponta no servidor (processarAna)', () => {
     expect(h.enviados()).toEqual([['Olá, Marina! Tudo bem? 😊', 'A última movimentação do seu processo ocorreu em 20/11/2026, quando foi juntada (anexada) uma nova petição.', ASSINATURA].join('\n\n')]);
     expect(mocks.gerar).not.toHaveBeenCalled();
     expect(mocks.fluxoAntigo).not.toHaveBeenCalled();
-    expect(mocks.estrito).toHaveBeenCalledWith(TEL);
+    expect(mocks.base).toHaveBeenCalled();
+    expect(mocks.leve).not.toHaveBeenCalled();
     expect(mocks.pessoa).toHaveBeenCalledWith(101);
     expect(mocks.movimentos).toHaveBeenCalledWith(1001);
     expect(mocks.enviar.mock.calls[0]?.[0]).toMatchObject({ motivo: 'ana', mensagemOrigem: id });
@@ -565,16 +638,17 @@ describe('Ponta a ponta no servidor (processarAna)', () => {
     expect(mocks.enviar.mock.calls[0]?.[0]).toMatchObject({ permitirEncaminhamento: true, controleHumanoEm: 'c1' });
     // Pergunta genérica de quem não é cliente identificado: nada sai e a mensagem volta intacta para a camada operacional.
     const h3 = servidor({ agenteAna: { humano: true, controleHumanoEm: 'c1' }, mensagens: [{ ...equipeRecente, dataHora: new Date(AGORA.getTime() - 72 * 3600000).toISOString() }] });
-    mocks.estrito.mockResolvedValue({ tipo: 'nao_encontrado' });
+    mocks.base.mockResolvedValue({ base: baseCom([]) }); mocks.leve.mockResolvedValue([]);
     await h3.receber('Alguma novidade?');
     expect(h3.enviados()).toHaveLength(0);
     expect(h3.saved.encaminhamentos ?? []).toHaveLength(0);
   });
   it('27 · Fernando: identidade ambígua vira pendência real na fila, mensagem curta sem nome e sem dado', async () => {
     const h = servidor();
-    mocks.estrito.mockResolvedValue({ tipo: 'duplicado', codigos: [101, 102] });
+    mocks.base.mockResolvedValue({ base: baseCom([{ codigo: 101, nome: 'MARINA FICTÍCIA SOUZA', telefone: '(11) 99000-0001' }, { codigo: 102, nome: 'OUTRA PESSOA', telefone: '11990000001' }]) });
     await h.receber('Como está meu processo?');
-    expect(h.enviados()).toEqual([mensagemEncaminhamentoCurta(undefined)]);
+    // Sem identidade confirmada: cumprimenta pelo nome do contato salvo pelo escritório, nunca pelo cadastro.
+    expect(h.enviados()).toEqual([mensagemEncaminhamentoCurta('Mariana')]);
     expect(h.saved.encaminhamentos?.[0]).toMatchObject({ responsavel: 'Fernando', destinos: ['fernando'], motivoRelatorio: 'Andamento do processo: telefone em mais de um cadastro', aviso: { estado: 'enviado' }, origemFluxo: 'consulta_processual' });
     // Cliente insiste: a fila é atualizada, sem repetir a mensagem nem abrir outra pendência.
     await h.receber('Alguém pode ver meu processo?');
@@ -651,6 +725,26 @@ describe('Ponta a ponta no servidor (processarAna)', () => {
     await h.receber('Como está meu processo?');
     expect(h.enviados()).toEqual([mensagemEncaminhamentoCurta('Marina')]);
     expect(h.saved.encaminhamentos?.[0]).toMatchObject({ destinos: ['fernando'], motivosInternos: ['falha_consulta'] });
+  });
+  it('caso real de 30/11 (dados fictícios): três mensagens seguidas, cliente fora da base local → busca leve encontra e a Anne responde o andamento', async () => {
+    const tel = '5513990000003';
+    const h = servidor({ nome: 'RT 999 Joana Teste', telefone: tel });
+    mocks.base.mockResolvedValue({ base: baseCom([]) });
+    mocks.leve.mockResolvedValue([{ codigo: 101, nome: 'MARINA FICTÍCIA SOUZA', telefones: [{ numero: '(13) 99000-0003', principal: true }] }]);
+    mocks.pessoa.mockResolvedValue({ ...PESSOA, telefones: [{ numero: '13990000003', principal: true }] });
+    h.novaMensagem('Oi dra, boa tarde!');
+    h.novaMensagem('Tudo bem?');
+    await h.receber('Tem alguma atualização sobre as proximas etapas do processo?');
+    expect(h.enviados()).toEqual([['Olá, Marina! Tudo bem? 😊', 'A última movimentação do seu processo ocorreu em 20/11/2026, quando foi juntada (anexada) uma nova petição.', ASSINATURA].join('\n\n')]);
+    expect(h.saved.encaminhamentos ?? []).toHaveLength(0);
+  });
+  it('se a busca leve falhar, o Fernando recebe a pendência, o cliente é cumprimentado pelo nome do contato e o log diz a etapa', async () => {
+    const h = servidor({ nome: 'RT 999 Joana Teste', telefone: '5513990000003' });
+    mocks.base.mockResolvedValue({ base: baseCom([]) });
+    mocks.leve.mockRejectedValue(Object.assign(new Error('Índice de telefones demorou demais.'), { tipo: 'tempo' }));
+    await h.receber('Tem alguma atualização sobre as proximas etapas do processo?');
+    expect(h.enviados()).toEqual([mensagemEncaminhamentoCurta('Joana')]);
+    expect(h.auditoria.some(a => a.includes('falha_consulta · identificacao:tempo'))).toBe(true);
   });
   it('outros assuntos seguem o fluxo normal da Anne (a consulta não intercepta)', async () => {
     const h = servidor();

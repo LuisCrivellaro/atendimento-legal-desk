@@ -60,5 +60,51 @@ export async function identificarClienteProjurisEstrito(telefone: string, consul
   return identificarEstrito(telefone, await indice(Date.now(), consultas));
 }
 
+/** Índice completo (todos os telefones) só se já estiver em memória; nunca dispara a leitura pesada. */
+export function indiceCompletoEmCache(agora = Date.now()): PessoaComTelefones[] | undefined {
+  return cache && agora < cache.ate ? cache.pessoas : undefined;
+}
+
+// ---------- Índice leve (consulta processual, 01/12/2026) ----------
+// A leitura completa de todas as pessoas (`pessoa.consultaCompleta`) não termina no tempo de uma mensagem em produção
+// (em 30/11/2026 a consulta processual caiu em "falha" na identificação). A busca leve (`pessoa/consulta`, a mesma da
+// sincronização de Clientes) traz o telefone principal de cada pessoa; leitura incompleta nunca vira índice.
+type ConsultasLeves = Pick<ReturnType<typeof criarConsultasProjuris>, 'pessoasPrincipais'>;
+let cacheLeve: { pessoas: PessoaComTelefones[]; ate: number } | undefined;
+let carregandoLeve: Promise<PessoaComTelefones[]> | undefined;
+
+export async function carregarTelefonesPrincipais(consultas: ConsultasLeves = criarConsultasProjuris()): Promise<PessoaComTelefones[]> {
+  const todos = new Map<number, PessoaComTelefones>();
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    const { pessoas: lote, total } = await consultas.pessoasPrincipais(pagina, POR_PAGINA);
+    const antes = todos.size;
+    for (const p of lote) todos.set(p.codigo, p);
+    if (!lote.length || todos.size >= total) {
+      if (todos.size < total) throw new Error('Índice de telefones incompleto; divulgação bloqueada.');
+      return [...todos.values()];
+    }
+    if (todos.size === antes) throw new Error('Paginação de pessoas sem avanço; divulgação bloqueada.');
+  }
+  throw new Error('Índice de telefones incompleto; divulgação bloqueada.');
+}
+
+/** Índice leve em cache (30 min). Leitura em curso é compartilhada; falha nunca deixa cache parcial. */
+export function indiceLeve(consultas?: ConsultasLeves): Promise<PessoaComTelefones[]> {
+  if (cacheLeve && Date.now() < cacheLeve.ate) return Promise.resolve(cacheLeve.pessoas);
+  carregandoLeve ??= carregarTelefonesPrincipais(consultas).then(p => { cacheLeve = { pessoas: p, ate: Date.now() + VALIDADE_MS }; return p; }).finally(() => { carregandoLeve = undefined; });
+  return carregandoLeve;
+}
+
+export function indiceLeveEmCache(agora = Date.now()): PessoaComTelefones[] | undefined {
+  return cacheLeve && agora < cacheLeve.ate ? cacheLeve.pessoas : undefined;
+}
+
+/** Espera o índice leve até `prazoMs`; passou do prazo = falha (a leitura continua e serve à próxima mensagem). */
+export async function indiceLeveComPrazo(prazoMs: number, consultas?: ConsultasLeves): Promise<PessoaComTelefones[]> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<never>((_, rej) => { relogio = setTimeout(() => rej(Object.assign(new Error('Índice de telefones demorou demais.'), { tipo: 'tempo' })), prazoMs); });
+  try { return await Promise.race([indiceLeve(consultas), prazo]); } finally { if (relogio) clearTimeout(relogio); }
+}
+
 /** Para testes e para forçar nova leitura depois de um cadastro ou atualização de telefone. */
-export function limparIndiceProjuris() { cache = undefined; }
+export function limparIndiceProjuris() { cache = undefined; cacheLeve = undefined; }
