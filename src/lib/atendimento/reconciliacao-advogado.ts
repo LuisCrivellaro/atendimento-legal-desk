@@ -6,6 +6,7 @@ import { emColeta } from './coleta';
 import { pedidoNoticiaProcesso } from './consulta-processo';
 import { origemMensagem } from './secretaria/origem';
 import { encaminhamentoAberto, mensagemSemConteudo, motivoEncaminhamento, pedidoAgendaTexto, respostaEfetivaEquipe, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
+import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
 
 /**
  * Reconciliação da fila do advogado (Fernando), pedido de 27/11/2026: o relatório das 09h informou "nenhum cliente"
@@ -85,12 +86,19 @@ export function avaliarConversaAdvogado(c: Conversa, e: { situacao: string; agor
   const marcas = (c.encaminhamentos ?? []).flatMap(x => x.historico.filter(h => h.status === 'respondido' || h.status === 'concluido').map(h => Date.parse(h.em))).filter(Number.isFinite);
   const marca = marcas.length ? Math.max(...marcas) : -Infinity;
   const depois = hist.slice(ultimaResposta + 1).filter(m => !(Number.isFinite(tempo(m)) && tempo(m) <= marca));
-  const relevantes = depois.filter((m, k) => m.de === 'cliente' && !m.filtroComercial
+  const candidatas = depois.filter((m, k) => m.de === 'cliente' && !m.filtroComercial
     && (m.tipo === 'audio' || !!m.arquivo || !mensagemSemConteudo(m.texto))
     && !competenciaAnne(m, depois.slice(0, k), c)
     && !(pedidoNoticiaProcesso(m.texto) && processoJaDecidido(c, m)));
+  // 30/11/2026: só abre pendência com pedido de verdade (pergunta, pedido, cobrança de retorno ou assunto do caso).
+  // Agradecimento, encerramento, conversa pessoal e arquivo sem texto não pedem ação do advogado; e o cliente que
+  // disse depois que resolveu ou não precisa mais encerra o pedido.
+  const pedidos = candidatas.filter(m => m.tipo === 'audio' || mensagemDePedido(m.texto));
+  const ultimoPedido = pedidos.at(-1);
+  const encerrou = !!ultimoPedido && candidatas.slice(candidatas.indexOf(ultimoPedido) + 1).some(m => clienteEncerrou(m.texto));
+  const relevantes = pedidos.length && !encerrou ? candidatas.slice(candidatas.indexOf(pedidos[0]!)) : [];
   const resolvida = ultimaResposta >= 0 || Number.isFinite(marca);
-  if (!relevantes.length) return { tipo: resolvida ? 'resolvida' : 'sem_solicitacao', motivo: resolvida ? 'respondida pela equipe' : 'sem pedido do cliente pendente', mensagens: [] };
+  if (!relevantes.length) return { tipo: resolvida ? 'resolvida' : 'sem_solicitacao', motivo: resolvida ? 'respondida pela equipe' : encerrou ? 'o cliente disse que resolveu ou não precisa mais' : 'sem pedido do cliente pendente', mensagens: [] };
   const primeira = relevantes[0]!;
   const ultima = relevantes.at(-1)!;
   const base = { desde: primeira.dataHora ?? e.agora.toISOString(), origemId: primeira.id, mensagens: relevantes.map(m => m.id) };

@@ -8,7 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
 import { aplicarReconciliacao, avaliarConversaAdvogado } from '@/lib/atendimento/reconciliacao-advogado';
-import { encaminhamentoPendente, marcarEncaminhamento, registrarEncaminhamento, relatorioVazioPermitido, textoRelatorioAdvogado } from '@/lib/atendimento/encaminhamento-advogado';
+import { encaminhamentoPendente, marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
+import { textoRelatorioFernando, TEXTO_SEM_PENDENCIAS } from '@/lib/atendimento/relatorio-fernando';
 import { reconciliarFilaAdvogado, lerEstadoReconciliacao, manterReconciliacao } from '@/lib/atendimento/reconciliacao-advogado.server';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { SAUDACAO_CONTATO_ANA } from '@/lib/atendimento/ana-demanda';
@@ -115,12 +116,10 @@ describe('aplicação na fila: mesma fila, sem duplicar, sem mensagem ao cliente
 
 describe('relatório: "nenhum cliente" só com verificação completa', () => {
   it('lista vazia só com verificação completa, sem falha e sem conversa não verificada', () => {
-    expect(relatorioVazioPermitido([], { completa: true, naoVerificadas: 0 })).toBe(true);
-    expect(relatorioVazioPermitido([], { completa: false, naoVerificadas: 0, falha: 'consulta falhou' })).toBe(false);
-    expect(relatorioVazioPermitido([], { completa: true, naoVerificadas: 2 })).toBe(false);
-    expect(textoRelatorioAdvogado([], AGORA, 'Fernando', { completa: false, naoVerificadas: 0, falha: 'consulta das conversas falhou' }, 'https://app/atendimento'))
-      .toBe('Olá, Fernando! ⚠️ Não foi possível validar a lista completa neste horário (consulta das conversas falhou): pode haver outros clientes aguardando. Confira a fila no Manager ADV: https://app/atendimento');
-    expect(textoRelatorioAdvogado([], AGORA, 'Fernando', { completa: true, naoVerificadas: 3 })).not.toMatch(/não há clientes aguardando/);
+    const o = { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado' };
+    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: true })).toBe(TEXTO_SEM_PENDENCIAS);
+    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: false })).toBe('⚠️ Não foi possível validar as pendências neste horário. Confira no Manager ADV: https://app/atendimento?fila=advogado');
+    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: false })).not.toMatch(/Nenhum cliente aguardando/);
   });
 });
 
@@ -198,13 +197,11 @@ describe('regressão do erro de 27/11: relatório vazio com cliente aguardando',
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar, base: 'https://app' });
     expect(enviar).toHaveBeenCalledTimes(1);
     const texto = String(enviar.mock.calls[0]?.[1]);
-    expect(texto).not.toMatch(/não há clientes aguardando/);
-    expect(texto).toMatch(/Total de clientes pendentes: 1/);
-    expect(texto).toMatch(/👤 Cliente: MARINA FICTÍCIA SOUZA/);
-    expect(texto).toMatch(/💬 Solicitação: Bom dia, a Dra\. conseguiu ver meu caso\? Estou aguardando retorno\./);
-    expect(texto).toMatch(/📂 Processo: nº 1000001-11\.2026\.5\.02\.0001/);
-    expect(texto).toMatch(/🕐 Aguardando desde: 25\/11\/2026 09:00/);
-    expect(texto).toMatch(/🔗 Conversa: https:\/\/app\/atendimento\?conversa=aaa/);
+    expect(texto).not.toMatch(/Nenhum cliente aguardando/);
+    expect(texto).toMatch(/Total: 1 cliente aguardando retorno\./);
+    // Formato curto (30/11/2026): nome do cadastro, motivo curto e tempo; sem transcrição, processo nem link por conversa.
+    expect(texto).toMatch(/• Marina — Aguarda retorno do escritório \| 2 dias/);
+    expect(texto).not.toMatch(/1000001|conversa=aaa|conseguiu ver meu caso/);
     // Fila reconstruída sem mensagem ao cliente (só a do Fernando saiu).
     const p = b.linhas[0]!.dados.encaminhamentos![0]!;
     expect(p).toMatchObject({ origem: 'reconciliacao', aviso: { estado: 'sem_aviso' }, criadoEm: t(2 * DIA) });
@@ -218,26 +215,27 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     const b = banco([resolvidaDe('bbb')]);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
-    expect(enviar.mock.calls[0]?.[1]).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
+    expect(enviar.mock.calls[0]?.[1]).toBe(TEXTO_SEM_PENDENCIAS);
   });
   it('falha na consulta do histórico: o relatório sai no horário avisando que não validou (nunca "nenhum")', async () => {
     const b = banco([resolvidaDe('bbb')], { falharCasos: true });
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     expect(await enviarRelatoriosAdvogado(b.db, AGORA, { enviar })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
     expect(enviar).toHaveBeenCalledTimes(1);
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar a lista completa/);
-    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/não há clientes aguardando/);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar as pendências/);
+    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-27', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
   it('falha do ProJuris (réplica indisponível): caso vai para conferência e o relatório avisa conversas não verificadas', async () => {
-    const semCadastro = linha('ccc', conversa('ccc', [msg('c1', 'cliente', 'Estou esperando um retorno da doutora', t(DIA))], { etapa: 'inicial', telefone: '5511970000000' }));
+    // Sem nome identificado (só o rótulo do WhatsApp): o relatório mostra o telefone.
+    const semCadastro = linha('ccc', conversa('ccc', [msg('c1', 'cliente', 'Estou esperando um retorno da doutora', t(DIA))], { etapa: 'inicial', telefone: '5511970000000', nome: 'WhatsApp 5511970000000' }));
     const b = banco([semCadastro], { falharBase: true });
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
     const texto = String(enviar.mock.calls[0]?.[1]);
-    expect(texto).toMatch(/💬 Solicitação: \(conferir\) Estou esperando um retorno da doutora/);
-    expect(texto).toMatch(/não puderam ser verificadas/);
-    expect(texto).not.toMatch(/não há clientes aguardando/);
+    expect(texto).toMatch(/• \+55 11 97000-0000 — Aguarda retorno do escritório \| 1 dia/);
+    expect(texto).toMatch(/Lista pode estar incompleta/);
+    expect(texto).not.toMatch(/Nenhum cliente aguardando/);
   });
   it('histórico parcialmente carregado: verificação paginada em várias rodadas, relatório só depois de completa', async () => {
     const linhasTeste = Array.from({ length: 6 }, (_, i) => resolvidaDe(`r${i}`));
@@ -249,7 +247,7 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     expect((await lerEstadoReconciliacao(b.db)).emAndamento?.cursor).toBeTruthy();
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total de clientes pendentes: 1/);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect((await lerEstadoReconciliacao(b.db)).ultimaCompleta).toMatchObject({ analisadas: 7, ok: true });
   });
   it('às 16h exige verificação nova (incremental, iniciada no horário; a das 09h não serve); duplicatas não acontecem', async () => {
@@ -268,7 +266,7 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     expect(e16.marcaVerificada).toBe(as16.toISOString());
     expect(e16.ultimaCompleta?.iniciadaEm).toBe(AGORA.toISOString());
     expect(enviar).toHaveBeenCalledTimes(2);
-    expect(String(enviar.mock.calls[1]?.[1])).toMatch(/Total de clientes pendentes: 1/);
+    expect(String(enviar.mock.calls[1]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect(b.linhas[0]!.dados.encaminhamentos).toHaveLength(1);
   });
   it('passagem completa longa não recomeça a cada 30 min: o monitor continua de onde parou até terminar', async () => {

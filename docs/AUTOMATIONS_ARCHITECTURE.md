@@ -141,11 +141,25 @@ Módulo puro `operacional/tarefas.ts` e gravação em `operacional/tarefas.serve
   segundo plano) e o relatório sai no horário de qualquer jeito; sem verificação completa, avisa que a lista não pôde
   ser validada. "Não há clientes aguardando" só com verificação completa e sem falhas. A verificação avança um pouco
   a cada execução (parte `fila-fernando` da camada), com o progresso salvo a cada página.
-- Lista: todas as pendências abertas (aguardando ou em atendimento), inclusive de dias anteriores, da mais antiga
-  para a mais recente. Saem só quando a equipe responde de fato ou marca Respondido/Concluir
-  (`marcarEncaminhamento`). O envio do relatório nunca muda o status.
-- Modelo da Dra. preservado ("📋 ATENDIMENTOS PENDENTES — CS LAWYERS"), com duas linhas novas por cliente:
-  `📊 Status:` e o tempo aguardando ao lado de "Aguardando desde" ("há 2 h 15 min").
+- Lista (formato curto da Dra., 30/11/2026, `relatorio-fernando.ts`): pendências abertas que pedem ação do advogado,
+  inclusive de dias anteriores. Saem só quando a equipe responde de fato, marca Respondido/Concluir
+  (`marcarEncaminhamento`) ou o próprio cliente diz que resolveu/não precisa mais. O envio nunca muda o status.
+- Não entram (`analisarPendencia`, `pedido-cliente.ts`, sem IA, lendo todas as mensagens da solicitação):
+  agradecimento, saudação, encerramento, bênção, risada, conversa pessoal sem assunto do escritório, arquivo sem
+  texto, propaganda/bots (filtro comercial). Agradecimento depois de um pedido sem resposta não encerra o pedido.
+  A verificação da fila usa a mesma regra para não abrir pendência sem pedido, e o filtro "fila do advogado" do
+  Atendimento mostra só o que vai ao relatório.
+- Por cliente: nome (primeiro nome; nome e sobrenome se dois tiverem o mesmo; telefone só sem nome identificado),
+  motivo em até 10 palavras (rótulo do assunto ou as primeiras palavras do próprio cliente) e tempo ("2 dias",
+  "5 h"). Sem transcrição, processo, segredo de justiça, status, link por conversa ou divisórias.
+- Ordem: 🔴 urgências jurídicas (audiência/perícia próxima, intimação/citação, prazo, prisão, despejo, penhora,
+  bloqueio, violência/ameaça, ou audiência/perícia registrada nos próximos 7 dias) e depois 🟡 as demais, cada grupo
+  pelo maior tempo de espera. Um item por cliente (mesmo telefone em várias conversas: o pedido mais antigo).
+- No máximo 10 clientes e 1.500 caracteres; o restante vira "+ N clientes na lista completa: <link>", um único
+  link (`/atendimento?fila=advogado`, que abre o Atendimento filtrado na fila do advogado). Sem pendências e com
+  verificação completa: só "✅ Nenhum cliente aguardando retorno neste momento."
+- Auditoria sem envio (Atendimento → Automações → Secretaria digital → Auditoria da fila do advogado): prévia do
+  relatório e a classificação de cada pendência aberta (no relatório ou fora, com o motivo).
 - Destinatário exclusivo: o número configurado; número que pertence a contato de cliente é bloqueado.
 - WhatsApp desligado no Manager: o relatório não sai (fica registrado no painel).
 

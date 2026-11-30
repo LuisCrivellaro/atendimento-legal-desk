@@ -27,7 +27,8 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   const { lerEstadoReconciliacao } = await import('./reconciliacao-advogado.server');
   const { destinatariosRelatorio, pendenciasDoDestinatario } = await import('./relatorio-advogado.server');
   const { lerConfigEncaminhamento } = await import('./secretaria/encaminhamento-config');
-  const { textoRelatorioAdvogado } = await import('./encaminhamento-advogado');
+  const { linkFilaAdvogado, verificacaoSemFalhas, horarioRelatorioDevido, horaSP } = await import('./encaminhamento-advogado');
+  const { textoRelatorioFernando } = await import('./relatorio-fernando');
   const { urlPublicaApp } = await import('./url-publica');
   const [estado, proprio, todos] = await Promise.all([
     lerEstadoReconciliacao(admin),
@@ -39,13 +40,15 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   const { lista, configPorOwner } = destinatariosRelatorio((todos.data ?? []) as { owner_id: string; dados: unknown }[]);
   const destinatario = lista.find(d => d.numero === cfg.whatsapp) ?? lista[0];
   const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
-  const { itens, deCliente } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], deCliente: false };
+  const { itens, excluidas, deCliente } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], excluidas: [], deCliente: false };
   const ult = estado.ultimaCompleta;
   const verificacao = ult
     ? { completa: true, naoVerificadas: ult.naoVerificadas, ...(ult.ok ? {} : { falha: ult.falha ?? 'falhas durante a verificação' }) }
     : { completa: false, naoVerificadas: 0, falha: 'verificação ainda não executada' };
-  const texto = textoRelatorioAdvogado(itens, agora, destinatario?.responsavel ?? cfg.responsavel, verificacao, `${base}/atendimento`);
-  return { estado, destinatario, itens, deCliente, texto, verificacao };
+  // Prévia no formato do relatório (horário devido agora ou, fora dele, o horário atual); nada é enviado.
+  const horario = horarioRelatorioDevido(destinatario?.horarios ?? cfg.horarios, agora)?.horario ?? horaSP(agora);
+  const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
+  return { estado, destinatario, itens, excluidas, deCliente, texto, verificacao };
 }
 
 export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
@@ -69,6 +72,15 @@ export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
       ambiguas: comNome(u?.exemplos.ambiguas), antigas: comNome(u?.exemplos.antigas), naoVerificadas: comNome(u?.exemplos.naoVerificadas),
       previa: p.texto,
       pendentes: p.itens.length,
+      // Classificação de cada pendência aberta (30/11/2026): entrou no relatório ou ficou de fora, e por quê.
+      classificacao: await (async () => {
+        const { ROTULO_EXCLUSAO, tempoCurto } = await import('./relatorio-fernando');
+        const agora = new Date();
+        return {
+          incluidas: p.itens.map(i => ({ conversaId: i.conversaId, nome: i.primeiroNome ?? i.telefone, motivo: i.motivo, urgente: i.urgente, tempo: tempoCurto(i.desde, agora) })),
+          excluidas: p.excluidas.map(e => ({ conversaId: e.conversaId, nome: e.nome, motivo: ROTULO_EXCLUSAO[e.exclusao], tempo: tempoCurto(e.desde, agora) })),
+        };
+      })(),
       destinatario: p.destinatario ? { responsavel: p.destinatario.responsavel, numero: p.destinatario.numero } : null,
       destinatarioDeCliente: p.deCliente,
     };

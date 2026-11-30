@@ -57,6 +57,18 @@ export function FilaAdvogadoAuditoria() {
       {lista('Antigas (mais de 30 dias) para conferir', data.antigas)}
       {lista('Não verificadas', data.naoVerificadas)}
       {data.destinatarioDeCliente && <p className="text-xs font-medium text-destructive">O número do advogado pertence a um contato de cliente: o envio fica bloqueado.</p>}
+      <details open={data.classificacao.excluidas.length > 0 && data.classificacao.excluidas.length <= 15}>
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Classificação das pendências abertas: {data.classificacao.incluidas.length} no relatório · {data.classificacao.excluidas.length} fora</summary>
+        <div className="space-y-2 pt-1">
+          <ul className="space-y-0.5 text-xs">{data.classificacao.incluidas.map(i => <li key={`in-${i.conversaId}`}><Link to="/atendimento" search={{ conversa: i.conversaId }} className="underline">{i.nome}</Link> — {i.motivo} · {i.tempo}{i.urgente ? ' · urgente' : ''}</li>)}</ul>
+          {!!data.classificacao.excluidas.length && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Fora do relatório (não exigem ação do advogado)</p>
+              <ul className="space-y-0.5 text-xs">{data.classificacao.excluidas.map(i => <li key={`out-${i.conversaId}`}><Link to="/atendimento" search={{ conversa: i.conversaId }} className="underline">{i.nome}</Link> — {i.motivo} · {i.tempo}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      </details>
       <div>
         <p className="text-xs font-medium text-muted-foreground">Prévia do relatório para {data.destinatario?.responsavel ?? 'o advogado'}</p>
         <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted p-2 text-xs">{data.previa}</pre>

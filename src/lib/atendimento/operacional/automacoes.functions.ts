@@ -168,7 +168,8 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       numero = cfg.encaminhamento.whatsapp;
       if (deCliente(numero)) throw new Error('O WhatsApp do responsável pertence a um contato de cliente; teste não enviado.');
       const { destinatariosRelatorio, pendenciasDoDestinatario } = await import('../relatorio-advogado.server');
-      const { textoRelatorioAdvogado } = await import('../encaminhamento-advogado');
+      const { linkFilaAdvogado, horaSP } = await import('../encaminhamento-advogado');
+      const { textoRelatorioFernando } = await import('../relatorio-fernando');
       const { urlPublicaApp } = await import('../url-publica');
       const { lista, configPorOwner } = destinatariosRelatorio(workspaces, agora);
       const d = lista.find(x => x.numero === numero) ?? lista[0];
@@ -176,7 +177,7 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       numero = d.numero;
       const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
       const { itens } = await pendenciasDoDestinatario(db, d, configPorOwner, base, agora);
-      texto = `🧪 TESTE DO MANAGER ADV — não substitui o relatório das 09h/16h\n\n${textoRelatorioAdvogado(itens, agora, d.responsavel, { completa: false, naoVerificadas: 0, falha: 'envio de teste, sem a verificação do horário' }, `${base}/atendimento`)}`;
+      texto = `🧪 TESTE DO MANAGER ADV — não substitui o relatório das 09h/16h\n\n${textoRelatorioFernando(itens, agora, { horario: horaSP(agora), linkLista: linkFilaAdvogado(base), verificada: false })}`;
     } else {
       if (!cfg.testeAutomacoes.numero) throw new Error('Configure o número de teste em Automações do atendimento → Secretaria digital (modo de teste) para testar a confirmação.');
       numero = cfg.testeAutomacoes.numero.startsWith('55') ? cfg.testeAutomacoes.numero : `55${cfg.testeAutomacoes.numero}`;

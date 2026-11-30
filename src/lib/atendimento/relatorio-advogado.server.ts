@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
 import { mesmoTelefone } from '../projuris/telefone';
-import { horarioRelatorioDevido, itensRelatorioAdvogado, minutosRestantesJanela, textoRelatorioAdvogado, type ItemRelatorioAdvogado, type VerificacaoRelatorio } from './encaminhamento-advogado';
+import { horarioRelatorioDevido, linkFilaAdvogado, minutosRestantesJanela, verificacaoSemFalhas, type VerificacaoRelatorio } from './encaminhamento-advogado';
+import { pendenciasExcluidas, pendenciasFernando, textoRelatorioFernando, type PendenciaExcluida, type PendenciaFernando } from './relatorio-fernando';
 import { lerConfigEncaminhamento, CONFIG_ENCAMINHAMENTO_PADRAO, type ConfigEncaminhamento } from './secretaria/encaminhamento-config';
 import { urlPublicaApp } from './url-publica';
 import { automacaoSuspensa } from './instrucoes-operacionais';
@@ -100,14 +101,14 @@ export function destinatariosRelatorio(workspaces: { owner_id: string; dados: un
 }
 
 /** Pendências (já reconciliadas) do destinatário e se o número dele pertence a um contato de cliente. */
-export async function pendenciasDoDestinatario(db: Db, d: Destinatario, configPorOwner: Map<string, ConfigEncaminhamento>, base: string, agora: Date): Promise<{ itens: ItemRelatorioAdvogado[]; deCliente: boolean }> {
+export async function pendenciasDoDestinatario(db: Db, d: Destinatario, configPorOwner: Map<string, ConfigEncaminhamento>, _base: string, agora: Date): Promise<{ itens: PendenciaFernando[]; excluidas: PendenciaExcluida[]; deCliente: boolean }> {
   const rows = await db.from('casos').select('id,owner_id,dados').not('dados->>encaminhamentos', 'is', null);
   if (rows.error) throw new Error('Conversas indisponíveis.');
   const casos = (rows.data ?? []) as unknown as { id: string; owner_id: string; dados: Conversa }[];
   const contatos = await db.from('casos').select('telefone:dados->>telefone');
   const telefones = contatos.error ? casos.map(c => c.dados.telefone ?? '') : ((contatos.data ?? []) as unknown as { telefone: string | null }[]).map(c => c.telefone ?? '');
   const conversas = casos.filter(c => d.owners.has(c.owner_id) || d.padrao && !configPorOwner.has(c.owner_id)).map(c => ({ id: c.id, conversa: c.dados }));
-  return { itens: itensRelatorioAdvogado(conversas, base, agora), deCliente: telefones.some(t => mesmoTelefone(t, d.numero)) };
+  return { itens: pendenciasFernando(conversas, agora), excluidas: pendenciasExcluidas(conversas, agora), deCliente: telefones.some(t => mesmoTelefone(t, d.numero)) };
 }
 
 type Reconciliar = (inicioMinimo: string) => Promise<{ completa: boolean; ok: boolean; naoVerificadas: number; falha?: string | undefined }>;
@@ -173,7 +174,7 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
       if (deCliente) {
         final = { ...reserva, estado: 'bloqueado', definitiva: true, verificacao: situacao, erro: 'O número configurado pertence a um contato de cliente.' };
       } else {
-        const texto = textoRelatorioAdvogado(itens, agora, d.responsavel, verificacao, `${base}/atendimento`);
+        const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
         const inicioTexto = texto.slice(0, 40);
         // Grava o cabeçalho antes da chamada: se a execução cair no meio, a conferência no provedor sabe o que procurar.
         const marcado = await db.from('ana_monitoramento').update({ estado: { ...reserva, inicioTexto } as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', 'enviando').select('id');

@@ -10,10 +10,11 @@ import { defaultState } from '@/lib/office';
 import type { AnaResult } from '@/lib/atendimento/ana-rules';
 import type { ProcessoPJ } from '@/lib/projuris/processos';
 import {
-  decidirEncaminhamento, encaminhamentoAberto, encaminhamentoPendente, horarioRelatorioDevido, itensRelatorioAdvogado, marcarEncaminhamento, mensagemEncaminhamento,
+  decidirEncaminhamento, encaminhamentoAberto, encaminhamentoPendente, horarioRelatorioDevido, marcarEncaminhamento, mensagemEncaminhamento,
   mensagemSemConteudo, primeiroNomeCliente, processoRelacionado, registrarEncaminhamento, respostaEfetivaEquipe, resumoSolicitacao, sinaisFluxoAnne, statusEncaminhamento,
-  textoRelatorioAdvogado, type DadosEncaminhamento, type EncaminhamentoAdvogado,
+  type DadosEncaminhamento, type EncaminhamentoAdvogado,
 } from '@/lib/atendimento/encaminhamento-advogado';
+import { pendenciasFernando, textoRelatorioFernando, TEXTO_SEM_PENDENCIAS } from '@/lib/atendimento/relatorio-fernando';
 import { lerConfigEncaminhamento, whatsappResponsavelValido, CONFIG_ENCAMINHAMENTO_PADRAO } from '@/lib/atendimento/secretaria/encaminhamento-config';
 import { lerConfigSecretaria } from '@/lib/atendimento/secretaria/config';
 import { esquemaConfigSecretaria } from '@/lib/atendimento/secretaria/config-schema';
@@ -179,43 +180,26 @@ describe('relatório ao advogado: texto, horários e fuso', () => {
     const c = conversa({ id, mensagens: [msg(`${id}-1`, 'cliente', texto, quando)], ...extra });
     return { id, conversa: registrarEncaminhamento(c, dados(`${id}-1`, texto, { conversaId: id, nomeCliente: nome, processo: id === 'b' ? '' : 'nº 1000001-11.2026.5.02.0001 · TRT-2' }), 'ultramsg', new Date(quando)).conversa };
   };
-  it('sem pendências: mensagem exata', () => {
-    expect(textoRelatorioAdvogado([], agora, 'Fernando')).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
+  it('sem pendências (verificação completa): só a linha de nenhum cliente', () => {
+    expect(textoRelatorioFernando([], agora, { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado', verificada: true })).toBe(TEXTO_SEM_PENDENCIAS);
   });
-  it('vários clientes, inclusive de dias anteriores, do mais antigo ao mais recente; respondidos e concluídos fora', () => {
+  it('formato curto da Dra. (30/11/2026): só quem precisa de retorno; saudação, respondidos e concluídos fora', () => {
     const a = comPendencia('a', 'Marina Fictícia Souza', '2026-11-26T11:30:00Z', 'Quero falar com a Dra. sobre a audiência');
     const b = comPendencia('b', '', '2026-11-24T19:10:00Z', 'Oi');
     const respondida = comPendencia('c', 'Joana Teste Lima', '2026-11-25T12:00:00Z', 'Dúvida sobre acordo');
     respondida.conversa = { ...respondida.conversa, mensagens: [...respondida.conversa.mensagens, msg('c-2', 'escritorio', 'Joana, o acordo ainda depende da homologação do juiz.', '2026-11-25T13:00:00Z', EQUIPE)] };
     const concluida = comPendencia('d', 'Carlos', '2026-11-25T12:00:00Z', 'Dúvida');
     concluida.conversa = marcarEncaminhamento(concluida.conversa, concluida.conversa.encaminhamentos![0]!.id, 'concluido', 'Fernando').conversa;
-    const itens = itensRelatorioAdvogado([a, b, respondida, concluida], 'https://atendimento-legal-desk.lovable.app', agora);
-    expect(itens.map(i => i.conversaId)).toEqual(['b', 'a']);
-    expect(textoRelatorioAdvogado(itens, agora, 'Fernando')).toBe([
-      '📋 ATENDIMENTOS PENDENTES — CS LAWYERS',
-      'Olá, Fernando!',
-      'Segue a lista atualizada de clientes que aguardam seu retorno.',
-      '📅 Data: 26/11/2026',
-      '🕐 Horário: 09:00',
-      '📌 Total de clientes pendentes: 2',
-      '━━━━━━━━━━━━━━━━',
-      '👤 Cliente: Nome não identificado',
-      '📱 WhatsApp: +55 11 99000-0001',
-      '💬 Solicitação: Ainda não informada (o cliente só cumprimentou).',
-      '📂 Processo: Não identificado',
-      '📊 Status: Aguardando atendimento',
-      '🕐 Aguardando desde: 24/11/2026 16:10 (há 1 dia e 16 h)',
-      '🔗 Conversa: https://atendimento-legal-desk.lovable.app/atendimento?conversa=b',
-      '━━━━━━━━━━━━━━━━',
-      '👤 Cliente: Marina Fictícia Souza',
-      '📱 WhatsApp: +55 11 99000-0001',
-      '💬 Solicitação: Quero falar com a Dra. sobre a audiência',
-      '📂 Processo: nº 1000001-11.2026.5.02.0001 · TRT-2',
-      '📊 Status: Aguardando atendimento',
-      '🕐 Aguardando desde: 26/11/2026 08:30 (há 30 min)',
-      '🔗 Conversa: https://atendimento-legal-desk.lovable.app/atendimento?conversa=a',
-      '━━━━━━━━━━━━━━━━',
-      'Por gentileza, realize o atendimento dos clientes listados acima.',
+    const itens = pendenciasFernando([a, b, respondida, concluida], agora);
+    expect(itens.map(i => i.conversaId)).toEqual(['a']);
+    expect(textoRelatorioFernando(itens, agora, { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado', verificada: true })).toBe([
+      '📋 PENDÊNCIAS — CS LAWYERS | 09h',
+      'Total: 1 cliente aguardando retorno.',
+      '',
+      '🟡 Pendências',
+      '• Marina — Audiência | 30 min',
+      '',
+      'Acesse o Manager ADV para realizar os atendimentos.',
     ].join('\n'));
   });
   it('disparo às 09h e às 16h no horário de Brasília, com janela de 2 h e nunca fora dela', () => {
@@ -307,14 +291,15 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
   const NOVE = new Date('2026-11-26T12:00:00Z');
   const depois = (min: number) => new Date(NOVE.getTime() + min * 60000);
   it('envia uma única mensagem consolidada ao Fernando às 09h; ciclos seguintes não repetem; não altera as pendências', async () => {
-    const b = bancoFalso([casoPendente('a'), casoPendente('b')]);
+    // Dois clientes (telefones diferentes) + a mesma cliente em outra conversa (mesmo telefone): não duplica.
+    const b = bancoFalso([casoPendente('a'), casoPendente('b', '5511990000002'), casoPendente('a2')]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w1' }));
     expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, base: 'https://app', reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 2 });
     await enviarRelatoriosAdvogado(b.db, depois(5), { enviar, base: 'https://app', reconciliar: VERIFICADA });
     await enviarRelatoriosAdvogado(b.db, depois(10), { enviar, base: 'https://app', reconciliar: VERIFICADA });
     expect(enviar).toHaveBeenCalledTimes(1);
     expect(enviar.mock.calls[0]?.[0]).toBe('5511991737442');
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/^📋 ATENDIMENTOS PENDENTES — CS LAWYERS\nOlá, Fernando!/);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/^📋 PENDÊNCIAS — CS LAWYERS \| 09h\nTotal: 2 clientes aguardando retorno\./);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', pendentes: 2, tentativas: 1 });
     expect(b.escritasCasos).toEqual([]);
     expect(b.auditoria.some(a => a['p_acao'] === 'relatorioAdvogado' && a['p_status'] === 'sucesso')).toBe(true);
@@ -325,7 +310,7 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T17:00:00Z'), { enviar, reconciliar: VERIFICADA })).toMatchObject({ devidos: 0 });
     await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T19:02:00Z'), { enviar, reconciliar: VERIFICADA });
     expect(enviar).toHaveBeenCalledTimes(1);
-    expect(enviar.mock.calls[0]?.[1]).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
+    expect(enviar.mock.calls[0]?.[1]).toBe('✅ Nenhum cliente aguardando retorno neste momento.');
   });
   it('sábado e domingo: nenhum relatório ao advogado, nem atrasado na segunda', async () => {
     const b = bancoFalso([casoPendente('a')]);
@@ -377,10 +362,10 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
     const id = idRelatorio('5511991737442', '2026-11-26', '09:00');
     // Só o cabeçalho (sem dado de cliente) fica gravado para a conferência.
-    expect(b.monitor.get(id)).toMatchObject({ estado: 'incerto', inicioTexto: expect.stringMatching(/^📋 ATENDIMENTOS PENDENTES — CS LAWYERS\n/) });
+    expect(b.monitor.get(id)).toMatchObject({ estado: 'incerto', inicioTexto: expect.stringMatching(/^📋 PENDÊNCIAS — CS LAWYERS \| 09h\n/) });
     const conferir = vi.fn(async () => ({ estado: 'ausente' as const }));
     await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 60000), { enviar, reconciliar: VERIFICADA, conferir });
-    expect(conferir).toHaveBeenCalledWith(expect.objectContaining({ numero: '5511991737442', texto: expect.stringMatching(/^📋 ATENDIMENTOS PENDENTES/) }));
+    expect(conferir).toHaveBeenCalledWith(expect.objectContaining({ numero: '5511991737442', texto: expect.stringMatching(/^📋 PENDÊNCIAS — CS LAWYERS/) }));
     expect(b.monitor.get(id)).toMatchObject({ estado: 'falhou' });
     await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 2 * 60000), { enviar, reconciliar: VERIFICADA });
     expect(enviar).toHaveBeenCalledTimes(2);
@@ -409,8 +394,8 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const incompleta = async () => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação das conversas alteradas não terminou a tempo' });
     expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: incompleta })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
     expect(enviar).toHaveBeenCalledOnce();
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar a lista completa/);
-    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/não há clientes aguardando/);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar as pendências/);
+    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
   it('destinatário exclusivo: número de contato de cliente é bloqueado; configuração própria troca o destino', async () => {
@@ -422,8 +407,8 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const proprio = bancoFalso([casoPendente('a')], [{ owner_id: 'owner', dados: { secretaria: { encaminhamento: { responsavel: 'Fernando', whatsapp: '5511988887777', horarios: ['09:00'] } } } }]);
     await enviarRelatoriosAdvogado(proprio.db, NOVE, { enviar, reconciliar: VERIFICADA });
     expect(enviar.mock.calls.map(c => c[0])).toEqual(['5511988887777', '5511991737442']);
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total de clientes pendentes: 1/);
-    expect(enviar.mock.calls[1]?.[1]).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
+    expect(enviar.mock.calls[1]?.[1]).toBe('✅ Nenhum cliente aguardando retorno neste momento.');
   });
   it('roda na camada operacional crítica (job de 1 min e monitor de 5 min, servidor, sem navegador)', () => {
     const camada = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/operacional/camada.server.ts'), 'utf8');

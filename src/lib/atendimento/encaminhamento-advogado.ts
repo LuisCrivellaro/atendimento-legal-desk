@@ -112,6 +112,11 @@ function desdeOrigem(e: Pick<EncaminhamentoAdvogado, 'id' | 'mensagemOrigemId' |
   return ate.filter(m => Number.isFinite(tempo(m)) && tempo(m) >= inicio);
 }
 
+/** Mensagens reais desta solicitação (da que a abriu até a seguinte), em ordem cronológica. */
+export function mensagensDaSolicitacao(e: Pick<EncaminhamentoAdvogado, 'id' | 'mensagemOrigemId' | 'criadoEm'>, c: Conversa, canal = 'ultramsg'): Mensagem[] {
+  return desdeOrigem(e, c, canal);
+}
+
 /**
  * Situação efetiva, sempre pelas mensagens reais da solicitação. Respondido = resposta humana efetiva da equipe depois
  * do pedido, ou confirmação explícita da equipe (botão Respondido). Nunca resolve: mensagem automática da Anne,
@@ -310,11 +315,8 @@ export function marcarEncaminhamento(c: Conversa, encaminhamentoId: string, stat
 }
 
 // ---------- Relatório no WhatsApp do advogado ----------
-export interface ItemRelatorioAdvogado {
-  conversaId: string; nome: string; telefone: string; resumo: string; processo: string; desde: string; link: string; status: StatusEncaminhamento;
-  /** Caso ambíguo para conferência humana (vai na lista, sinalizado). */
-  conferir?: string | undefined;
-}
+// Desde 30/11/2026 o texto e a seleção das pendências do relatório ficam em `relatorio-fernando.ts` (formato curto da
+// Dra.: nome, motivo em até 10 palavras e tempo aguardando; sem transcrição, processo, status, links por conversa).
 /**
  * Resultado da reconciliação feita antes do relatório. "Nenhum cliente" só com verificação completa, sem falhas e sem
  * conversa não verificada; qualquer outra situação avisa que a lista pode estar incompleta.
@@ -326,6 +328,7 @@ export interface VerificacaoRelatorio {
   falha?: string | undefined;
 }
 export const VERIFICACAO_COMPLETA: VerificacaoRelatorio = { completa: true, naoVerificadas: 0 };
+export const verificacaoSemFalhas = (v: VerificacaoRelatorio) => v.completa && !v.falha && v.naoVerificadas === 0;
 const FUSO = 'America/Sao_Paulo';
 function partesSP(d: Date) {
   return Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
@@ -343,71 +346,9 @@ export function telefoneLegivel(t: string): string {
 export function linkConversa(base: string, conversaId: string) {
   return `${base.replace(/\/+$/, '')}/atendimento?conversa=${encodeURIComponent(conversaId)}`;
 }
-
-/** Pendências de todas as conversas, da mais antiga para a mais recente (inclusive de dias anteriores). */
-export function itensRelatorioAdvogado(conversas: { id: string; conversa: Conversa }[], base: string, agora = new Date(), canal = 'ultramsg'): ItemRelatorioAdvogado[] {
-  return conversas.flatMap(({ id, conversa }) => {
-    const e = encaminhamentoPendente(conversa, canal, agora);
-    if (!e) return [];
-    return [{
-      conversaId: id,
-      nome: e.nomeCliente || 'Nome não identificado',
-      telefone: telefoneLegivel(e.telefone || conversa.telefone),
-      resumo: resumoSolicitacao(e, conversa, canal, 220),
-      processo: e.processo || 'Não identificado',
-      desde: e.criadoEm,
-      link: linkConversa(base, id),
-      status: statusEncaminhamento(e, conversa, canal),
-      ...(e.conferir ? { conferir: e.conferir } : {}),
-    }];
-  }).sort((a, b) => Date.parse(a.desde) - Date.parse(b.desde));
-}
-
-const SEPARADOR = '━━━━━━━━━━━━━━━━';
-/** "há 35 min", "há 2 h 15 min", "há 1 dia e 3 h", "há 4 dias" (só a partir de datas reais da solicitação). */
-export function tempoAguardando(desde: string, agora: Date): string {
-  const min = Math.max(0, Math.floor((agora.getTime() - Date.parse(desde)) / 60000));
-  if (!Number.isFinite(min)) return 'tempo não identificado';
-  if (min < 60) return `há ${min} min`;
-  const h = Math.floor(min / 60), m = min % 60;
-  if (h < 24) return m ? `há ${h} h ${m} min` : `há ${h} h`;
-  const dias = Math.floor(h / 24), resto = h % 24;
-  if (dias >= 3 || !resto) return `há ${dias} dia${dias > 1 ? 's' : ''}`;
-  return `há ${dias} dia${dias > 1 ? 's' : ''} e ${resto} h`;
-}
-/** Mensagem de lista vazia: só permitida com verificação completa, sem falhas e sem conversa não verificada. */
-export function relatorioVazioPermitido(itens: ItemRelatorioAdvogado[], v: VerificacaoRelatorio): boolean {
-  return !itens.length && v.completa && !v.falha && v.naoVerificadas === 0;
-}
-/** Texto do relatório consolidado (uma mensagem por horário), na estrutura definida pela Dra. */
-export function textoRelatorioAdvogado(itens: ItemRelatorioAdvogado[], agora: Date, responsavel: string, verificacao: VerificacaoRelatorio = VERIFICACAO_COMPLETA, linkFila = ''): string {
-  if (relatorioVazioPermitido(itens, verificacao)) return `Olá, ${responsavel}! No momento, não há clientes aguardando retorno. ✅`;
-  const aviso = !verificacao.completa || verificacao.falha
-    ? `⚠️ Não foi possível validar a lista completa neste horário${verificacao.falha ? ` (${verificacao.falha})` : ''}: pode haver outros clientes aguardando. Confira a fila no Manager ADV${linkFila ? `: ${linkFila}` : '.'}`
-    : verificacao.naoVerificadas > 0 ? `⚠️ ${verificacao.naoVerificadas} conversa(s) não puderam ser verificadas automaticamente; confira a fila no Manager ADV${linkFila ? `: ${linkFila}` : '.'}` : '';
-  if (!itens.length) return `Olá, ${responsavel}! ${aviso}`;
-  // Modelo da Dra. preservado; desde 29/11/2026 cada cliente traz também o status e há quanto tempo aguarda.
-  const blocos = itens.map(i => [
-    `👤 Cliente: ${i.nome}`,
-    `📱 WhatsApp: ${i.telefone}`,
-    `💬 Solicitação: ${i.conferir ? '(conferir) ' : ''}${i.resumo}`,
-    `📂 Processo: ${i.processo}`,
-    `📊 Status: ${ROTULO_STATUS_ENCAMINHAMENTO[i.status]}`,
-    `🕐 Aguardando desde: ${dataSP(new Date(i.desde))} ${horaSP(new Date(i.desde))} (${tempoAguardando(i.desde, agora)})`,
-    `🔗 Conversa: ${i.link}`,
-  ].join('\n'));
-  return [
-    '📋 ATENDIMENTOS PENDENTES — CS LAWYERS',
-    `Olá, ${responsavel}!`,
-    'Segue a lista atualizada de clientes que aguardam seu retorno.',
-    `📅 Data: ${dataSP(agora)}`,
-    `🕐 Horário: ${horaSP(agora)}`,
-    `📌 Total de clientes pendentes: ${itens.length}`,
-    ...blocos.flatMap(b => [SEPARADOR, b]),
-    SEPARADOR,
-    'Por gentileza, realize o atendimento dos clientes listados acima.',
-    ...(aviso ? [aviso] : []),
-  ].join('\n');
+/** Link único da lista completa: Atendimento já filtrado na fila do advogado. */
+export function linkFilaAdvogado(base: string) {
+  return `${base.replace(/\/+$/, '')}/atendimento?fila=advogado`;
 }
 
 /** Janela de envio de cada horário (o monitor roda a cada 5 min; um ciclo perdido ainda envia dentro dela). */

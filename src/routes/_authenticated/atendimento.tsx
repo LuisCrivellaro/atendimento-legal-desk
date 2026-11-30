@@ -58,6 +58,7 @@ import { criarPastaDrive, enviarArquivoDrive } from '@/lib/drive.functions';
 import { AttendanceAvisos } from '@/components/office/attendance-avisos';
 import { EncaminhamentoAdvogado } from '@/components/office/encaminhamento-advogado';
 import { encaminhamentoPendente } from '@/lib/atendimento/encaminhamento-advogado';
+import { pendenteParaAdvogado } from '@/lib/atendimento/relatorio-fernando';
 import { registrarAviso, resolverAviso } from '@/lib/atendimento/avisos-equipe';
 import { mergeReplies, suggestedReplies, fillReply, pendingFields, searchReplies, upsertReply, removeReply, restoreDefault, emptySaved, type QuickReply, type SavedReplies } from '@/lib/respostas-prontas';
 import { QuickReplyBar, QuickReplyPanel, QuickReplyEditor, SlashList, type SlashItem } from '@/components/office/quick-replies';
@@ -73,8 +74,9 @@ import { CentroAvisos } from '@/components/office/centro-avisos';
 import { SkeletonLista } from '@/components/skeletons';
 import {apagarMensagemAgente} from '@/lib/atendimento/apagar-mensagem.functions';
 export const Route=createFileRoute('/_authenticated/atendimento')({head:()=>({meta:[{title:'Atendimento — Manager ADV'},{name:'description',content:'Fila de respostas, consultas, documentos e atendimento CS Lawyers.'},{property:'og:title',content:'Atendimento — Manager ADV'},{property:'og:description',content:'Fila de respostas, consultas, documentos e atendimento CS Lawyers.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),
- // Link do relatório do advogado: /atendimento?conversa=<id> abre a conversa direto.
- validateSearch:(s:Record<string,unknown>):{conversa?:string}=>typeof s['conversa']==='string'&&s['conversa']?{conversa:s['conversa']}:{},component:Atendimento});
+ // Links: /atendimento?conversa=<id> abre a conversa direto; /atendimento?fila=advogado abre a lista já filtrada na fila
+ // do advogado (link único do relatório das 09h/16h, desde 30/11/2026).
+ validateSearch:(s:Record<string,unknown>):{conversa?:string;fila?:'advogado'}=>({...(typeof s['conversa']==='string'&&s['conversa']?{conversa:s['conversa']}:{}),...(s['fila']==='advogado'?{fila:'advogado' as const}:{})}),component:Atendimento});
 const etapaCor:Record<Etapa,string>={inicial:'bg-muted-foreground',documentos:'bg-primary',ativo:'bg-chart-5'};
 // Centro de avisos: "Notícias processuais" aparece para sênior/admin mesmo sem pedido; só conta com pedido a revisar ou erro.
 const contaComoAviso=(faixa:Element)=>faixa.getAttribute('aria-label')!=='Revisão de notícias processuais'||!!faixa.querySelector('button,[role="alert"]');
@@ -96,12 +98,12 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  const lerNomes=useServerFn(nomesConversasProjuris);const {data:nomes={}}=useQuery({queryKey:['projuris-nomes-conversas',user.id],queryFn:()=>lerNomes(),staleTime:60000,refetchInterval:60000,retry:false});
  const lerAgenda=useServerFn(lerNomesWhatsApp);const {data:agenda}=useQuery({queryKey:['whatsapp-nomes',user.id],queryFn:()=>lerAgenda(),staleTime:60000,refetchInterval:60000});
  const nomeVisivel=(c:Conversa)=>nomeContatoExibido(c,agenda?.contatos[chaveNomeContato(c.telefone)],nomes[c.id]);
- const {conversa:conversaLink}=Route.useSearch();
- const [list,setList]=useState(inicial);const listRef=useRef(inicial);const [selId,setSelId]=useState(conversaLink??'');const [respFilter,setRespFilter]=useState('todos');const [stageFilter,setStageFilter]=useState('todas');const [labelFilter,setLabelFilter]=useState('todas');const [search,setSearch]=useState('');const [limite,setLimite]=useState(50);const qc=useQueryClient();
+ const {conversa:conversaLink,fila:filaLink}=Route.useSearch();
+ const [list,setList]=useState(inicial);const listRef=useRef(inicial);const [selId,setSelId]=useState(conversaLink??'');const [respFilter,setRespFilter]=useState(filaLink==='advogado'?'advogado':'todos');const [stageFilter,setStageFilter]=useState('todas');const [labelFilter,setLabelFilter]=useState('todas');const [search,setSearch]=useState('');const [limite,setLimite]=useState(50);const qc=useQueryClient();
  useEffect(()=>{setLimite(50);},[respFilter,stageFilter,labelFilter,search]);
  useEffect(()=>{setList(inicial);listRef.current=inicial;},[inicial]);const selected=list.find(c=>c.id===selId);const queue=useMemo(()=>replyQueue(list),[list]);
  // Fila do advogado responsável: pendências aguardando ou em atendimento, da mais antiga para a mais recente.
- const filaAdvogado=useMemo(()=>list.map(c=>({c,e:encaminhamentoPendente(c)})).filter(x=>!!x.e).sort((a,b)=>Date.parse(a.e?.criadoEm??'')-Date.parse(b.e?.criadoEm??'')).map(x=>x.c),[list]);
+ const filaAdvogado=useMemo(()=>list.map(c=>({c,e:pendenteParaAdvogado(c)})).filter(x=>!!x.e).sort((a,b)=>Date.parse(a.e?.criadoEm??'')-Date.parse(b.e?.criadoEm??'')).map(x=>x.c),[list]);
  const nomeAdvogado=useMemo(()=>{const c=filaAdvogado[0];return (c&&encaminhamentoPendente(c)?.responsavel)||'Advogado';},[filaAdvogado]);
  // Salvar aplica no cache só a conversa salva (antes: recarregava todas as conversas, o painel e as aprovações de todos os casos).
  const save=async(next:Conversa,baseline?:Conversa)=>{const previous=baseline??listRef.current.find(c=>c.id===next.id);if(!previous)return;const t0=performance.now();const salvo=await salvarCaso(previous,next);aplicarNoCache(qc,salvo);registrarMedida('salvar.conversa',performance.now()-t0);const cadastro=(['nome','cpf','telefone','email','etapa','etapaPipeline','contrato','consultaAgendada','retornoAgendado'] as const).some(k=>previous[k]!==next[k])||JSON.stringify(previous.documentos)!==JSON.stringify(next.documentos);await Promise.all([...(mudouMaterial(previous,next)?[relerAprovacao(qc,next.id)]:[]),...(cadastro?[qc.invalidateQueries({queryKey:['clients-directory']}),qc.invalidateQueries({queryKey:['dashboard']})]:[])]);};

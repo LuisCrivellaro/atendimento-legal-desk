@@ -8,7 +8,8 @@ import { camadaAtrasada, execucaoCortada, intervaloEsperadoMin, proximaExecucao,
 import { executarCamadaOperacional, ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA } from '@/lib/atendimento/operacional/camada.server';
 import { decidirConfirmacaoOperacional } from '@/lib/atendimento/operacional/confirmacao';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
-import { marcarEncaminhamento, registrarEncaminhamento, itensRelatorioAdvogado, tempoAguardando } from '@/lib/atendimento/encaminhamento-advogado';
+import { marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
+import { pendenciasFernando, tempoCurto } from '@/lib/atendimento/relatorio-fernando';
 import { conversas, type Conversa } from '@/lib/mock-data';
 import { comMonitoramento } from './helpers/ana-monitoramento-memoria';
 
@@ -282,16 +283,16 @@ describe('relatório do Fernando na camada operacional', () => {
   it('pendência de dia anterior continua no relatório até a equipe responder ou concluir; o envio do relatório não conclui nada', async () => {
     const pend = comPendencia('a', '2026-11-24T13:00:00Z');
     const agora = AS16;
-    expect(itensRelatorioAdvogado([{ id: 'a', conversa: pend.dados }], 'https://app', agora)).toHaveLength(1);
+    expect(pendenciasFernando([{ id: 'a', conversa: pend.dados }], agora)).toHaveLength(1);
     const id = pend.dados.encaminhamentos?.[0]?.id ?? '';
     // Botão "Respondido" (equipe) e "Concluir": saem do relatório; o relatório nunca marca nada sozinho.
     for (const status of ['respondido', 'concluido'] as const) {
       const marcada = marcarEncaminhamento(pend.dados, id, status, 'Fernando', agora).conversa;
-      expect(itensRelatorioAdvogado([{ id: 'a', conversa: marcada }], 'https://app', agora)).toHaveLength(0);
+      expect(pendenciasFernando([{ id: 'a', conversa: marcada }], agora)).toHaveLength(0);
     }
-    expect(tempoAguardando('2026-11-24T13:00:00Z', agora)).toBe('há 2 dias e 6 h');
-    expect(tempoAguardando('2026-11-26T18:20:00Z', agora)).toBe('há 40 min');
-    expect(tempoAguardando('2026-11-22T13:00:00Z', agora)).toBe('há 4 dias');
+    expect(tempoCurto('2026-11-24T13:00:00Z', agora)).toBe('2 dias');
+    expect(tempoCurto('2026-11-26T18:20:00Z', agora)).toBe('40 min');
+    expect(tempoCurto('2026-11-22T13:00:00Z', agora)).toBe('4 dias'); expect(tempoCurto('2026-11-25T19:00:00Z', agora)).toBe('1 dia'); expect(tempoCurto('2026-11-26T14:00:00Z', agora)).toBe('5 h');
   });
   it('relatório das 09h perdido (agendador parado) sai até 11h; depois disso nunca sai atrasado nem acumulado', async () => {
     const b = bancoRelatorio([comPendencia('a', '2026-11-25T13:00:00Z')]);
