@@ -20,24 +20,36 @@ export function bloqueiaAgenda(texto:string,intencao:string) {
 export function normalizarEscolhaHorario(texto:string) {
   return fold(texto).trim().replace(/\b(\d{1,2})\s*[vjg]\s*(\d{2})\b/g,'$1h$2').replace(/([a-gi-z])(\d)/g,'$1 $2').replace(/\b(\d{1,2})\s*horas?\b/g,'$1h').replace(/\b(as|pode ser|prefiro|quero|fico com)\s+(\d{1,2})(?![\d:h.,\/])\b/g,'$1 $2h').replace(/\b(\d{1,2})\s*(?:h|:)?\s*e\s+meia\b/g,'$1:30').replace(/\b(\d{1,2})[.,](\d{2})\b/g,'$1:$2').replace(/\b(\d{1,2})\s*hs?\b/g,'$1h').replace(/\b(\d{1,2})h\s+(\d{2})\b/g,'$1h$2').replace(/\s+/g,' ');
 }
-export function escolherHorarioAna(slots:string[],texto:string) {
+export function escolherHorarioAna(slots:string[],texto:string,now=new Date()) {
   const t=normalizarEscolhaHorario(texto);
   // Oferta oficial: um horário de manhã e um à tarde; "de manhã"/"à tarde" escolhe o respectivo.
   const per=t.match(/^(?:(?:o|a|pode ser|prefiro|quero|fico com|melhor)\s+)*(?:(?:de|da|a|pela|na|o da|o de)\s+)?(manha|tarde)[.!\s]*$/);
   if(per){const m=slots.filter(s=>per[1]==='manha'?Number(partesAgenda(s)['hour'])<12:Number(partesAgenda(s)['hour'])>=12);return m.length===1?m[0]:undefined;}
-  if(pedidoOutrasOpcoesAna(texto)||/\?|\b(?:tem|livre|disponivel)\b/.test(t))return undefined;
+  // "Hoje"/"amanhã" são datas (30/11/2026: "14h" + "Hoje" não era lido; "hoje às 9h" pegava o 9h de outro dia).
+  const hoje=/\bhoje\b/.test(t),amanha=/\bamanha\b/.test(t);
+  const dia=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));
+  const dm=t.match(/\b(\d{1,2})\/(\d{1,2})\b/),day=t.match(/\bdia\s+(\d{1,2})\b/);
+  const comDia=hoje||amanha||dia>=0||!!dm||!!day;
+  // Dia + período ("terça de manhã", "amanhã à tarde") escolhe a opção daquele período; não é pedido de outras opções.
+  const periodo=/\bmais\s+(?:tarde|cedo)\b/.test(t)?undefined:/\bmanha\b/.test(t)?(/\btarde\b/.test(t)?undefined:'manha' as const):/\btarde\b/.test(t)?'tarde' as const:undefined;
+  const outrasExplicitas=/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,20}serve|nao posso nesses|mais tarde|mais cedo)/.test(t)||frustracaoHorariosAna(texto);
+  if((comDia&&periodo?outrasExplicitas:pedidoOutrasOpcoesAna(texto))||/\?|\b(?:tem|livre|disponivel)\b/.test(t))return undefined;
+  const temHorario=/\b\d{1,2}(?:h\d{0,2}|:\d{2})\b/.test(t)||/\b\d{1,2}\/\d{1,2}\b/.test(t);
+  // Recusa ("hoje não dá", "quinta não posso") nunca vira escolha; correção com horário explícito continua valendo.
+  if(hoje&&amanha||/\bnao\s+(?:posso|consigo|da|vou|quero|serve|tenho como)\b/.test(t)||/\bnao\b/.test(t)&&comDia&&!temHorario)return undefined;
   // Data/horário explícitos têm prioridade sobre a posição na lista: "Segunda-feira (09/11) às 17h30"
   // é dia da semana + horário, nunca "a segunda opção" (erro real de 05/11/2026: registrou 9h).
-  const temHorario=/\b\d{1,2}(?:h\d{0,2}|:\d{2})\b/.test(t)||/\b\d{1,2}\/\d{1,2}\b/.test(t);
-  const ordem=temHorario?null:t.replace(/\b(?:segunda|terca|quarta|quinta|sexta)\s*-?\s*feira\b/g,' ').match(/\b(primeir[ao]|segund[ao]|terceir[ao]|ultim[ao])\b/);
+  const semFeira=t.replace(/\b(?:segunda|terca|quarta|quinta|sexta)\s*-?\s*feira\b/g,' ');
+  let ordem=temHorario||hoje||amanha?null:semFeira.match(/\b(primeir[ao]|segund[ao]|terceir[ao]|ultim[ao])\b/);
+  // "Segunda" sem artigo nem "opção", com uma segunda-feira entre as opções, é o dia da semana.
+  if(ordem?.[1]==='segunda'&&!/\b(?:a|o)\s+segunda\b|\bsegunda\s+(?:opcao|alternativa)\b/.test(semFeira)&&slots.some(s=>new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===1))ordem=null;
   if(ordem){const pos=ordem[1]?.startsWith('primeir')?0:ordem[1]?.startsWith('segund')?1:ordem[1]?.startsWith('terceir')?2:slots.length-1;return slots[pos];}
   const numero=t.match(/^(?:(?:a|o|opcao|numero|escolho|quero)(?:\s+(?:a|o|opcao))?\s*)?([1-9])\s*[.!]?$/);
   if(numero)return slots[Number(numero[1])-1];
-  const dia=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));
   const time=t.match(/\b(?:as\s+)?(\d{1,2})(?:h(\d{2})?|:(\d{2}))\b/);
-  const dm=t.match(/\b(\d{1,2})\/(\d{1,2})\b/),day=t.match(/\bdia\s+(\d{1,2})\b/);
-  if(dia>=0||dm||day||time) {
-    const matches=slots.filter(s=>{const p=partesAgenda(s);return (dia<0||new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===dia)&&(!dm||Number(p['day'])===Number(dm[1])&&Number(p['month'])===Number(dm[2]))&&(!day||Number(p['day'])===Number(day[1]))&&(!time||Number(p['hour'])===Number(time[1])&&Number(p['minute'])===Number(time[2]??time[3]??0));});
+  if(comDia||time) {
+    const dataHoje=dataAgenda(now.toISOString()),dataAmanha=dataAgenda(new Date(now.getTime()+86400000).toISOString());
+    const matches=slots.filter(s=>{const p=partesAgenda(s),h=Number(p['hour']);return (dia<0||new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===dia)&&(!dm||Number(p['day'])===Number(dm[1])&&Number(p['month'])===Number(dm[2]))&&(!day||Number(p['day'])===Number(day[1]))&&(!time||h===Number(time[1])&&Number(p['minute'])===Number(time[2]??time[3]??0))&&(!hoje||dataAgenda(s)===dataHoje)&&(!amanha||dataAgenda(s)===dataAmanha)&&(!periodo||(periodo==='manha'?h<12:h>=12));});
     return matches.length===1?matches[0]:undefined;
   }
   return undefined;

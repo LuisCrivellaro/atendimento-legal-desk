@@ -13,6 +13,10 @@ export interface Mensagem {
   pendenciaPdf?: string | undefined;
   analiseDocumento?: import('./documentos-rules').ResultadoAnalise | undefined; checklistAtualizado?: boolean | undefined; pendenciaChecklist?: string | undefined; erroAnalise?: string | undefined;
   canal?: string; idExterno?: string | undefined; respostaAnaDe?: string;
+  /** Chegada ao servidor (relógio do servidor); base da janela de agrupamento de mensagens seguidas do cliente. */
+  recebidaEm?: string | undefined;
+  /** Mensagem do cliente respondida junto com outra do mesmo turno (id da mensagem que a Anne processou). */
+  agrupadaCom?: string | undefined;
   id: string; de: "cliente" | "escritorio" | "sistema"; texto: string; hora: string;
   iaProcessada?: boolean; automacaoKey?: string; dataHora?: string | undefined; autor?: string | undefined; tipoIdentificado?: string | undefined; confirmarTipo?: boolean | undefined; path?: string | undefined; driveUrl?: string | undefined;
   tipo?: "texto" | "documento" | "audio" | "imagem" | "video"; arquivo?: string | undefined; salvoStart?: boolean | undefined;

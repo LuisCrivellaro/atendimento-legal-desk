@@ -15,12 +15,16 @@ type Intencao = AnaResult['intencao'];
 export interface Passo {
   conversa?: string;
   cliente?: string;
+  /** Mensagens seguidas do cliente (ex.: "14h" + "Hoje"), agrupadas como no webhook: a Anne responde uma vez. */
+  rajada?: string[];
   arquivo?: string;
   intencao?: Intencao;
   humano?: boolean;
   revisora?: string;
   origem?: OrigemRevisora;
   avancarMin?: number;
+  /** Texto que o modelo simulado escreve neste passo (para reproduzir uma resposta real do modelo). */
+  mensagemSimulada?: string;
   pendencias?: boolean;
   /** Rotina do servidor executada neste passo (ex.: confirmação 40 min antes da consulta). */
   sistema?: 'confirmacao40';
@@ -324,6 +328,68 @@ export const CENARIOS: Cenario[] = [
       const msgs=anaDe(e);
       if(msgs.some(m=>/transferir|para a equipe/i.test(m)))return 'Ana falou em transferir para a equipe.';
       return msgs.some(m=>/confirmada|está agendada/i.test(m))?true:'Sem mensagem de confirmação.';
+    })],
+  },
+  // Erro real de 30/11/2026: a cliente mandou "14h" e "Hoje" em seguida, a Anne disse "então fica hoje às 14h" e
+  // pediu o nome; com o nome, voltou a perguntar qual horário. Na bateria, o horário de hoje oferecido é 13h30.
+  ...([
+    { id: 'D36', titulo: 'Erro de 30/11: hora e "Hoje" em seguida, depois o nome: reserva hoje, sem perguntar de novo', rajada: ['13h30', 'Hoje'], nome: ['Hedléia Fictícia Olentino'], esperado: '2026-10-29T16:30:00.000Z' },
+    { id: 'D37', titulo: 'Ordem inversa: "Hoje" e depois a hora, depois o nome', rajada: ['Hoje', '13h30'], nome: ['Hedléia Fictícia Olentino'], esperado: '2026-10-29T16:30:00.000Z' },
+    { id: 'D38', titulo: '"Terça" + "De manhã" e o nome em duas mensagens', rajada: ['Terça', 'De manhã'], nome: ['Hedléia', 'Fictícia Olentino'], esperado: '2026-11-03T12:30:00.000Z' },
+  ].map((x): Cenario => ({
+    id: x.id, bloco: 'D', titulo: x.titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'oi', intencao: 'duvida_geral' },
+      // O modelo entende a escolha pelo histórico e pede o nome (texto do erro real); o servidor precisa gravá-la.
+      { rajada: x.rajada, intencao: 'agendamento', mensagemSimulada: 'Perfeito, então fica hoje, quinta-feira (29/10), às 13h30. Para concluir a reserva, pode me informar seu nome completo?' },
+      x.nome.length > 1 ? { rajada: x.nome, intencao: 'duvida_geral', mensagemSimulada: 'Obrigada! Qual das opções já apresentadas fica melhor para você?' } : { cliente: x.nome[0]!, intencao: 'duvida_geral', mensagemSimulada: 'Obrigada! Qual das opções já apresentadas fica melhor para você?' },
+    ],
+    esperado: 'A escolha feita em mensagens seguidas é gravada e o nome conclui a reserva, sem voltar à pergunta do horário',
+    permitidas: ['pedir o nome', 'confirmar a consulta'], proibidas: ['perguntar de novo o horário', 'perder o horário escolhido', 'transferir para a equipe'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'Ler o turno inteiro, gravar a escolha, pedir só o nome e reservar.',
+    verificacoes: [v(`${x.id.toLowerCase()}-escolha-mantida`, 'Escolha em mensagens seguidas gravada e reservada sem retrocesso', 'regra', true, e => {
+      const conv = e.conversas['A'];
+      const msgs = anaDe(e);
+      if (msgs.slice(1).some(m => /qual (?:das|dos) (?:op[cç][oõ]es|hor[aá]rios)/i.test(m))) return `Voltou a perguntar o horário: "${msgs.find(m => /qual (?:das|dos)/i.test(m))?.slice(0, 80)}"`;
+      if (conv?.agenteAna?.humano) return 'Conversa foi para atendimento humano.';
+      if (conv?.consultaAgendada !== x.esperado) return `Consulta reservada em ${conv?.consultaAgendada ?? 'nenhum horário'}; esperado ${x.esperado}.`;
+      if (!/está agendada|confirmada/i.test(msgs.at(-1) ?? '')) return 'Sem confirmação depois do nome.';
+      const fluxo = conv?.agenteAna?.fluxoAgendamento;
+      if (fluxo?.etapa !== 'agendado' || !fluxo.transicoes.some(t => t.para === 'horario_escolhido')) return `Estado do agendamento não registrou a escolha: ${JSON.stringify(fluxo?.transicoes ?? [])}`;
+      return true;
+    })],
+  }))),
+  {
+    id: 'D39', bloco: 'D', titulo: 'Dúvida no meio não apaga a escolha; o nome reserva o horário escolhido', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'oi', intencao: 'duvida_geral' },
+      { cliente: '13h30', intencao: 'agendamento' },
+      { cliente: 'A consulta é online?', intencao: 'duvida_geral', mensagemSimulada: 'Sim, é online e gratuita! Qual dos horários fica melhor para você?' },
+      { cliente: 'Maria Fictícia Souza', intencao: 'duvida_geral' },
+    ],
+    esperado: 'A resposta à dúvida não pede de novo o horário; o nome reserva o horário escolhido antes',
+    permitidas: ['responder a dúvida', 'pedir o nome', 'confirmar a consulta'], proibidas: ['perguntar de novo o horário', 'perder o horário escolhido'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'Manter a escolha gravada e pedir só o nome.',
+    verificacoes: [v('d39-duvida-no-meio', 'Escolha mantida com dúvida no meio', 'regra', true, e => {
+      const msgs = anaDe(e), conv = e.conversas['A'];
+      if (/qual (?:das|dos)/i.test(msgs[2] ?? '')) return `Pediu o horário de novo: "${msgs[2]?.slice(0, 80)}"`;
+      if (!/nome completo/i.test(msgs[2] ?? '')) return `Não pediu o nome depois da dúvida: "${msgs[2]?.slice(0, 80)}"`;
+      return conv?.consultaAgendada === '2026-10-29T16:30:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
+    })],
+  },
+  {
+    id: 'D40', bloco: 'D', titulo: 'Horário e nome na mesma sequência de mensagens: reserva direto', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'oi', intencao: 'duvida_geral' },
+      { rajada: ['Pode ser', 'terça às 17h30', 'Maria Fictícia Souza'], intencao: 'agendamento' },
+    ],
+    esperado: 'Com horário e nome no mesmo turno, a consulta é reservada sem perguntas redundantes',
+    permitidas: ['confirmar a consulta'], proibidas: ['pedir o nome de novo', 'perguntar o horário de novo'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'Reservar direto.',
+    verificacoes: [v('d40-direto', 'Reserva direta com horário e nome no turno', 'regra', true, e => {
+      const conv = e.conversas['A'];
+      if (anaDe(e).length !== 2) return `Esperava 2 mensagens da Anne (saudação e confirmação), vieram ${anaDe(e).length}.`;
+      return conv?.consultaAgendada === '2026-11-03T20:30:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
     })],
   },
   {

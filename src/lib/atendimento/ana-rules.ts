@@ -45,6 +45,8 @@ export interface AnaState {
   /** Follow-up do vendedor: um por oferta de horários (reservado antes do envio). */
   followupVendedor?: { ofertaEm: string; enviadoEm?: string | undefined } | undefined;
   horarioPendente?: string | undefined; horarioPendenteDesde?: string | undefined;
+  /** Estado do agendamento gravado pelo servidor (etapa, escolha, pendências, transições); ver fluxo-agendamento.ts. */
+  fluxoAgendamento?: import('./fluxo-agendamento').FluxoAgendamento | undefined;
    reservaCalendar?: import('./calendar-booking').ReservaCalendar | undefined;
   alteracaoConsulta?: import('./appointment-management').AlteracaoConsulta | undefined;
   autorizacaoRemarcacao?: {eventoId:string;inicio:string;contato:string;expira:string} | undefined;

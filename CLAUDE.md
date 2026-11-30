@@ -68,6 +68,17 @@ Valem daqui em diante:
   banco e usar `conversas-lote.server.ts`.
 - Status em 30/11/2026: testado localmente, **não publicado**.
 
+## Memória da conversa e agendamento da Anne (30/11/2026)
+
+Registro em `docs/ANNE_MEMORIA_AGENDAMENTO_2026-11-30.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`.
+Valem daqui em diante:
+- A Anne responde ao turno do cliente (`turno-cliente.ts`), não à última mensagem: mensagens seguidas como "14h" +
+  "Hoje" são uma resposta só. O webhook agrupa (4 s renovados, limite de 12 s, `ANNE_AGRUPAMENTO_MS`).
+- O estado do agendamento é do servidor (`agenteAna.fluxoAgendamento`, `fluxo-agendamento.ts`). Escolha gravada só
+  sai com motivo registrado; nome, dúvida ou qualquer mensagem no meio nunca a apagam; nenhuma resposta afirma
+  escolha não gravada nem pergunta de novo uma escolha gravada.
+- Status em 30/11/2026: testado localmente, **não publicado**.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

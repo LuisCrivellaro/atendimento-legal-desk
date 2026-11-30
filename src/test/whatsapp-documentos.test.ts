@@ -12,7 +12,7 @@ import { Route } from '@/routes/api/public/atendimento/whatsapp';
 describe('documentos recebidos pelo WhatsApp', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.clearAllMocks(); });
   it('guarda original, aciona análise automaticamente e ignora reentrega', async () => {
-    vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'test-secret'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'test-instance');
+    vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'test-secret'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'test-instance'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     let conversa: any = { mensagens: [], timeline: [] };
     mocks.db.rpc.mockResolvedValue({ error: null });
     mocks.db.storage.from.mockReturnValue({ upload: vi.fn(async () => ({ error: null })) });

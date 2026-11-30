@@ -304,11 +304,27 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const caso = await supabaseAdmin.from('casos').select('id,owner_id,dados').eq('id', contato.conversa_id).maybeSingle();
         if (caso.error || !caso.data) return Response.json({ error: 'Conversa indisponível' }, { status: 503 });
         const mensagens = (caso.data.dados as unknown as { mensagens?: Mensagem[] }).mensagens ?? [];
+        // Mensagens seguidas do cliente ("14h" + "Hoje") viram um turno só: cada webhook espera o cliente parar de
+        // escrever (janela renovada a cada mensagem, com limite) e só o da mensagem mais nova chama a Anne.
+        const conversaId = caso.data.id;
+        const anneDoTurno = async (mensagemId: string, repetida: boolean) => {
+          const { aguardarAgrupamento, janelaAgrupamento } = await import('@/lib/atendimento/turno-cliente');
+          const ler = async () => {
+            const r = await supabaseAdmin.from('casos').select('dados').eq('id', conversaId).maybeSingle();
+            if (r.error) throw new Error('Conversa indisponível');
+            return r.data?.dados as unknown as Conversa | undefined;
+          };
+          const ag = await aguardarAgrupamento({ ler, canal: 'ultramsg', mensagemId, opcoes: janelaAgrupamento() });
+          console.log(JSON.stringify({ evento: 'anne_agrupamento', conversa: conversaId, decisao: ag.motivo, esperaMs: ag.esperouMs, mensagens: ag.mensagens, repetida }));
+          if (!ag.mensagemId) return;
+          const { processarAna } = await import('@/lib/atendimento/ana.server');
+          await processarAna(supabaseAdmin, conversaId, ag.mensagemId, request);
+        };
         if (mensagens.some(m => m.id === `ultramsg:${contato.contato_externo}:${data.id}`)) {
           const { registrarEmailConversa } = await import('@/lib/atendimento/email.server');
           await registrarEmailConversa(supabaseAdmin, caso.data.id, caso.data.owner_id, `ultramsg:${contato.contato_externo}:${data.id}`);
-          const { processarAna } = await import('@/lib/atendimento/ana.server');
-          await processarAna(supabaseAdmin, caso.data.id, `ultramsg:${contato.contato_externo}:${data.id}`, request);
+          // Webhook repetido: a mensagem já está gravada; a execução da Anne é reivindicada uma vez só.
+          await anneDoTurno(`ultramsg:${contato.contato_externo}:${data.id}`, true);
           return Response.json({ ok: true, repetido: true });
         }
 
@@ -330,10 +346,12 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           arquivo: tipo === 'texto' ? undefined : `[${tipo} recebido pelo WhatsApp]`,
           hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }),
           dataHora: agora.toISOString(),
+          // Relógio do servidor: base da janela de agrupamento (o horário do WhatsApp pode chegar atrasado).
+          recebidaEm: new Date().toISOString(),
           canal: 'ultramsg',
           idExterno: data.id,
         };
-        const { atualizarConversa, processarAna } = await import('@/lib/atendimento/ana.server');
+        const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
         let inserida=false;
         try {
           await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio')return {...c,mensagens:[...c.mensagens,nova]};return classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});});
@@ -375,7 +393,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
             await auditar('analisarDocumento', 'Original preservado; análise pendente', 'erro');
           }
         }
-        await processarAna(supabaseAdmin, caso.data.id, nova.id, request);
+        await anneDoTurno(nova.id, false);
         console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'concluida', tipo, gravacaoMs: tGravada - t0, posGravacaoMs: Date.now() - tGravada }));
         return Response.json({ ok: true });
       },

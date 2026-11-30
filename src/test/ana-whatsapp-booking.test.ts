@@ -116,5 +116,6 @@ describe('reserva WhatsApp com telefone do canal', () => {
       vi.useRealTimers();
     }
   }
-  });
+  // 20 fluxos completos por canal: com a suíte inteira em paralelo passa de 5 s.
+  }, 30000);
 });

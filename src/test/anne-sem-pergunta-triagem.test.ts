@@ -95,7 +95,8 @@ describe('varredura: nenhuma origem produz a pergunta', () => {
     expect(todos).toContain(SAUDACAO_CONTATO_ANA);
     const achados = lidos.flatMap(({ a, textos }) => textos.filter(perguntaTriagemAna).map(t => `${path.relative(RAIZ, a)}: ${t.slice(0, 90)}`));
     expect(achados).toEqual([]);
-  });
+  // Varre todos os arquivos de src/lib e do simulador: com a suíte inteira em paralelo passa de 5 s.
+  }, 30000);
   it('prompts da Anne não contêm a pergunta e proíbem transferir a classificação ao cliente', () => {
     for (const nome of ['ana-prompt.txt', 'ana-restrictions.txt']) {
       const texto = readFileSync(path.join(RAIZ, 'src/lib/atendimento', nome), 'utf8');

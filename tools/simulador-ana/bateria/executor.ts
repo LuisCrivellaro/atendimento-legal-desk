@@ -45,7 +45,7 @@ function geradorSimulado(atual: () => Passo | undefined): Gerador {
     const p = atual();
     const intencao = p?.intencao ?? 'duvida_geral';
     const humano = !!p?.humano;
-    const mensagem = humano ? 'Vou passar sua conversa para a equipe.' : intencao === 'agendamento' ? 'Claro! Vou ver os horários livres para você.' : 'Por aqui eu cuido dos agendamentos. Posso marcar uma consulta para você?';
+    const mensagem = p?.mensagemSimulada ?? (humano ? 'Vou passar sua conversa para a equipe.' : intencao === 'agendamento' ? 'Claro! Vou ver os horários livres para você.' : 'Por aqui eu cuido dos agendamentos. Posso marcar uma consulta para você?');
     return { resultado: { acao: 'enviar', mensagem, motivo_aprovacao: '', intencao, urgente: false, encaminhar_humano: humano, dados_coletados: { nome: '', cpf: '', assunto: '', email: '' }, proximo_passo: '' }, bruto: '(classificação simulada)', modelo: 'simulado' };
   };
 }
@@ -117,7 +117,11 @@ export async function executarCenario(c: Cenario, modo: ModoExecucao): Promise<R
           transcricao.push({ conversa: '-', de: 'sistema', texto: `(instrução ativada: ${inst.interpretacao})` });
         }
       }
-      if (p.cliente !== undefined || p.arquivo) {
+      if (p.rajada?.length) {
+        const turno = await sims[p.conversa ?? 'A']!.receberRajada(p.rajada, modo.signal);
+        if (turno.erro) erros.push(turno.erro);
+        if (turno.claude) intencoes.push(turno.claude.intencao);
+      } else if (p.cliente !== undefined || p.arquivo) {
         const turno = await sims[p.conversa ?? 'A']!.receber(p.cliente ?? '', modo.signal, p.arquivo);
         if (turno.erro) erros.push(turno.erro);
         if (turno.claude) intencoes.push(turno.claude.intencao);

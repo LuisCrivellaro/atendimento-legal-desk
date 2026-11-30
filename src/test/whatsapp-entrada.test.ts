@@ -55,7 +55,7 @@ const enviar = (corpo: unknown) => post({ request: new Request('http://localhost
 describe('webhook do WhatsApp do escritório', () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); mocks.erroContatos = false; mocks.contatos = []; mocks.conversa = { mensagens: [], timeline: [], agenteAna: {} }; });
   const preparar = () => {
-    vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'segredo'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'inst'); vi.stubEnv('WHATSAPP_ESPERA_MANUAL_MS', '0');
+    vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'segredo'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'inst'); vi.stubEnv('WHATSAPP_ESPERA_MANUAL_MS', '0'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     mocks.rpc.mockResolvedValue({ error: null });
     mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: unknown) => typeof mocks.conversa) => { mocks.conversa = fn(mocks.conversa); return mocks.conversa; });
   };
