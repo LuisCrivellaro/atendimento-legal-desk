@@ -64,7 +64,7 @@ const maior = (a: string | undefined, b: string) => (!a || Date.parse(b) > Date.
 export async function lerEstadoReconciliacao(db: Db): Promise<EstadoReconciliacao> {
   const r = await db.from('ana_monitoramento').select('estado').eq('id', ID_RECONCILIACAO_ADVOGADO).maybeSingle();
   if (r.error) throw new Error('Estado da verificação da fila indisponível.');
-  return ((r.data?.estado ?? {}) as unknown as EstadoReconciliacao) ?? {};
+  return (r.data?.estado ?? {}) as unknown as EstadoReconciliacao;
 }
 async function gravarEstado(db: Db, estado: EstadoReconciliacao, agora: Date) {
   const r = await db.from('ana_monitoramento').upsert({ id: ID_RECONCILIACAO_ADVOGADO, estado: JSON.parse(JSON.stringify(estado)) as Json, verificado_em: agora.toISOString() });
