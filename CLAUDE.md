@@ -57,6 +57,17 @@ Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `do
 - Status em 29/11/2026: pronto e testado localmente, **não publicado**; falta o job de 1 min no Lovable e a
   verificação em produção (painel Integrações → Automações críticas).
 
+## Revisão completa do Atendimento (30/11/2026)
+
+Registro em `docs/ATENDIMENTO_REVISAO_2026-11-30.md`; regras técnicas no fim de `src/lib/atendimento/AGENTS.md`.
+Valem daqui em diante:
+- Escrita na agenda (reservar/cancelar/remarcar) sempre com o acesso do servidor, depois de conferir a posse.
+- Reserva feita pela Anne termina em confirmação entregue ou em aviso prioritário para a equipe; nunca em silêncio.
+- Contato já liberado é sempre atendido, com a entrada de novos contatos aberta ou fechada.
+- Rotina nunca lê todas as conversas/contatos de uma vez nem passa centenas de ids num filtro: filtrar por data no
+  banco e usar `conversas-lote.server.ts`.
+- Status em 30/11/2026: testado localmente, **não publicado**.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

@@ -7,6 +7,7 @@ import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter} from '@/components/ui/dialog';
 import {alterarConsultaEquipe} from '@/lib/atendimento/appointment.functions';
 import {operacaoExpirada} from '@/lib/atendimento/appointment-management';
+import {recarregarConversa} from '@/lib/atendimento/cache-casos';
 import type {Conversa} from '@/lib/mock-data';
 export function AppointmentControls({c}:{c:Conversa}){
  const [action,setAction]=useState<'cancelar'|'reagendar'|undefined>();
@@ -17,7 +18,8 @@ export function AppointmentControls({c}:{c:Conversa}){
   const eventoId=c.agenteAna?.reservaCalendar?.id;
   if(!action||!eventoId)return;
   setBusy(true);
-  try{const result=await run({data:{casoId:c.id,eventoId,acao:action}});await queryClient.invalidateQueries();setAction(undefined);result.avisoEnviado?toast.success('Consulta cancelada e cliente avisado pelo WhatsApp.'):toast.warning('Consulta cancelada; aviso não enviado. A mensagem ficou disponível para envio manual.');}
+  // Só esta conversa e o painel (antes recarregava tudo, e uma recarga em curso podia sobrescrever o tempo real).
+  try{const result=await run({data:{casoId:c.id,eventoId,acao:action}});await Promise.all([recarregarConversa(queryClient,c.id).catch(()=>{}),queryClient.invalidateQueries({queryKey:['dashboard']})]);setAction(undefined);result.avisoEnviado?toast.success('Consulta cancelada e cliente avisado pelo WhatsApp.'):toast.warning('Consulta cancelada; aviso não enviado. A mensagem ficou disponível para envio manual.');}
   catch(e){toast.error(e instanceof Error?e.message:'Não foi possível alterar a consulta.');}
   finally{setBusy(false);}
  }

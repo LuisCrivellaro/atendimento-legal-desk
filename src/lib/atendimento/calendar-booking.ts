@@ -9,7 +9,7 @@ export function escolherReservaAna(input: { texto: string; horarios: string[]; r
   return slot && horarioPermitido(slot, input.tipoCliente ?? 'novo') && Date.parse(slot) > (input.now ?? new Date()).getTime() ? slot : undefined;
 }
 
-export interface ReservaCalendar { id: string; inicio: string; fim: string; url?: string; meetUrl?:string; /** Compromisso criado pela equipe direto no ProJuris e vinculado pelo monitor (código oficial + horário conferidos). */ origem?: 'projuris_sincronizado'; /** Reservada só no Google (ProJuris fora); lançar no ProJuris quando voltar. */ pendenteProjuris?: { titulo: string; descricao: string; codigoExterno: string }; }
+export interface ReservaCalendar { id: string; inicio: string; fim: string; url?: string; meetUrl?:string; /** Id do evento do Google que só gera o link do Meet (para apagar o certo ao cancelar/remarcar). */ meetId?: string; /** Compromisso criado pela equipe direto no ProJuris e vinculado pelo monitor (código oficial + horário conferidos). */ origem?: 'projuris_sincronizado'; /** Reservada só no Google (ProJuris fora); lançar no ProJuris quando voltar. */ pendenteProjuris?: { titulo: string; descricao: string; codigoExterno: string }; }
 
 export function linkMeet(event:{hangoutLink?:string;conferenceData?:{entryPoints?:{entryPointType?:string;uri?:string}[]}}) {
  const url=event.hangoutLink??event.conferenceData?.entryPoints?.find(e=>e.entryPointType==='video')?.uri;
@@ -17,9 +17,13 @@ export function linkMeet(event:{hangoutLink?:string;conferenceData?:{entryPoints
  try{const parsed=new URL(url);return parsed.protocol==='https:'&&parsed.hostname==='meet.google.com'?url:undefined;}catch{return undefined;}
 }
 
-/** ID por horário na agenda compartilhada impede duplicações entre mensagens e contatos. */
-export async function idReservaCalendar(inicio: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ana:primary:${new Date(inicio).toISOString()}`));
+/**
+ * ID por horário na agenda compartilhada impede duplicações entre mensagens e contatos. Com `chave` (a conversa), o
+ * evento do Meet é só daquele atendimento: antes, outro cliente no mesmo horário (depois de um cancelamento)
+ * recebia o link do evento cancelado do cliente anterior.
+ */
+export async function idReservaCalendar(inicio: string, chave?: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ana:primary:${new Date(inicio).toISOString()}${chave ? `:${chave}` : ''}`));
   return `ana${Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')}`;
 }
 

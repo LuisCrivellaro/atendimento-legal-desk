@@ -49,7 +49,8 @@ export const importarConversasWhatsApp = createServerFn({ method: 'POST' })
         if (!numero) throw new Error('Número inválido');
         if (numeroUltraMsgPermitido(numero)) { mantidas++; continue; }
         const lerContato = async () => {
-          const l = await supabaseAdmin.from('atendimento_contatos_teste').select('id,conversa_id,contato_externo,status').eq('canal', 'ultramsg');
+          // Só os contatos com os mesmos 8 dígitos finais (a lista inteira é cortada em 1.000 linhas pelo banco).
+          const l = await supabaseAdmin.from('atendimento_contatos_teste').select('id,conversa_id,contato_externo,status').eq('canal', 'ultramsg').like('contato_externo', `%${numero.slice(-8)}`);
           if (l.error) throw new Error('Contatos indisponíveis');
           return (l.data ?? []).find(c => chaveTelefone(c.contato_externo) === chaveTelefone(numero));
         };

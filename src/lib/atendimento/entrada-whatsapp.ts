@@ -1,6 +1,6 @@
 // Regras puras da entrada do WhatsApp do escritório: quem a Ana atende e como reconhecer resposta manual pelo celular.
 import type { Mensagem } from '@/lib/mock-data';
-import { mascararTelefone, normalizarTelefone } from './telefone';
+import { mascararTelefone, telefoneDoWhatsApp } from './telefone';
 
 /** Grupos, listas de transmissão, status e canais nunca entram no Atendimento. */
 export function destinoIgnoradoWhatsApp(remetente: string) {
@@ -19,7 +19,7 @@ export function decidirEntradaWhatsApp(contato: { status: string; conversa_id: s
 
 /** Dados iniciais de uma conversa aberta por quem escreveu no WhatsApp do escritório. O nome do perfil é só rótulo. */
 export function novaConversaWhatsApp(id: string, numero: string, nomePerfil: string | undefined, agora = new Date()) {
-  const telefone = normalizarTelefone(numero);
+  const telefone = telefoneDoWhatsApp(numero);
   const rotulo = (nomePerfil ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 80) || `WhatsApp ${mascararTelefone(telefone)}`;
   return {
     nome: rotulo,
@@ -47,6 +47,26 @@ export function mensagemDoSistema(texto: string, conversa: { mensagens: Pick<Men
     ...conversa.mensagens.filter(m => m.de === 'escritorio' && (!m.dataHora || Date.parse(m.dataHora) >= limite)).map(m => m.texto),
     ...(conversa.agenteAna?.envioAna && Date.parse(conversa.agenteAna.envioAna.desde) >= limite ? [conversa.agenteAna.envioAna.texto] : []),
   ].map(normalizar).filter(Boolean);
-  // Mensagem manual curta ("Olá", "ok") nunca é confundida com o começo de uma mensagem do sistema.
-  return candidatos.some(c => corpo === c || corpo.startsWith(c) || (corpo.length >= 40 && c.startsWith(corpo)));
+  // Mensagem manual curta ("Olá", "ok") nunca é confundida com o começo de uma mensagem do sistema; e uma mensagem
+  // curta do sistema ("Ok") não faz uma resposta manual que comece igual ("Ok, vou ver") passar por eco.
+  return candidatos.some(c => corpo === c || (c.length >= 20 && corpo.startsWith(c)) || (corpo.length >= 40 && c.startsWith(corpo)));
+}
+
+/**
+ * Eco de anexo enviado pelo Manager (documento/imagem): o UltraMsg devolve o arquivo pelo próprio número, sem o texto
+ * para comparar. É do sistema quando há anexo do escritório reservado para envio nos últimos 5 minutos ainda sem eco.
+ */
+export function anexoDoSistema(conversa: { mensagens: Pick<Mensagem, 'de' | 'envioAnexo' | 'idWhatsApp'>[] }, agora = new Date()) {
+  const limite = agora.getTime() - 5 * 60000;
+  return conversa.mensagens.some(m => m.de === 'escritorio' && !m.idWhatsApp && Date.parse(m.envioAnexo?.reservadoEm ?? '') >= limite);
+}
+
+/**
+ * Esperas antes de tratar um eco como resposta manual pela equipe: o envio do sistema só é gravado depois que o
+ * UltraMsg responde, e o eco pode chegar antes. `WHATSAPP_ESPERA_MANUAL_MS` (0 nos testes) muda a primeira espera.
+ */
+export function esperasEcoManual(env: Record<string, string | undefined> = process.env): number[] {
+  const base = Number(env['WHATSAPP_ESPERA_MANUAL_MS'] ?? 2500);
+  if (!Number.isFinite(base) || base <= 0) return [];
+  return [base, Math.round(base * 1.6)];
 }

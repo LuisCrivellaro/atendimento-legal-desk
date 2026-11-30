@@ -43,7 +43,7 @@ vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: {
   rpc: mocks.rpc,
   from: (table: string) => {
     const value = () => ({ error: table === 'atendimento_contatos_teste' && mocks.erroContatos ? { message: 'unavailable' } : null, data: table === 'atendimento_canal_config' ? { canal_ativo: 'ultramsg' } : table === 'atendimento_contatos_teste' ? mocks.contatos : table === 'casos' ? { id: 'caso', owner_id: 'dona', dados: mocks.conversa } : null });
-    const q: Record<string, unknown> = { select: () => q, eq: () => q, maybeSingle: async () => value(), then: (resolve: (v: unknown) => unknown) => Promise.resolve(value()).then(resolve) };
+    const q: Record<string, unknown> = { select: () => q, eq: () => q, like: () => q, maybeSingle: async () => value(), then: (resolve: (v: unknown) => unknown) => Promise.resolve(value()).then(resolve) };
     return q;
   },
 } }));
@@ -172,5 +172,60 @@ describe('webhook do WhatsApp do escritório', () => {
     const r = await enviar({ event_type: 'message_create', data: { id: 'eu3', from: '5511900000000@c.us', to: '5511988887777@c.us', fromMe: true, body: 'Oi!' } });
     expect(await r.json()).toMatchObject({ ignorado: true });
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  // Revisão de 30/11/2026.
+  it('entrada de novos contatos fechada: cliente já liberado continua sendo atendido', async () => {
+    preparar(); mocks.dona.mockResolvedValue({ motivo: 'Entrada de novos contatos fechada' });
+    mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }];
+    expect((await enviar({ event_type: 'message_received', data: { id: 'fechada1', from: '5511999600306@c.us', body: 'Bom dia, alguma novidade?' } })).status).toBe(200);
+    expect(mocks.ana).toHaveBeenCalledWith(expect.anything(), 'caso', 'ultramsg:5511999600306:fechada1', expect.anything());
+    expect(mocks.abrir).not.toHaveBeenCalled();
+  });
+
+  it('falha ao ler a configuração da entrada com número desconhecido: 503, nada descartado em silêncio', async () => {
+    preparar(); mocks.dona.mockResolvedValue({ motivo: 'Configuração de entrada indisponível', falha: true });
+    const r = await enviar({ event_type: 'message_received', data: { id: 'cfg1', from: '5511977776666@c.us', body: 'oi' } });
+    expect(r.status).toBe(503);
+    expect(mocks.abrir).not.toHaveBeenCalled(); expect(mocks.ana).not.toHaveBeenCalled();
+  });
+
+  it('eco de anexo enviado pelo Manager não pausa a Anne nem duplica a mensagem', async () => {
+    preparar();
+    mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }];
+    mocks.conversa = { mensagens: [{ id: 'anexo', de: 'escritorio', texto: '', arquivo: 'contrato.pdf', envioAnexo: { reservadoEm: new Date().toISOString() } }], timeline: [], agenteAna: {} };
+    const r = await enviar({ event_type: 'message_create', data: { id: 'eco-doc', from: '5511900000000@c.us', to: '5511999600306@c.us', fromMe: true, type: 'document', body: '' } });
+    expect(await r.json()).toMatchObject({ sistema: true });
+    expect(mocks.conversa.mensagens).toHaveLength(1);
+    expect(mocks.conversa.mensagens[0]).toMatchObject({ idWhatsApp: 'eco-doc' });
+    expect(mocks.conversa.agenteAna).not.toMatchObject({ humano: true });
+  });
+
+  it('resposta da Anne que saiu mas não foi gravada: o eco grava a mensagem uma vez', async () => {
+    preparar();
+    mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }];
+    const texto = 'Sua consulta está agendada para segunda-feira, 26/10, às 9h.';
+    mocks.conversa = { mensagens: [{ id: 'ultramsg:5511999600306:c1', de: 'cliente', texto: 'pode ser segunda', iaExecucao: { estado: 'enviando', tentativas: 1, desde: new Date().toISOString() } }], timeline: [], agenteAna: { envioAna: { mensagemId: 'ultramsg:5511999600306:c1', texto, desde: new Date().toISOString() } } };
+    const r = await enviar({ event_type: 'message_create', data: { id: 'eco-ana', from: '5511900000000@c.us', to: '5511999600306@c.us', fromMe: true, body: texto } });
+    expect(await r.json()).toMatchObject({ sistema: true });
+    expect(mocks.conversa.mensagens).toHaveLength(2);
+    expect(mocks.conversa.mensagens[1]).toMatchObject({ de: 'escritorio', respostaAnaDe: 'ultramsg:5511999600306:c1', idWhatsApp: 'eco-ana', texto });
+    expect(mocks.conversa.mensagens[0]).toMatchObject({ iaExecucao: { estado: 'concluida' } });
+    expect(mocks.conversa.agenteAna).not.toMatchObject({ humano: true });
+  });
+});
+
+import { telefoneDoWhatsApp } from '@/lib/atendimento/telefone';
+describe('número estrangeiro e eco curto (revisão de 30/11/2026)', () => {
+  it('número estrangeiro do WhatsApp nunca ganha 55 (seria o número de outra pessoa)', () => {
+    expect(telefoneDoWhatsApp('33612345678@c.us')).toBe('33612345678');
+    expect(telefoneDoWhatsApp('12025550123')).toBe('12025550123');
+    expect(novaConversaWhatsApp('12345678-x', '33612345678', 'Ana').dados.telefone).toBe('33612345678');
+  });
+  it('mensagem curta do sistema não faz resposta manual que começa igual passar por eco', () => {
+    const agora = new Date('2026-10-27T21:00:00Z');
+    const conversa = { mensagens: [{ de: 'escritorio' as const, texto: 'Ok', dataHora: '2026-10-27T20:59:00Z' }] };
+    expect(mensagemDoSistema('Ok', conversa, agora)).toBe(true);
+    expect(mensagemDoSistema('Ok, vou verificar com a Dra. e te retorno', conversa, agora)).toBe(false);
   });
 });

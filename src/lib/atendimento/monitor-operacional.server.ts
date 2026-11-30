@@ -43,12 +43,12 @@ export interface PortasAgendaMonitor {
  */
 export async function sincronizarConsultasProjuris(db: Db, agora = new Date(), portas: PortasAgendaMonitor = {}) {
   const vazio = () => ({ vinculadas: 0, atualizadas: 0, suspensas: 0, retomadas: 0, pendencias: [] as EstadoMonitor['pendenciasAgenda'], erro: undefined as string | undefined });
-  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id,contato_externo').eq('canal', 'ultramsg').eq('status', 'liberado');
-  if (contatos.error) throw new Error('Contatos indisponíveis.');
-  const porConversa = new Map((contatos.data ?? []).filter(c => c.conversa_id).map(c => [c.conversa_id as string, c.contato_externo]));
+  // Contatos em páginas e conversas em lotes: uma leitura só era cortada em 1.000 contatos, e o filtro `in` com
+  // todos os ids passa do tamanho de URL aceito quando os contatos crescem.
+  const { contatosLiberados, conversasPorIds } = await import('./conversas-lote.server');
+  const porConversa = await contatosLiberados(db);
   if (!porConversa.size) return { ok: true, ...vazio() };
-  const rows = await db.from('casos').select('id,owner_id,dados,updated_at').in('id', [...porConversa.keys()]);
-  if (rows.error) throw new Error('Conversas indisponíveis.');
+  const rows = { data: await conversasPorIds<{ id: string; owner_id: string; dados: unknown; updated_at: string }>(db, [...porConversa.keys()], 'id,owner_id,dados,updated_at') };
   const conversas: ConversaAgenda[] = rows.data.map(r => ({ id: r.id, conversa: r.dados as unknown as Conversa, contato: porConversa.get(r.id) }));
   const atualizadas = new Map(rows.data.map(r => [r.id, (r as { updated_at?: string }).updated_at ?? '']));
   const listar = portas.listar ?? (async (i: number, f: number) => (await import('../projuris/agenda.server')).listarCompromissos(i, f));
@@ -103,13 +103,15 @@ export async function sincronizarConsultasProjuris(db: Db, agora = new Date(), p
 
 /** Consultas que já passaram sem registro de realizada/ausência: um aviso por consulta (nada é presumido). */
 export async function avisarRegistrosPendentes(db: Db, agora = new Date()) {
-  const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').not('dados->>consultaAgendada', 'is', null);
+  // Só consultas dos últimos 8 dias (datas em ISO: a comparação por texto vale); sem isso a lista cresce sem limite e
+  // o banco a corta em 1.000 linhas.
+  const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').gte('dados->>consultaAgendada', new Date(agora.getTime() - 8 * 86400000).toISOString());
   if (lista.error) throw new Error('Consultas indisponíveis.');
   const ids = ((lista.data ?? []) as unknown as { id: string; consulta: string | null }[])
     .filter(r => r.consulta && Date.parse(r.consulta) < agora.getTime() - 90 * 60000 && Date.parse(r.consulta) > agora.getTime() - 7 * 86400000).map(r => r.id);
   if (!ids.length) return { avisos: 0 };
-  const rows = await db.from('casos').select('id,dados').in('id', ids);
-  if (rows.error) throw new Error('Conversas indisponíveis.');
+  const { conversasPorIds } = await import('./conversas-lote.server');
+  const rows = { data: await conversasPorIds<{ id: string; dados: unknown }>(db, ids, 'id,dados') };
   const { atualizarConversa } = await import('./ana.server');
   let avisos = 0;
   for (const r of rows.data) {
@@ -157,7 +159,17 @@ export type ResultadoMonitor = EstadoMonitor | { ignorado: string };
  * Executa todas as automações dentro do orçamento de tempo e grava o estado. Justiça: etapas adiadas no ciclo anterior
  * rodam primeiro; cada etapa tem limite próprio; etapa adiada nunca é marcada como executada (mantém a data real).
  */
-export async function executarMonitorOperacional(db: Db, request: Request, agora = new Date(), opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; token?: string; orcamentoMs?: number } = {}): Promise<ResultadoMonitor> {
+export interface OpcoesMonitor {
+  relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; token?: string; orcamentoMs?: number;
+  /**
+   * Rodando dentro da chamada do agendador (sem `waitUntil`), que pode ser cortada em poucos segundos: começa pela
+   * etapa há mais tempo sem rodar e grava o progresso a cada etapa, para cortes não travarem sempre as mesmas etapas
+   * nem apagarem o que já rodou (30/11/2026).
+   */
+  dentroDaChamada?: boolean;
+}
+
+export async function executarMonitorOperacional(db: Db, request: Request, agora = new Date(), opcoes: OpcoesMonitor = {}): Promise<ResultadoMonitor> {
   const token = opcoes.token ?? `${agora.getTime()}-${Math.random().toString(36).slice(2, 10)}`;
   if (!(await adquirirTrava(db, agora, token))) return { ignorado: 'outra execução do monitor em andamento' };
   try {
@@ -167,7 +179,7 @@ export async function executarMonitorOperacional(db: Db, request: Request, agora
   }
 }
 
-async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { relogio?: () => number; portasAgenda?: PortasAgendaMonitor; etapas?: Etapa[]; orcamentoMs?: number }): Promise<EstadoMonitor> {
+async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: OpcoesMonitor): Promise<EstadoMonitor> {
   const relogio = opcoes.relogio ?? (() => Date.now());
   const comeco = relogio();
   const orcamento = opcoes.orcamentoMs ?? ORCAMENTO_MS;
@@ -184,9 +196,8 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
     // Primeiro: com a IA pausada, testa a chave e retoma; as mensagens da pausa voltam à fila antes de 'recuperar-ana'.
     { nome: 'pausa-ia', executar: async () => (await import('./pausa-ia.server')).verificarPausaIA(db, agora) },
     { nome: 'agenda-projuris', executar: async () => { const r = await sincronizarConsultasProjuris(db, agora, opcoes.portasAgenda); projuris = r.ok ? 'ok' : 'falha'; if (!r.ok) throw new Error(r.erro); pendenciasAgenda = r.pendencias; return { vinculadas: r.vinculadas, atualizadas: r.atualizadas, suspensas: r.suspensas, retomadas: r.retomadas, pendencias: r.pendencias.length }; }, limiteMs: 25000 },
-    // Confirmação 40 min antes e relatório do Fernando: camada operacional crítica (`operacional/camada.server.ts`),
-    // que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.
-    { nome: 'lembretes', quando: () => (h >= 8 && h < 12 ? undefined : 'lembrete do dia só entre 8h e 12h ("Bom dia")'), executar: async () => (await import('./lembrete-consulta.server')).enviarLembretesConsulta(db, agora) },
+    // Confirmação 40 min antes, lembrete das 08h e relatório do Fernando: camada operacional crítica
+    // (`operacional/camada.server.ts`), que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.
     { nome: 'registro-consultas', executar: () => avisarRegistrosPendentes(db, agora) },
     { nome: 'eventos-processuais', executar: async () => (await import('./eventos-processuais.server')).enviarLembretesEventos(db, agora) },
     { nome: 'andamentos-projuris', quando: () => aCada(30)('andamentos-projuris'), limiteMs: 25000, executar: async () => (await import('./eventos-processuais.server')).sincronizarAndamentosPrioritarios(db, agora) },
@@ -201,9 +212,28 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
     { nome: 'reconciliar-advogado', limiteMs: 12000, executar: async () => (await import('./reconciliacao-advogado.server')).manterReconciliacao(db, agora, { limiteMs: 10000 }) as unknown as Promise<Record<string, unknown>> },
   ];
   const resultados: Record<string, ResultadoEtapa> = {};
+  const dentro = opcoes.dentroDaChamada === true;
   // Justiça: as etapas adiadas por falta de tempo no ciclo anterior vão para a frente (ordem relativa preservada).
-  const ordem = [...etapas.filter(e => anterior?.etapas?.[e.nome]?.adiada), ...etapas.filter(e => !anterior?.etapas?.[e.nome]?.adiada)];
+  // Dentro da chamada (pode ser cortada a qualquer momento): depois das adiadas, a etapa há mais tempo sem rodar.
+  const restantes = etapas.filter(e => !anterior?.etapas?.[e.nome]?.adiada);
+  const ordem = [...etapas.filter(e => anterior?.etapas?.[e.nome]?.adiada), ...(dentro ? [...restantes].sort((a, b) => ultimaDe(a.nome) - ultimaDe(b.nome)) : restantes)];
   const adiadas: string[] = [];
+  const montarEstado = (parcial: boolean): EstadoMonitor => {
+    const falhasAgora = Object.entries(resultados).filter(([, r]) => !r.ok && !r.pulada).map(([n]) => n);
+    return {
+      ultimaExecucao: agora.toISOString(),
+      proximaPrevista: new Date(agora.getTime() + INTERVALO_MONITOR_MIN * 60000).toISOString(),
+      duracaoMs: relogio() - comeco,
+      ok: falhasAgora.length === 0,
+      // Parcial: etapas ainda não alcançadas neste ciclo mantêm o último resultado real.
+      etapas: parcial ? { ...(anterior?.etapas ?? {}), ...resultados } : resultados,
+      adiadas,
+      integracoes: { projuris, whatsapp },
+      pendenciasAgenda,
+      historico: parcial ? anterior?.historico ?? [] : [{ em: agora.toISOString(), ok: falhasAgora.length === 0, duracaoMs: relogio() - comeco, falhas: falhasAgora, ...(adiadas.length ? { adiadas } : {}) }, ...(anterior?.historico ?? [])].slice(0, HISTORICO),
+    };
+  };
+  const gravarParcial = async () => { if (dentro) await db.from('ana_monitoramento').upsert({ id: ID_MONITOR, estado: montarEstado(true) as unknown as Json, verificado_em: agora.toISOString() }).then(() => undefined, () => undefined); };
   for (const e of ordem) {
     const inicio = relogio();
     const previa = anterior?.etapas?.[e.nome];
@@ -216,25 +246,22 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: { re
       adiadas.push(e.nome);
       continue;
     }
+    // Dentro da chamada: registra a tentativa antes de rodar. Se o agendador cortar aqui, a etapa fica como
+    // interrompida (visível no painel) e vai para o fim da fila do próximo ciclo, sem travar as demais.
+    if (dentro) {
+      resultados[e.nome] = { ok: false, executadoEm: agora.toISOString(), duracaoMs: 0, erro: 'interrompida: a chamada do agendador terminou antes do fim da etapa' };
+      await gravarParcial();
+    }
     try {
       const resumo = resumoSeguro(await comLimite(e.executar(), Math.min(e.limiteMs ?? LIMITE_ETAPA_MS, restante)));
       resultados[e.nome] = { ok: true, executadoEm: agora.toISOString(), duracaoMs: relogio() - inicio, resumo };
     } catch (error) {
       resultados[e.nome] = { ok: false, executadoEm: agora.toISOString(), duracaoMs: relogio() - inicio, erro: (error as Error)?.message?.slice(0, 200) ?? 'falha' };
     }
+    await gravarParcial();
   }
   const falhas = Object.entries(resultados).filter(([, r]) => !r.ok && !r.pulada).map(([n]) => n);
-  const estado: EstadoMonitor = {
-    ultimaExecucao: agora.toISOString(),
-    proximaPrevista: new Date(agora.getTime() + INTERVALO_MONITOR_MIN * 60000).toISOString(),
-    duracaoMs: relogio() - comeco,
-    ok: falhas.length === 0,
-    etapas: resultados,
-    adiadas,
-    integracoes: { projuris, whatsapp },
-    pendenciasAgenda,
-    historico: [{ em: agora.toISOString(), ok: falhas.length === 0, duracaoMs: relogio() - comeco, falhas, ...(adiadas.length ? { adiadas } : {}) }, ...(anterior?.historico ?? [])].slice(0, HISTORICO),
-  };
+  const estado = montarEstado(false);
   const gravado = await db.from('ana_monitoramento').upsert({ id: ID_MONITOR, estado: estado as unknown as Json, verificado_em: agora.toISOString() });
   // Sem o registro gravado o painel mostraria um estado falso: a falha sobe para a rota (resposta 503 e log).
   if (gravado.error) throw new Error('Estado do monitor não foi gravado.');

@@ -66,7 +66,9 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
   // Sem a linha de configuração, o canal conta como desligado (nada sai; a equipe é avisada nas consultas devidas).
   const canalAtivo = cfg.data?.canal_ativo === 'ultramsg';
 
-  const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').not('dados->>consultaAgendada', 'is', null);
+  // Só consultas de ontem em diante (datas em ISO: a comparação por texto vale). Sem o limite, a lista de todas as
+  // consultas já marcadas cresce sem fim e o banco a corta em 1.000 linhas, deixando de fora as de hoje.
+  const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').gte('dados->>consultaAgendada', new Date(agora.getTime() - 36 * 3600000).toISOString());
   if (lista.error) throw new Error('Consultas indisponíveis.');
   const proximas = ((lista.data ?? []) as unknown as { id: string; consulta: string | null }[])
     .filter(r => !!r.consulta && consultaNoDia(r.consulta, agora) && faseConfirmacao(r.consulta, agora, 24 * 60) !== 'passada')

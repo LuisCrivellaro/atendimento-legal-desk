@@ -16,14 +16,15 @@ export function iaPausada(state: { anaPausa?: { ativa?: boolean } | undefined } 
 
 /** Falha de chave/conta do provedor (não temporária): pausa a IA do escritório. */
 export function falhaPausaIA(e: { code?: string | undefined; statusCode?: number | undefined }) {
-  return e.code === 'chave_invalida' || [401, 402, 403, 404].includes(e.statusCode ?? 0);
+  return e.code === 'chave_invalida' || e.code === 'credito_insuficiente' || [401, 402, 403, 404].includes(e.statusCode ?? 0);
 }
 
 /** Texto curto da pausa para a tela (nunca o corpo do erro do provedor). */
 export function motivoPausaIA(e: { code?: string | undefined; statusCode?: number | undefined }) {
-  return e.code === 'chave_invalida' || e.statusCode === 401 || e.statusCode === 403
-    ? 'O Claude recusou a chave de acesso (ANTHROPIC_API_KEY).'
-    : `O provedor da IA recusou o acesso (HTTP ${e.statusCode ?? '?'}).`;
+  if (e.code === 'chave_invalida' || e.statusCode === 401 || e.statusCode === 403) return 'O Claude recusou a chave de acesso (ANTHROPIC_API_KEY).';
+  if (e.code === 'credito_insuficiente' || e.statusCode === 402) return 'A conta da API do Claude está sem crédito.';
+  if (e.statusCode === 404) return 'O modelo da IA configurado (ANA_MODELO) não foi encontrado.';
+  return `O provedor da IA recusou o acesso (HTTP ${e.statusCode ?? '?'}).`;
 }
 
 /** Mensagens mais antigas que isto não são respondidas na retomada (a equipe atende). */

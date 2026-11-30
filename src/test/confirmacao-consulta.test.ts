@@ -79,6 +79,7 @@ function criarDbBase(opts: { casos: Record<string, Conversa>; contatos?: { conve
         select: (c?: string) => { if (c) cols = c; return q; },
         eq: (col: string, val: unknown) => { filtros.push({ col, op: 'eq', val }); return q; },
         not: (col: string, _op: string, val: unknown) => { filtros.push({ col, op: 'not', val }); return q; },
+        gte: (col: string, val: unknown) => { filtros.push({ col, op: 'gte', val }); return q; }, order: () => q, range: () => q, limit: () => q,
         in: (col: string, val: unknown) => { filtros.push({ col, op: 'in', val }); return q; },
         update: (v: { dados: Conversa }) => { patch = v; return q; },
         single: async () => exec(true), maybeSingle: async () => exec(true),

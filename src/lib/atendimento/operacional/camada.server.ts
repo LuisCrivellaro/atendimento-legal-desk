@@ -107,6 +107,15 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
         return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1500, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
       },
     },
+    // Lembrete do dia (modelo oficial 01, "Bom dia"): também é mensagem com hora marcada ao cliente, por isso saiu do
+    // monitor de 5 min (30/11/2026). Só entre 8h e 12h de São Paulo; reserva antes do envio, nunca repete.
+    {
+      nome: 'lembretes', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => {
+        const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(agora));
+        if (h < 8 || h >= 12) return { pulado: 'lembrete do dia só entre 8h e 12h' };
+        return (await import('../lembrete-consulta.server')).enviarLembretesConsulta(db, agora) as unknown as Promise<Record<string, unknown>>;
+      },
+    },
     { nome: 'manutencao', limiteMs: 6000, executar: async () => (await import('../confirmacao-consulta.server')).manterTarefasConfirmacao(db, agora, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
     // Fila do Fernando (sem enviar nada): a verificação avança um pouco a cada execução, com progresso salvo, para o
     // relatório do horário encontrar a lista já verificada.

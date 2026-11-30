@@ -23,7 +23,7 @@ type Db = SupabaseClient<Database>;
 /** Portas externas substituíveis nos testes; em produção usam os módulos reais. */
 export interface PortasAgenda {
   cliente?: ClienteAgenda;
-  criarMeet?: (inicio: string, fim: string, titulo: string, descricao: string) => Promise<{ id: string; meetUrl?: string | undefined }>;
+  criarMeet?: (inicio: string, fim: string, titulo: string, descricao: string, chave?: string) => Promise<{ id: string; meetUrl?: string | undefined }>;
   apagarMeet?: (id: string) => Promise<void>;
   legado?: {
     ler: (conversaId: string, reserva: ReservaCalendar) => Promise<ReservaCalendar | undefined>;
@@ -105,7 +105,7 @@ export async function reservarAgenda(
   // 1. Link do Meet (evento mínimo no Google, só para o link). Falha aqui não impede a reserva oficial.
   let meet: { id: string; meetUrl?: string | undefined } | undefined;
   try {
-    meet = await p.criarMeet(inicio, fim, titulo, `Reunião online da consulta agendada pela Anne.\nCliente: ${cliente.nome.trim()}\nTelefone: ${telefoneAgenda(cliente.telefone)}`);
+    meet = await p.criarMeet(inicio, fim, titulo, `Reunião online da consulta agendada pela Anne.\nCliente: ${cliente.nome.trim()}\nTelefone: ${telefoneAgenda(cliente.telefone)}`, conversaId);
   } catch (e) {
     console.error('Meet indisponível; reserva oficial continua sem link', e);
   }
@@ -140,7 +140,12 @@ export async function reservarAgenda(
     if (resultado.motivo === 'ocupado') throw new Error('A agenda está em uso por outra operação. Tente novamente em instantes.');
     throw new Error(`Reserva não confirmada no ProJuris (${resultado.motivo})${resultado.detalhe ? `: ${resultado.detalhe}` : ''}`);
   }
-  return { id: idReciboProjuris(resultado.codigo), inicio, fim, ...(meet?.meetUrl ? { meetUrl: meet.meetUrl } : {}) };
+  return { id: idReciboProjuris(resultado.codigo), inicio, fim, ...(meet?.meetUrl ? { meetUrl: meet.meetUrl } : {}), ...(meet ? { meetId: meet.id } : {}) };
+}
+
+/** Evento do Meet desta reserva: o id gravado no recibo; recibos antigos usam o id calculado pelo horário. */
+async function idMeetDaReserva(reserva: ReservaCalendar) {
+  return reserva.meetId ?? await idReservaCalendar(reserva.inicio);
 }
 
 /** Relê o recibo na agenda oficial; recibos legados do Google seguem pelo módulo antigo até a migração. */
@@ -150,7 +155,7 @@ export async function lerReservaAgenda(db: Db, owner: string, conversaId: string
   if (codigo === undefined) return p.legado.ler(conversaId, reserva);
   const dto = await obterCompromisso(codigo, p.cliente);
   if (!dto || eventoDeDto(dto)!['concluido'] === true || !compromissoDoAtendimento(dto, reserva)) return undefined;
-  return { id: reserva.id, inicio: reserva.inicio, fim: reserva.fim, ...(reserva.meetUrl ? { meetUrl: reserva.meetUrl } : {}) };
+  return { id: reserva.id, inicio: reserva.inicio, fim: reserva.fim, ...(reserva.meetUrl ? { meetUrl: reserva.meetUrl } : {}), ...(reserva.meetId ? { meetId: reserva.meetId } : {}) };
 }
 
 /** Cancelamento = concluir o compromisso (exclusão é proibida no ProJuris). Exige autorização explícita. */
@@ -167,8 +172,8 @@ export async function cancelarAgenda(db: Db, owner: string, conversaId: string, 
     if (resultado.motivo === 'ausente') return 'ausente';
     throw new Error(`Cancelamento não confirmado no ProJuris (${resultado.motivo})${resultado.detalhe ? `: ${resultado.detalhe}` : ''}`);
   }
-  // Remove o evento-companheiro do Meet (id determinístico por horário), sem bloquear o cancelamento.
-  await p.apagarMeet(await idReservaCalendar(reserva.inicio)).catch(() => undefined);
+  // Remove o evento-companheiro do Meet, sem bloquear o cancelamento.
+  await p.apagarMeet(await idMeetDaReserva(reserva)).catch(() => undefined);
   return 'cancelado';
 }
 
@@ -200,10 +205,10 @@ export async function remarcarAgenda(
     // Reversão: concluir a nova reserva e remover o Meet novo; a original permanece como estava.
     const novoCodigo = codigoDoRecibo(nova.id);
     if (novoCodigo !== undefined) await concluirCompromisso(db, owner, novoCodigo, p.cliente).catch(() => undefined);
-    await p.apagarMeet(await idReservaCalendar(nova.inicio)).catch(() => undefined);
+    await p.apagarMeet(await idMeetDaReserva(nova)).catch(() => undefined);
     throw new Error('Remarcação incompleta; equipe deve conferir ambos os compromissos.');
   }
-  await p.apagarMeet(await idReservaCalendar(anterior.inicio)).catch(() => undefined);
+  await p.apagarMeet(await idMeetDaReserva(anterior)).catch(() => undefined);
   return nova;
 }
 

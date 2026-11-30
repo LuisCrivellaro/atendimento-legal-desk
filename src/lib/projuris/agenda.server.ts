@@ -55,6 +55,28 @@ export interface PedidoReserva {
   codigoUsuarioResponsavel?: number;
 }
 
+/**
+ * Esperas entre novas tentativas de pegar a trava da agenda. Duas reservas quase simultâneas (dois clientes, ou
+ * cliente e equipe) eram recusadas na hora como "agenda em uso"; a outra operação costuma terminar em 1 a 3 s.
+ * Repete só o pedido da trava, nunca uma escrita no ProJuris.
+ */
+export const ESPERAS_TRAVA_AGENDA_MS: readonly number[] = [800, 1600];
+let esperasTrava: readonly number[] = ESPERAS_TRAVA_AGENDA_MS;
+/** Só para testes: troca as esperas entre tentativas da trava. */
+export function definirEsperasTravaAgenda(ms: readonly number[]) { esperasTrava = ms; }
+
+async function travarAgenda(db: Db, owner: string, token: string): Promise<boolean> {
+  for (let i = 0; ; i++) {
+    const claim = await db.rpc('projuris_claim', { p_owner: owner, p_codigo: 0, p_token: token });
+    if (!claim.error && claim.data) return true;
+    // Erro do banco (ex.: permissão) não é "agenda em uso": registra para não ficar silencioso.
+    if (claim.error) console.error('Trava da agenda recusada pelo banco', claim.error.message);
+    const espera = esperasTrava[i];
+    if (espera === undefined) return false;
+    await new Promise(r => setTimeout(r, espera));
+  }
+}
+
 export type ResultadoReserva =
   | { ok: true; codigo: number; jaExistia: boolean }
   | { ok: false; motivo: 'conflito' | 'ocupado' | 'indisponivel' | 'inconclusivo'; detalhe?: string };
@@ -78,8 +100,7 @@ export async function reservarCompromisso(
   }
   if (!(pedido.fimMs > pedido.inicioMs)) throw new Error('Horário de término inválido.');
   const token = crypto.randomUUID();
-  const claim = await db.rpc('projuris_claim', { p_owner: owner, p_codigo: 0, p_token: token });
-  if (claim.error || !claim.data) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
   const liberar = () =>
     db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
       .then(() => undefined);
@@ -88,8 +109,14 @@ export async function reservarCompromisso(
     const existente = await buscarPorCodigoExterno(pedido.codigoExterno, cliente);
     if (existente) {
       const raw = await cliente.chamar('tarefa.compromissoObter', { parametros: { codigo: existente.codigo } });
-      if (!reciboCompromisso(raw, pedido, RESPONSAVEL_PADRAO.chave)) return { ok: false, motivo: 'inconclusivo', detalhe: 'Registro de origem existente diverge; conferir na equipe.' };
-      return { ok: true, codigo: existente.codigo, jaExistia: true };
+      if (eventoDeDto(raw)?.['concluido'] === true) {
+        // Mesmo atendimento e horário já cancelado (concluído) antes: nunca devolver o concluído como reserva nova (a
+        // consulta não apareceria ativa no ProJuris e as automações seriam suspensas). Cria outro, com código próprio.
+        pedido = { ...pedido, codigoExterno: `${pedido.codigoExterno}:${Date.now()}` };
+      } else {
+        if (!reciboCompromisso(raw, pedido, RESPONSAVEL_PADRAO.chave)) return { ok: false, motivo: 'inconclusivo', detalhe: 'Registro de origem existente diverge; conferir na equipe.' };
+        return { ok: true, codigo: existente.codigo, jaExistia: true };
+      }
     }
 
     // Releitura da agenda já com o bloqueio: ninguém grava entre a verificação e a criação.
@@ -172,8 +199,7 @@ export async function alterarHorarioCompromisso(
 ): Promise<ResultadoAlteracao> {
   if (!(fimMs > inicioMs)) throw new Error('Horário de término inválido.');
   const token = crypto.randomUUID();
-  const claim = await db.rpc('projuris_claim', { p_owner: owner, p_codigo: 0, p_token: token });
-  if (claim.error || !claim.data) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
   const liberar = () =>
     db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
       .then(() => undefined);
@@ -207,8 +233,7 @@ export async function concluirCompromisso(
   cliente: ClienteAgenda = projuris,
 ): Promise<ResultadoAlteracao> {
   const token = crypto.randomUUID();
-  const claim = await db.rpc('projuris_claim', { p_owner: owner, p_codigo: 0, p_token: token });
-  if (claim.error || !claim.data) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
   const liberar = () =>
     db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
       .then(() => undefined);

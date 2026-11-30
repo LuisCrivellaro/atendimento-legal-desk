@@ -23,12 +23,16 @@ export async function enviarLembretesConsulta(db: SupabaseClient<Database>, agor
   const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).single();
   if (cfg.error) throw new Error('Configuração indisponível.');
   if (cfg.data.canal_ativo !== 'ultramsg' || !cfg.data.agente_ativo) return { enviados: 0, motivo: 'canal ou Ana desligados' };
-  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id,contato_externo').eq('canal', 'ultramsg').eq('status', 'liberado');
-  if (contatos.error) throw new Error('Contatos indisponíveis.');
-  const porConversa = new Map((contatos.data ?? []).filter(c => c.conversa_id).map(c => [c.conversa_id as string, c.contato_externo]));
+  // Só conversas com consulta hoje (antes: todas as conversas liberadas, com o histórico inteiro, e um filtro `in`
+  // com todos os ids, que falha quando os contatos crescem). Datas gravadas em ISO: a comparação por texto vale.
+  const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').gte('dados->>consultaAgendada', new Date(agora.getTime() - 36 * 3600000).toISOString());
+  if (lista.error) throw new Error('Consultas indisponíveis.');
+  const hoje = ((lista.data ?? []) as unknown as { id: string; consulta: string | null }[]).filter(r => !!r.consulta && consultaDeHoje(r.consulta, agora)).map(r => r.id);
+  if (!hoje.length) return { enviados: 0 };
+  const { contatosLiberados, conversasPorIds } = await import('./conversas-lote.server');
+  const porConversa = await contatosLiberados(db, hoje);
   if (!porConversa.size) return { enviados: 0 };
-  const rows = await db.from('casos').select('id,owner_id,dados').in('id', [...porConversa.keys()]);
-  if (rows.error) throw new Error('Conversas indisponíveis.');
+  const rows = { data: await conversasPorIds<{ id: string; owner_id: string; dados: unknown }>(db, [...porConversa.keys()], 'id,owner_id,dados') };
   const { enviarMensagemSistema } = await import('./envio.functions');
   // Secretaria digital: só é consultada quando a área de trabalho do dono a liga (falha de leitura = fluxo anterior).
   const donos = [...new Set(rows.data.map(r => r.owner_id))];

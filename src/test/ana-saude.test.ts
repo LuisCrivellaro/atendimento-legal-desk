@@ -24,3 +24,26 @@ describe('limite de consumo de IA', () => {
     expect(chamadas).toBe(0);
   });
 });
+
+import { falhaPausaIA, motivoPausaIA } from '@/lib/atendimento/pausa-ia';
+describe('falhas da conta do provedor pausam a IA (não passam conversa por conversa à equipe)', () => {
+  const falha = async (status: number, corpo: unknown = {}) => {
+    const sample = claudeComoSample({ apiKey: 'k', fetch: (async () => new Response(JSON.stringify(corpo), { status })) as never });
+    return sample.json([{ role: 'user', content: 'oi' }] as never).then(() => { throw new Error('devia falhar'); }, (e: unknown) => e as { code?: string; statusCode?: number });
+  };
+  it('sem crédito (400 "credit balance is too low") pausa', async () => {
+    const e = await falha(400, { error: { message: 'Your credit balance is too low to access the Anthropic API.' } });
+    expect(e).toMatchObject({ code: 'credito_insuficiente', statusCode: 402 });
+    expect(falhaPausaIA(e)).toBe(true);
+    expect(motivoPausaIA(e)).toBe('A conta da API do Claude está sem crédito.');
+  });
+  it('modelo inexistente (404) pausa; chave recusada (401) pausa', async () => {
+    expect(falhaPausaIA(await falha(404))).toBe(true);
+    expect(falhaPausaIA(await falha(401))).toBe(true);
+  });
+  it('pedido inválido, limite por minuto e instabilidade não pausam', async () => {
+    expect(falhaPausaIA(await falha(400, { error: { message: 'messages: too long' } }))).toBe(false);
+    expect(falhaPausaIA(await falha(429))).toBe(false);
+    expect(falhaPausaIA(await falha(529))).toBe(false);
+  });
+});

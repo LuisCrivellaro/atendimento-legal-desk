@@ -53,11 +53,20 @@ export function claudeComoSample(cfg: ConfigClaude): SampleFn {
       await cfg.orcamento?.registrar(corpoRes.usage?.input_tokens ?? 0, corpoRes.usage?.output_tokens ?? 0).catch(() => {});
       return corpoRes;
     }
-    // Nunca repassa o corpo do erro inteiro: pode trazer detalhes da conta.
-    if (res.status === 401 || res.status === 403) throw erro('chave_invalida', 'A chave da API do Claude foi recusada. Confira ANTHROPIC_API_KEY.');
-    if (res.status === 429) throw erro('rate_limited', 'Limite de uso da API do Claude atingido. Tente de novo em instantes.', true);
-    if (res.status === 400) { const b = await res.json().catch(() => ({})) as { error?: { message?: string } }; throw erro('pedido_invalido', `A API do Claude recusou o pedido: ${(b.error?.message ?? '').slice(0, 200)}`); }
-    throw erro('server_unavailable', `A API do Claude respondeu ${res.status}.`, res.status >= 500);
+    // Nunca repassa o corpo do erro inteiro: pode trazer detalhes da conta. `statusCode` acompanha o erro para a
+    // pausa da IA (`falhaPausaIA`): conta sem crédito, modelo inexistente ou chave recusada pausam o escritório em vez
+    // de passar cada conversa para a equipe, uma a uma.
+    const comStatus = (e: Error, statusCode: number) => Object.assign(e, { statusCode });
+    if (res.status === 401 || res.status === 403) throw comStatus(erro('chave_invalida', 'A chave da API do Claude foi recusada. Confira ANTHROPIC_API_KEY.'), res.status);
+    if (res.status === 429) throw comStatus(erro('rate_limited', 'Limite de uso da API do Claude atingido. Tente de novo em instantes.', true), 429);
+    if (res.status === 400) {
+      const b = await res.json().catch(() => ({})) as { error?: { message?: string } };
+      const msg = b.error?.message ?? '';
+      // Saldo da conta esgotado vem como 400 ("credit balance is too low"): é falha da conta, não do pedido.
+      if (/credit balance|billing|purchase credits/i.test(msg)) throw comStatus(erro('credito_insuficiente', 'A conta da API do Claude está sem crédito.'), 402);
+      throw comStatus(erro('pedido_invalido', `A API do Claude recusou o pedido: ${msg.slice(0, 200)}`), 400);
+    }
+    throw comStatus(erro('server_unavailable', `A API do Claude respondeu ${res.status}.`, res.status >= 500), res.status);
   }
 
   /** Conversa com ferramentas até o Claude dar a resposta final (no máximo 8 rodadas). */

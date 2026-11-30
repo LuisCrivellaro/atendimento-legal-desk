@@ -75,3 +75,17 @@ evidências, checklist). O essencial para quem continuar:
   reenviada sem conferir no UltraMsg (`provedor.ts`). "Entregue" só com recibo do WhatsApp.
 - Status em 29/11/2026: código pronto e testado localmente; **não publicado**; o job de 1 min ainda não existe;
   estado real em produção não verificado (precisa de login). Painel: Integrações → Automações críticas.
+
+## Revisão completa do Atendimento (30/11/2026)
+
+Pedido da Dra.: deixar o Atendimento funcionando por completo (ZapSign e Mercado Pago fora). Registro completo,
+com cada problema, efeito e correção, em `ATENDIMENTO_REVISAO_2026-11-30.md`; regras técnicas novas no fim de
+`src/lib/atendimento/AGENTS.md`. O essencial:
+
+- Agendar e cancelar pela equipe no Manager falhava sempre (trava da agenda só aceita o servidor). Corrigido.
+- Consulta reservada pela Anne agora sempre termina em confirmação entregue ou em aviso prioritário para a equipe.
+- Fechar a entrada de novos contatos não cala mais os clientes já liberados.
+- Rotinas leem em lotes e por data (nada de ler todas as conversas nem filtro com centenas de ids).
+- Salvamentos da tela não desfazem mais o "equipe assumiu" nem campos gravados pelo servidor.
+- Pendências da Dra.: publicar; conferir contatos estrangeiros antigos com "55" a mais; decidir se o número do
+  Fernando deve ser ignorado na entrada; decidir se mensagem fora do horário (T03) vira pendência sempre.

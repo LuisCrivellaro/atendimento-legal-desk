@@ -46,7 +46,7 @@ function criarDb(casos: Record<string, Conversa>, workspace: OfficeState) {
       const q = {
         select: (c?: string) => { if (c) cols = c; return q; },
         eq: (col: string, val: unknown) => { filtros.push({ col, op: 'eq', val }); return q; },
-        not: () => q,
+        not: () => q, gte: () => q, order: () => q, range: () => q, limit: () => q,
         in: (col: string, val: unknown) => { filtros.push({ col, op: 'in', val }); return q; },
         update: (v: { dados: Conversa }) => { patch = v; return q; },
         single: async () => exec(true), maybeSingle: async () => exec(true),

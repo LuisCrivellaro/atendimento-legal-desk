@@ -41,7 +41,9 @@ export const alterarConsultaEquipe=createServerFn({method:'POST'})
    return {...x,agenteAna:{...x.agenteAna,operacaoConsulta:{mensagemId:operationId,eventoId:data.eventoId,tipo:'cancelar',desde:new Date().toISOString()}}};
   });
   if(!claimed)throw new Error('Consulta alterada ou operação em andamento.');
-  try{await cancelarAgenda(context.supabase,context.userId,data.casoId,reserva,true);}
+  // Trava da agenda (`projuris_claim`) só no acesso do servidor (migração 0010); posse do atendimento conferida acima.
+  const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+  try{await cancelarAgenda(supabaseAdmin,context.userId,data.casoId,reserva,true);}
   catch(error){await atualizarConversa(context.supabase,data.casoId,x=>({...x,agenteAna:{...x.agenteAna,humano:true,erro:'Cancelamento não confirmado; conferir agenda antes de repetir.'}}));throw error;}
   const texto=`Pedimos desculpas pelo ocorrido. Devido a uma diligência de emergência, a Dra. Carolina precisou cancelar nossa reunião de ${formatarHorarioCliente(reserva.inicio)}.${horarios.length?' Podemos reagendar para um destes horários. Qual você prefere?':' Quando desejar, podemos combinar um novo horário.'}`;
   await atualizarConversa(context.supabase,data.casoId,x=>({...x,consultaAgendada:undefined,horariosOfertados:horarios,agenteAna:{...x.agenteAna,...(x.consultaAgendada?{situacaoConsulta:{inicio:x.consultaAgendada,estado:'cancelada' as const,em:new Date().toISOString(),por:(profile.data?.nome??'equipe').slice(0,80)}}:{}),operacaoConsulta:undefined,reservaCalendar:undefined,alteracaoConsulta:undefined,autorizacaoRemarcacao:undefined,consultaTeste:undefined,horariosTeste:horarios,agendaReal:!!horarios.length,proximoPasso:horarios.length?'Aguardar escolha de novo horário pelo cliente.':'Consulta cancelada pela equipe.'},timeline:[...x.timeline,{data:new Date().toISOString(),evento:`Consulta cancelada por ${profile.data?.nome??'atendente'} · diligência de emergência${horarios.length?' · novos horários oferecidos':''}`}]}));

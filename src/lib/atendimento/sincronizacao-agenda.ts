@@ -41,6 +41,8 @@ export function conversaDoCodigoExterno(codigoExterno: string | undefined): { co
 export const JANELA_SINCRONIZACAO = { antesMs: 2 * 3600000, depoisMs: 15 * 86400000 } as const;
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Títulos de compromissos processuais (texto sem acento, minúsculo): nunca viram consulta de cliente. */
+const EVENTO_PROCESSUAL = /\b(?:audiencias?|pericias?|prazos?|protocolos?|diligencias?|julgamentos?|sessao|sessoes|despachos?|intimac(?:ao|oes)|sustentac(?:ao|oes)|leilao|hasta)\b/;
 
 /** Telefones brasileiros escritos no texto (chave DDD + 8 últimos dígitos). */
 export function telefonesNoTexto(texto: string): string[] {
@@ -101,10 +103,14 @@ export function planejarSincronizacao(compromissos: CompromissoPJ[], conversas: 
       acoes.push({ tipo: 'pendencia', compromisso: c, conversaId: item.id, motivo: MOTIVO_RESERVA_ORFA, reconciliacao: true });
       continue;
     }
+    // Compromisso processual com o nome do cliente (audiência, perícia, prazo...) não é consulta: vinculado, o cliente
+    // recebia a confirmação de consulta no horário da audiência.
+    if (EVENTO_PROCESSUAL.test(fold(c.titulo))) continue;
     const texto = `${c.titulo} ${c.descricao ?? ''}`;
     const porFone = new Set(telefonesNoTexto(texto).flatMap(k => porTelefone.get(k) ?? []));
     const t = fold(texto);
-    const porNome = new Set(nomes.filter(n => t.includes(n.nome)).map(n => n.id));
+    // Nome inteiro, entre limites de palavra: "ana silva" não casa com "juliana silva".
+    const porNome = new Set(nomes.filter(n => new RegExp(`(?:^|[^a-z0-9])${n.nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`).test(t)).map(n => n.id));
     const candidatos = new Set([...porFone, ...porNome]);
     if (candidatos.size === 0) continue;
     if (candidatos.size > 1) { acoes.push({ tipo: 'pendencia', compromisso: c, motivo: 'mais de um cliente possível para o compromisso' }); continue; }

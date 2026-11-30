@@ -116,8 +116,11 @@ export function pedidoHorarioEspecifico(texto:string,now=new Date()) {
   if(h>23||min>59)return undefined;
   let date=dataAgenda(now.toISOString());
   const dm=t.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/),day=t.match(/\bdia\s+(\d{1,2})\b/);
-  if(dm){const p=partesAgenda(now.toISOString());date=`${dm[3]??p['year']}-${String(dm[2]).padStart(2,'0')}-${String(dm[1]).padStart(2,'0')}`;}
-  else if(day){const p=partesAgenda(now.toISOString());date=`${p['year']}-${p['month']}-${String(day[1]).padStart(2,'0')}`;}
+  // Sem ano (ou sem mês, "dia 2"): data que já passou é a próxima ocorrência. Antes, "dia 2" pedido em 30/11 virava
+  // 02/11 (passado) e "05/01" pedido em dezembro virava janeiro deste ano; o cliente ouvia "não está disponível".
+  const hoje=date,fmt=(y:number|string,m:number|string,d:number|string)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  if(dm){const p=partesAgenda(now.toISOString());const y=Number(dm[3]??p['year']);date=fmt(y,dm[2]!,dm[1]!);if(!dm[3]&&date<hoje)date=fmt(y+1,dm[2]!,dm[1]!);}
+  else if(day){const p=partesAgenda(now.toISOString());let y=Number(p['year']),mo=Number(p['month']);date=fmt(y,mo,day[1]!);if(date<hoje){mo++;if(mo>12){mo=1;y++;}date=fmt(y,mo,day[1]!);}}
   else if(t.includes('amanha'))date=dataAgenda(new Date(now.getTime()+86400000).toISOString());
   else if(!t.includes('hoje')){
     const weekday=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));

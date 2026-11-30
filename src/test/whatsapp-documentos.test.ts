@@ -18,7 +18,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
     mocks.db.storage.from.mockReturnValue({ upload: vi.fn(async () => ({ error: null })) });
     mocks.db.from.mockImplementation((table: string) => {
       const value = () => ({ error: null, data: table === 'atendimento_canal_config' ? { canal_ativo: 'ultramsg' } : table === 'atendimento_contatos_teste' ? [{ id: 'contato', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }] : table === 'casos' ? { id: 'caso', owner_id: 'owner', dados: conversa } : null });
-      const q: any = { select: () => q, eq: () => q, maybeSingle: async () => value(), then: (resolve: any) => Promise.resolve(value()).then(resolve) };
+      const q: any = { select: () => q, eq: () => q, like: () => q, maybeSingle: async () => value(), then: (resolve: any) => Promise.resolve(value()).then(resolve) };
       return q;
     });
     mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { conversa = fn(conversa); return conversa; });

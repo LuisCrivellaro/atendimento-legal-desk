@@ -7,6 +7,15 @@ export function normalizarTelefone(valor: string): string {
   return digitos;
 }
 
+/**
+ * Número vindo do próprio WhatsApp (JID "5511…@c.us"): já é internacional, então só ficam os dígitos. Nunca
+ * acrescenta 55: um número estrangeiro de 10 ou 11 dígitos (França, Itália, EUA) viraria o número brasileiro de
+ * outra pessoa, e as respostas iriam para ela.
+ */
+export function telefoneDoWhatsApp(valor: string): string {
+  return valor.replace(/@.*$/, '').replace(/\D/g, '');
+}
+
 /** Chave de comparação: DDD + últimos 8 dígitos, ignorando código do país e o 9 extra. */
 export function chaveTelefone(valor: string): string {
   const digitos = normalizarTelefone(valor);

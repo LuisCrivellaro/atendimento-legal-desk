@@ -58,22 +58,25 @@ async function chaveClaude() {
 export async function coletarSaude(db: Db, agora = Date.now()): Promise<SaudeAna> {
   const desde = new Date(agora - 86400000).toISOString();
   const dia = new Date(agora - 3 * 3600000).toISOString().slice(0, 10);
-  const [ping, wa, ia, consumo, okExec, erros, agenda, contatos, pj, pjFalhas] = await Promise.all([
+  const [ping, wa, ia, consumo, okExec, erros, agenda, recentes, pj, pjFalhas] = await Promise.all([
     db.from('atendimento_canal_config').select('agente_ativo').limit(1),
     whatsapp(), chaveClaude(),
     db.from('ana_consumo_ia').select('chamadas,bloqueadas').eq('dia', dia).maybeSingle(),
     db.from('audit_log').select('criado_em').eq('ator', 'Ana').eq('status', 'sucesso').order('criado_em', { ascending: false }).limit(1).maybeSingle(),
     db.from('audit_log').select('id', { count: 'exact', head: true }).eq('status', 'erro').gte('criado_em', desde),
     db.from('audit_log').select('id', { count: 'exact', head: true }).eq('status', 'erro').in('acao', ['reservaCalendar', 'cancelarCalendar']).gte('criado_em', desde),
-    db.from('atendimento_contatos_teste').select('conversa_id').eq('canal', 'ultramsg').eq('status', 'liberado'),
+    // Só conversas com mensagem nas últimas 48 h (antes: todas as liberadas, com o histórico inteiro, a cada 5 min, num
+    // filtro `in` com todos os ids, que falha quando os contatos crescem). Pendência e última mensagem estão nelas.
+    db.from('casos').select('id,dados').gte('last_message_at', new Date(agora - 48 * 3600000).toISOString()).order('last_message_at', { ascending: false }).limit(300),
     db.from('projuris_base').select('sincronizado_em').order('sincronizado_em', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     db.from('projuris_sync_processos').select('codigo_processo', { count: 'exact', head: true }).gt('falhas', 0),
   ]);
   let pendentes = 0, incertas = 0, ultimaRecebida: string | null = null, ultimaEnviada: string | null = null;
-  const ids = [...new Set((contatos.data ?? []).map(c => c.conversa_id).filter((x): x is string => !!x))];
-  if (ids.length) {
-    const rows = await db.from('casos').select('dados').in('id', ids);
-    for (const r of rows.data ?? []) {
+  const linhas = (recentes.data ?? []) as { id: string; dados: unknown }[];
+  const { contatosLiberados } = await import('@/lib/atendimento/conversas-lote.server');
+  const liberadas = linhas.length ? await contatosLiberados(db, linhas.map(r => r.id)).catch(() => new Map<string, string>()) : new Map<string, string>();
+  if (liberadas.size) {
+    for (const r of linhas.filter(x => liberadas.has(x.id))) {
       const c = r.dados as unknown as Conversa;
       for (const m of c.mensagens ?? []) {
         if (m.canal !== 'ultramsg' || !m.dataHora) continue;

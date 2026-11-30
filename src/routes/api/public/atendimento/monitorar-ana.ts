@@ -27,9 +27,10 @@ async function trabalhoMonitor(request: Request, segundoPlano: boolean) {
   let operacional: { ok: boolean; falhas: string[]; adiadas: string[] } | { ignorado: string } | { erro: string };
   try {
     const { executarMonitorOperacional } = await import('@/lib/atendimento/monitor-operacional.server');
-    // O que sobrar do orçamento, com folga para nomes e saúde.
-    const orcamentoMs = Math.max(5000, ORCAMENTO_SEGUNDO_PLANO_MS - (Date.now() - comeco) - 3000);
-    const estado = await executarMonitorOperacional(supabaseAdmin, request, new Date(), { orcamentoMs });
+    // Em segundo plano: o que sobrar do orçamento, com folga para nomes e saúde. Dentro da chamada (pode ser cortada
+    // em poucos segundos): orçamento curto, rodízio pela etapa há mais tempo sem rodar e progresso gravado por etapa.
+    const orcamentoMs = segundoPlano ? Math.max(5000, ORCAMENTO_SEGUNDO_PLANO_MS - (Date.now() - comeco) - 3000) : 8000;
+    const estado = await executarMonitorOperacional(supabaseAdmin, request, new Date(), { orcamentoMs, dentroDaChamada: !segundoPlano });
     operacional = 'ignorado' in estado ? { ignorado: estado.ignorado } : { ok: estado.ok, falhas: estado.historico[0]?.falhas ?? [], adiadas: estado.adiadas ?? [] };
   } catch (e) {
     console.error('Monitor operacional falhou', e);

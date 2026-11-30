@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
-import { mensagemParaRetomar, reenfileirar, type PausaIA } from './pausa-ia';
+import { JANELA_RETOMADA_MS, mensagemParaRetomar, reenfileirar, type PausaIA } from './pausa-ia';
 
 type Db = SupabaseClient<Database>;
 export type TesteChave = { ok: true } | { ok: false; motivo: string };
@@ -36,12 +36,17 @@ export async function pausasIA(db: Db): Promise<{ ownerId: string; pausa: PausaI
 }
 
 async function reenfileirarPendentes(db: Db, ownerId: string, pausa: PausaIA | undefined, agora: Date) {
-  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id').eq('canal', 'ultramsg').eq('status', 'liberado');
-  if (contatos.error) return { reenfileiradas: 0, falhas: 1 };
-  const ids = [...new Set((contatos.data ?? []).map(c => c.conversa_id).filter((id): id is string => !!id))];
-  if (!ids.length) return { reenfileiradas: 0, falhas: 0 };
-  const rows = await db.from('casos').select('id,dados').eq('owner_id', ownerId).in('id', ids);
-  if (rows.error) return { reenfileiradas: 0, falhas: 1 };
+  // Só conversas com mensagem dentro da janela da retomada (24 h); antes eram todas as liberadas, num filtro `in` com
+  // todos os ids (que falha quando os contatos crescem) e num corte de 1.000 contatos.
+  const recentes = await db.from('casos').select('id').eq('owner_id', ownerId).gte('last_message_at', new Date(agora.getTime() - JANELA_RETOMADA_MS - 3600000).toISOString());
+  if (recentes.error) return { reenfileiradas: 0, falhas: 1 };
+  const { contatosLiberados, conversasPorIds } = await import('./conversas-lote.server');
+  let rows: { data: { id: string; dados: unknown }[] };
+  try {
+    const liberadas = await contatosLiberados(db, (recentes.data ?? []).map(r => r.id));
+    if (!liberadas.size) return { reenfileiradas: 0, falhas: 0 };
+    rows = { data: await conversasPorIds(db, [...liberadas.keys()], 'id,dados') };
+  } catch { return { reenfileiradas: 0, falhas: 1 }; }
   const { atualizarConversa } = await import('./ana.server');
   let reenfileiradas = 0, falhas = 0;
   for (const row of rows.data ?? []) {

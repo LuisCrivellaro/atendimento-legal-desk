@@ -58,7 +58,10 @@ export const reservarHorarioEquipe = createServerFn({ method: 'POST' })
     if (!claimed) throw new Error('Consulta alterada ou operação de agenda em andamento; atualize a conversa.');
     let reserva: Awaited<ReturnType<typeof reservarAgenda>>;
     try {
-      reserva = await reservarAgenda(context.supabase, context.userId, data.casoId, data.inicio, new Date(), { nome, telefone, tipo });
+      // A trava da agenda (`projuris_claim`) só é executável pelo servidor (migração 0010): com o acesso do usuário a
+      // reserva falhava sempre como "agenda em uso". A posse do atendimento já foi conferida acima.
+      const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+      reserva = await reservarAgenda(supabaseAdmin, context.userId, data.casoId, data.inicio, new Date(), { nome, telefone, tipo });
     } catch (error) {
       await atualizarConversa(context.supabase, data.casoId, x => ({ ...x, agenteAna: { ...x.agenteAna, operacaoConsulta: undefined } }));
       throw error instanceof Error ? error : new Error('Reserva não confirmada na agenda.');

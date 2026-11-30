@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RotuloOrigem } from './anne-secretaria';
 import { TEXTO_FILTRO } from '@/lib/atendimento/filtro-comercial';
+import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
 
 // Conversa no padrão visual do WhatsApp: balões com "rabinho" no início de cada bloco, horário e status dentro do
 // balão, separador de dia, foto (ou iniciais) do cliente ao lado das mensagens dele, imagens como foto e documentos
@@ -169,7 +170,9 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
     const arquivo = porId.get(m.id);
     const status = out ? m.status : undefined;
     const envio = out && !status ? m.envio : undefined;
-    const meta = <span className="inline-flex items-center gap-1"><span>{horaMensagem(m)}</span>{status ? <StatusTique status={status} /> : envio?.estado === 'enviando' ? <Enviando /> : envio?.estado === 'falhou' ? <AlertCircle role="img" aria-label="Não enviada" className="size-3.5 text-destructive" /> : null}</span>;
+    // "Enviando" há mais que o prazo de um envio: o servidor caiu no meio. Pode ter chegado; a equipe confere e reenvia.
+    const travada = envio?.estado === 'enviando' && Date.now() - Date.parse(envio.reservadoEm ?? '') > ENVIO_EM_ANDAMENTO_MS;
+    const meta = <span className="inline-flex items-center gap-1"><span>{horaMensagem(m)}</span>{status ? <StatusTique status={status} /> : envio?.estado === 'enviando' && !travada ? <Enviando /> : envio?.estado === 'falhou' || travada ? <AlertCircle role="img" aria-label="Não enviada" className="size-3.5 text-destructive" /> : null}</span>;
     const temMeta = !!(m.dataHora || m.hora || status || envio);
     const emissor = out ? nomeEmissor(m.autor) : undefined;
     if(m.apagadaParaTodos)return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-end py-2', nova)}><p className="zap-bubble zap-out px-3 py-2 text-sm italic text-muted-foreground">Mensagem apagada <span className="ml-2 text-2xs">{horaMensagem(m)}</span></p></div></div>;
@@ -196,6 +199,10 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
         {envio?.estado === 'falhou' && <p className="mt-1 flex flex-wrap items-center gap-x-2 px-0.5 text-2xs">
           <span className="text-destructive">Não enviada{envio.ambiguo ? ' · pode ter chegado ao cliente, confira antes' : ''}</span>
           {onReenviar && <button type="button" className="text-primary underline" onClick={() => onReenviar(m)}>{envio.ambiguo ? 'Conferi, enviar de novo' : 'Tentar de novo'}</button>}
+        </p>}
+        {travada && <p className="mt-1 flex flex-wrap items-center gap-x-2 px-0.5 text-2xs">
+          <span className="text-destructive">Envio não confirmado · pode ter chegado ao cliente, confira antes</span>
+          {onReenviar && <button type="button" className="text-primary underline" onClick={() => onReenviar({ ...m, envio: { ...m.envio!, ambiguo: true } })}>Conferi, enviar de novo</button>}
         </p>}
         {temMeta && !metaNaFoto && <span className={cn('text-2xs text-[var(--zap-meta)]', m.texto && !m.tipoIdentificado && !m.confirmarTipo ? 'absolute bottom-1 right-2' : cn('mt-1 flex justify-end', imagem && 'px-1.5 pb-0.5'))}>{meta}</span>}
       </div>

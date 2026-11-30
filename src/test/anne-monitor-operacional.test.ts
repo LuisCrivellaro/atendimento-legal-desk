@@ -97,6 +97,7 @@ function criarDb(casos: Record<string, Conversa>, opts: { workspace?: OfficeStat
         select: (c?: string) => { if (c) cols = c; return q; },
         eq: (col: string, val: unknown) => { filtros.push({ col, op: 'eq', val }); return q; },
         not: (col: string, _op: string, val: unknown) => { filtros.push({ col, op: 'not', val }); return q; },
+        gte: (col: string, val: unknown) => { filtros.push({ col, op: 'gte', val }); return q; }, order: () => q, range: () => q, limit: () => q,
         in: (col: string, val: unknown) => { filtros.push({ col, op: 'in', val }); return q; },
         lt: (col: string, val: unknown) => { filtros.push({ col, op: 'lt', val }); return q; },
         update: (v: { dados?: Conversa; estado?: unknown; verificado_em?: string }) => { patch = v; return q; },
@@ -378,6 +379,27 @@ describe('monitor operacional central', () => {
     expect(ordem).toEqual(['b', 'a']);
     expect(r2.etapas['b']).toMatchObject({ ok: true, executadoEm: SP('09:05').toISOString() });
     expect(r2.etapas['b']?.adiada).toBeUndefined();
+  });
+
+  it('dentro da chamada do agendador (pode ser cortada): rodízio pela etapa há mais tempo sem rodar e progresso gravado a cada etapa (30/11/2026)', async () => {
+    const { db, monitor } = criarDb({});
+    const ordem: string[] = [];
+    const etapa = (nome: string) => ({ nome, executar: async () => { ordem.push(nome); return { ok: 1 }; } });
+    // Primeiro ciclo: tudo roda (sem histórico); a etapa c fica com a execução mais recente simulada abaixo.
+    await executarMonitorOperacional(db, new Request('http://localhost'), SP('09:00'), { etapas: [etapa('a'), etapa('b'), etapa('c')], dentroDaChamada: true, orcamentoMs: 60000 });
+    const estado = monitor.get('monitor-operacional') as EstadoMonitor;
+    monitor.set('monitor-operacional', { ...estado, etapas: { a: { ...estado.etapas['a']!, executadoEm: iso('08:50') }, b: { ...estado.etapas['b']!, executadoEm: iso('08:40') }, c: { ...estado.etapas['c']!, executadoEm: iso('09:00') } } });
+    ordem.length = 0;
+    await executarMonitorOperacional(db, new Request('http://localhost'), SP('09:05'), { etapas: [etapa('a'), etapa('b'), etapa('c')], dentroDaChamada: true, orcamentoMs: 60000 });
+    expect(ordem).toEqual(['b', 'a', 'c']);
+    // Corte no meio da segunda etapa: a primeira já está gravada e a cortada aparece como interrompida.
+    const presa = new Promise<Record<string, unknown>>(() => undefined);
+    void executarMonitorOperacional(db, new Request('http://localhost'), SP('09:15'), { etapas: [etapa('a'), { nome: 'b', limiteMs: 60000, executar: () => presa }, etapa('c')], dentroDaChamada: true, orcamentoMs: 60000, token: 'cortado' });
+    await new Promise(r => setTimeout(r, 30));
+    const parcial = monitor.get('monitor-operacional') as EstadoMonitor;
+    expect(parcial.ultimaExecucao).toBe(iso('09:15'));
+    expect(Object.values(parcial.etapas).some(r => r.erro?.includes('interrompida'))).toBe(true);
+    expect(Object.entries(parcial.etapas).filter(([, r]) => r.ok && r.executadoEm === iso('09:15')).length).toBeGreaterThanOrEqual(1);
   });
 
   it('rotina parada: alerta quando a última execução tem mais de 15 minutos (ou nunca rodou)', () => {

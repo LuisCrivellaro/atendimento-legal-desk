@@ -69,12 +69,15 @@ export async function reservarGoogleCalendar(conversaId: string, inicio: string,
  * a agenda oficial é o ProJuris; este evento não é fonte de disponibilidade nem de confirmação.
  * Id determinístico por horário (idReservaCalendar) torna a chamada repetida segura.
  */
-export async function criarEventoMeet(inicio: string, fim: string, titulo: string, descricao: string): Promise<{ id: string; meetUrl?: string | undefined }> {
-  const id = await idReservaCalendar(inicio);
+export async function criarEventoMeet(inicio: string, fim: string, titulo: string, descricao: string, chave?: string): Promise<{ id: string; meetUrl?: string | undefined }> {
+  let id = await idReservaCalendar(inicio, chave);
   const existing = await calendarRequest(`/calendars/primary/events/${id}`);
   if (existing.ok) {
     const event = await existing.json() as CalendarEvent;
     if (event.status !== 'cancelled') return { id, meetUrl: linkMeet(event) };
+    // Evento cancelado com este id (mesmo atendimento e horário, remarcado de volta): o id não pode ser reaproveitado
+    // e o link dele nunca vai para o cliente. Novo evento com id próprio.
+    id = await idReservaCalendar(inicio, `${chave ?? ''}:${Date.now()}`);
   } else if (existing.status !== 404) return erroCalendar(existing);
   const created = await calendarRequest('/calendars/primary/events?sendUpdates=none&conferenceDataVersion=1', {
     method: 'POST',
@@ -89,7 +92,8 @@ export async function criarEventoMeet(inicio: string, fim: string, titulo: strin
     const concurrent = await calendarRequest(`/calendars/primary/events/${id}`);
     if (!concurrent.ok) return erroCalendar(concurrent);
     const event = await concurrent.json() as CalendarEvent;
-    return { id, meetUrl: linkMeet(event) };
+    // Link de evento cancelado nunca é entregue (a equipe é avisada da consulta sem link).
+    return { id, meetUrl: event.status === 'cancelled' ? undefined : linkMeet(event) };
   }
   if (!created.ok) return erroCalendar(created);
   const event = await created.json() as CalendarEvent;

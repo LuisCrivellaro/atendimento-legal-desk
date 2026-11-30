@@ -90,6 +90,22 @@ export async function casosAlteradosDesde(desde: string): Promise<Conversa[]> {
   return r.data.map(c => linhaParaConversa(c, porCaso.get(c.id) ?? []));
 }
 
+const FORA_DOS_DADOS = new Set(['id', 'documentos', 'naoLidas', 'lastMessageAt']);
+/**
+ * Campos do caso: só os que a equipe mudou nesta tela (antes ≠ depois) saem da cópia do navegador; o resto vem do
+ * banco. Antes, um salvamento em segundo plano (marcar como lida) devolvia campos gravados pelo servidor nesse
+ * meio-tempo, como a consulta reservada pela Anne (consultaAgendada), da qual dependem a confirmação de 40 min e o Meet.
+ */
+export function mesclarCampos(antes: Record<string, unknown>, depois: Record<string, unknown>, atual: Record<string, unknown>): Record<string, unknown> {
+  const saida: Record<string, unknown> = { ...atual };
+  for (const k of FORA_DOS_DADOS) delete saida[k];
+  for (const k of new Set([...Object.keys(antes), ...Object.keys(depois)])) {
+    if (FORA_DOS_DADOS.has(k) || JSON.stringify(antes[k]) === JSON.stringify(depois[k])) continue;
+    if (depois[k] !== undefined) saida[k] = depois[k]; else delete saida[k];
+  }
+  return saida;
+}
+
 /** Salva com CAS e devolve a conversa como ficou no banco (sem recarregar a lista inteira). */
 export async function salvarCaso(antes: Conversa, depois: Conversa): Promise<Conversa> {
   const { id, documentos, naoLidas: _n, lastMessageAt: _last, ...dados } = depois;
@@ -116,7 +132,7 @@ export async function salvarCaso(antes: Conversa, depois: Conversa): Promise<Con
     const incoming=new Map((current.mensagens??[]).map(m=>[m.id,m]));
     const merged=depois.mensagens.filter(m=>antes.mensagens.some(x=>x.id===m.id)||!m.idExterno||!current.mensagens.some(x=>x.idExterno===m.idExterno&&x.de===m.de)).map(m=>{const original=antes.mensagens.find(x=>x.id===m.id);const fresh=incoming.get(m.id);incoming.delete(m.id);return original&&fresh&&JSON.stringify(original)===JSON.stringify(m)?fresh:m;});
     const lidoAte=[current.lidoAte,depois.lidoAte].filter((v):v is string=>!!v&&Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
-    const data={...dados,lidoAte,...(antes.email===depois.email?{email:current.email}:{}),mensagens:[...merged,...incoming.values()],agenteAna:{...(JSON.stringify(antes.agenteAna)===JSON.stringify(depois.agenteAna)?current.agenteAna:depois.agenteAna),pedidosProcesso:current.agenteAna?.pedidosProcesso,aguardandoAssuntoProcesso:current.agenteAna?.aguardandoAssuntoProcesso,consultaProcessoEmCurso:current.agenteAna?.consultaProcessoEmCurso,vinculoProjuris:current.agenteAna?.vinculoProjuris,aguardandoCpfProcesso:current.agenteAna?.aguardandoCpfProcesso,perguntaProcessoPendente:current.agenteAna?.perguntaProcessoPendente},...(antes.iaRetida===depois.iaRetida?{iaRetida:current.iaRetida}:{})};
+    const data={...mesclarCampos(antes as unknown as Record<string,unknown>,dados as unknown as Record<string,unknown>,current as unknown as Record<string,unknown>),lidoAte,...(antes.email===depois.email?{email:current.email}:{}),mensagens:[...merged,...incoming.values()],agenteAna:{...(JSON.stringify(antes.agenteAna)===JSON.stringify(depois.agenteAna)?current.agenteAna:depois.agenteAna),pedidosProcesso:current.agenteAna?.pedidosProcesso,aguardandoAssuntoProcesso:current.agenteAna?.aguardandoAssuntoProcesso,consultaProcessoEmCurso:current.agenteAna?.consultaProcessoEmCurso,vinculoProjuris:current.agenteAna?.vinculoProjuris,aguardandoCpfProcesso:current.agenteAna?.aguardandoCpfProcesso,perguntaProcessoPendente:current.agenteAna?.perguntaProcessoPendente},...(antes.iaRetida===depois.iaRetida?{iaRetida:current.iaRetida}:{})};
     const r=await supabase.from('casos').update({dados:JSON.parse(JSON.stringify({...data,tarefasRetorno:mesclarTarefasRetorno(antes.tarefasRetorno,depois.tarefasRetorno,current.tarefasRetorno),avisosEquipe:mesclarTarefasRetorno(antes.avisosEquipe,depois.avisosEquipe,current.avisosEquipe),encaminhamentos:current.encaminhamentos})) as Json,etapa:depois.etapa,nome:depois.nome,updated_at:new Date().toISOString()}).eq('id',id).eq('updated_at',row.data.updated_at).select(COLUNAS_CASO);
     if(r.error)throw r.error;
     if(r.data?.length){saved=r.data[0];break;}

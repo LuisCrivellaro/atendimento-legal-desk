@@ -9,7 +9,7 @@ import { chaveTelefone } from '@/lib/atendimento/telefone';
 import { numeroWhatsApp } from '@/lib/atendimento/canais/ultramsg';
 import { textoEscolhaHorario } from '@/lib/atendimento/botoes-horario';
 import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendance';
-import { decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, mensagemDoSistema } from '@/lib/atendimento/entrada-whatsapp';
+import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, esperasEcoManual, mensagemDoSistema } from '@/lib/atendimento/entrada-whatsapp';
 import type { Conversa } from '@/lib/mock-data';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
@@ -56,12 +56,17 @@ async function guardarMidia(admin: any, url: string, nomeOriginal: string | unde
     const up = await admin.storage.from('case-documents').upload(path, bytes, { upsert: false, contentType: mime });
     if (up.error) return undefined;
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
-    const ws = await admin.from('office_workspace').select('dados').eq('owner_id', caso.owner_id).maybeSingle();
-    if (ws.data?.dados) {
+    // Gravação condicional (mesma versão lida): sem ela, uma alteração da área de trabalho feita ao mesmo tempo
+    // (pausa da IA, configurações, outro anexo) era apagada por esta cópia antiga.
+    const arquivo = { id: crypto.randomUUID(), nome, path, hash, mime, bytes: total, revisado: false, contrato: false };
+    for (let tentativa = 0; tentativa < 4; tentativa++) {
+      const ws = await admin.from('office_workspace').select('dados,updated_at').eq('owner_id', caso.owner_id).maybeSingle();
+      if (ws.error || !ws.data?.dados) break;
       const dados = ws.data.dados as { casos?: Record<string, { arquivos?: unknown[] }> };
       const casos = { ...(dados.casos ?? {}) }; const atual = casos[caso.id] ?? {};
-      casos[caso.id] = { ...atual, arquivos: [...(atual.arquivos ?? []), { id: crypto.randomUUID(), nome, path, hash, mime, bytes: total, revisado: false, contrato: false }] };
-      await admin.from('office_workspace').update({ dados: { ...dados, casos } }).eq('owner_id', caso.owner_id);
+      casos[caso.id] = { ...atual, arquivos: [...(atual.arquivos ?? []), arquivo] };
+      const w = await admin.from('office_workspace').update({ dados: { ...dados, casos }, updated_at: new Date().toISOString() }).eq('owner_id', caso.owner_id).eq('updated_at', ws.data.updated_at).select('owner_id');
+      if (w.error || w.data?.length) break;
     }
     let driveUrl: string | undefined;
     const pasta = (caso.dados as { pastaDrive?: { id?: string } })?.pastaDrive?.id;
@@ -83,11 +88,60 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
   const msgId = `ultramsg:${contato.contato_externo}:${data.id}`;
   const ler = async () => (await admin.from('casos').select('dados').eq('id', conversaId).maybeSingle()).data?.dados as unknown as Conversa | undefined;
   const texto = data.body ?? '';
-  const sistema = (c: Conversa) => (data.type ?? 'chat') === 'chat' && mensagemDoSistema(texto, c);
+  const chat = (data.type ?? 'chat') === 'chat';
+  const sistema = (c: Conversa) => chat ? mensagemDoSistema(texto, c) : anexoDoSistema(c);
   let conversa = await ler();
   if (!conversa || conversa.mensagens.some(m => m.id === msgId)) return Response.json({ ok: true, ignorado: true });
+  // O envio do sistema só é gravado depois que o UltraMsg responde e o eco pode chegar antes: confere de novo após
+  // alguns segundos antes de tratar como resposta pelo celular (que pausaria a Anne e duplicaria a mensagem).
+  for (const espera of sistema(conversa) ? [] : esperasEcoManual()) {
+    await new Promise(r => setTimeout(r, espera));
+    const nova = await ler();
+    if (!nova) break;
+    conversa = nova;
+    if (sistema(conversa) || conversa.mensagens.some(m => m.id === msgId)) break;
+  }
+  if (conversa.mensagens.some(m => m.id === msgId)) return Response.json({ ok: true, ignorado: true });
   const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
   if (sistema(conversa)) {
+    // Eco de anexo enviado pelo Manager: guarda o id do WhatsApp no anexo (recibos), sem pausar nem duplicar.
+    if (!chat) {
+      await atualizarConversa(admin, conversaId, c => {
+        const limite = Date.now() - 5 * 60000;
+        const i = c.mensagens.findIndex(m => m.de === 'escritorio' && !m.idWhatsApp && Date.parse(m.envioAnexo?.reservadoEm ?? '') >= limite);
+        return i < 0 ? c : { ...c, mensagens: c.mensagens.map((m, j) => j === i ? { ...m, idWhatsApp: data.id } : m) };
+      }).catch(() => undefined);
+      return Response.json({ ok: true, sistema: true });
+    }
+    // Resposta da Anne que saiu mas não foi gravada (a execução caiu depois do envio): o eco do texto reservado em
+    // `envioAna` prova que chegou ao cliente; grava a mensagem para a conversa não ficar sem ela no Manager.
+    const reservaAna = conversa.agenteAna?.envioAna;
+    const semRegistroAna = (c: Conversa) => !!reservaAna && !c.mensagens.some(m => m.respostaAnaDe === reservaAna.mensagemId);
+    if (reservaAna && mensagemDoSistema(texto, { mensagens: [], agenteAna: { envioAna: reservaAna } }) && semRegistroAna(conversa)) {
+      // A execução normal grava a resposta logo depois de o UltraMsg confirmar: espera um pouco antes de concluir
+      // que ela caiu (nos dois sentidos a gravação é idempotente, mas assim o eco quase nunca precisa gravar).
+      for (const espera of esperasEcoManual()) {
+        await new Promise(r => setTimeout(r, espera));
+        const nova = await ler();
+        if (!nova) break;
+        conversa = nova;
+        if (!semRegistroAna(conversa)) break;
+      }
+    }
+    if (reservaAna && mensagemDoSistema(texto, { mensagens: [], agenteAna: { envioAna: reservaAna } }) && semRegistroAna(conversa)) {
+      await atualizarConversa(admin, conversaId, c => {
+        const r = c.agenteAna?.envioAna;
+        if (!r || r.mensagemId !== reservaAna.mensagemId || c.mensagens.some(m => m.respostaAnaDe === r.mensagemId || m.idWhatsApp === data.id)) return c;
+        const agora = new Date();
+        return {
+          ...c,
+          agenteAna: { ...c.agenteAna, envioAna: undefined },
+          mensagens: [...c.mensagens.map(m => m.id === r.mensagemId && m.iaExecucao ? { ...m, iaExecucao: { ...m.iaExecucao, estado: 'concluida' as const } } : m),
+            { id: `ana-eco:${data.id}`, de: 'escritorio' as const, texto: r.texto, hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idWhatsApp: data.id, autor: 'Ana · assistente virtual', respostaAnaDe: r.mensagemId, status: 'enviada' as const }],
+        };
+      }).catch(() => undefined);
+      return Response.json({ ok: true, sistema: true });
+    }
     // Eco de envio do sistema (equipe pelo Manager ou Anne): guarda o id do WhatsApp para os recibos de entrega/leitura.
     if (vincularEco(conversa, texto, data.id)) await atualizarConversa(admin, conversaId, c => vincularEco(c, texto, data.id) ?? c).catch(() => undefined);
     // Confirmação de consulta reservada e ainda sem recibo gravado: o eco prova que saiu (a execução pode ter caído
@@ -173,7 +227,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
 
         const numero = numeroWhatsApp(manual || ack ? data.to ?? '' : data.from);
         const lerContatos = async () => {
-          const lista = await supabaseAdmin.from('atendimento_contatos_teste').select('id,conversa_id,contato_externo,status').eq('canal', 'ultramsg');
+          // Só os contatos que terminam com os mesmos 8 dígitos (a chave compara DDD + 8 finais). Antes lia a tabela
+          // inteira, e acima de 1.000 contatos o banco corta a lista: o contato existente sumia e virava "novo".
+          const fim = numero.slice(-8);
+          if (fim.length < 8) return undefined;
+          const lista = await supabaseAdmin.from('atendimento_contatos_teste').select('id,conversa_id,contato_externo,status').eq('canal', 'ultramsg').like('contato_externo', `%${fim}`);
           if (lista.error) throw new Error('Não foi possível verificar os contatos e bloqueios.');
           return (lista.data ?? []).find(c => chaveTelefone(c.contato_externo) === chaveTelefone(numero));
         };
@@ -181,8 +239,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // nada é gravado se o canal estiver desligado ou o número não for atendido.
         // `.then` dispara a consulta agora (o construtor do Supabase só executa quando alguém a aguarda).
         const pConfig = supabaseAdmin.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle().then(r => r);
-        const pDona: Promise<{ ownerId?: string; motivo?: string }> = import('@/lib/atendimento/entrada-whatsapp.server')
-          .then(m => m.donaEntradaWhatsApp(supabaseAdmin)).then(d => d ?? {}, () => ({}));
+        const pDona: Promise<{ ownerId?: string; motivo?: string; falha?: boolean }> = import('@/lib/atendimento/entrada-whatsapp.server')
+          .then(m => m.donaEntradaWhatsApp(supabaseAdmin)).then(d => d ?? {}, () => ({ motivo: 'Configuração de entrada indisponível', falha: true }));
         const pContatos = lerContatos().then(c => ({ ok: true as const, c }), () => ({ ok: false as const }));
 
         const config = await pConfig;
@@ -202,15 +260,21 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
             return Response.json({ error: 'Revisão não concluída' }, { status: 503 });
           }
         }
-        // Checagem única de produção: entrada aberta atende qualquer número; fechada ou indisponível, só a lista.
+        // Checagem única de produção: entrada aberta atende qualquer número; fechada, só contatos já liberados com
+        // conversa ("Entrada do WhatsApp fechada: só contatos liberados"). Antes, com a lista de testes vazia, fechar a
+        // entrada, ou uma falha ao lê-la, descartava em silêncio as mensagens de todos os clientes.
         const { abrirConversaWhatsApp } = await import('@/lib/atendimento/entrada-whatsapp.server');
-        // Falha ao ler a configuração: entrada fechada, só a lista vale (pDona nunca rejeita).
-        const dona = await pDona;
-        if (!numeroWhatsAppAtendido(numero, !!dona.ownerId)) {
+        const [dona, lidos] = await Promise.all([pDona, pContatos]);
+        const contatoLiberado = lidos.ok && lidos.c?.status === 'liberado' && !!lidos.c.conversa_id;
+        if (!numeroWhatsAppAtendido(numero, !!dona.ownerId || contatoLiberado)) {
+          if (dona.falha || !lidos.ok) {
+            // Leitura falhou: nada gravado e 503, para a mensagem não sumir como "número fora da lista".
+            await auditar('mensagemRecebida', 'Configuração da entrada ou contatos indisponíveis; mensagem não processada', 'erro');
+            return Response.json({ error: 'Configuração indisponível' }, { status: 503 });
+          }
           await auditar('mensagemRecebida', 'Número fora da lista autorizada; nenhuma mensagem processada', 'bloqueado');
           return Response.json({ ok: true, ignorado: true });
         }
-        const lidos = await pContatos;
         if (!lidos.ok) {
           await auditar('mensagemRecebida', 'Contatos indisponíveis; entrada interrompida sem liberar números', 'erro');
           return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });

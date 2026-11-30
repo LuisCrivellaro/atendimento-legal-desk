@@ -67,6 +67,14 @@ export function avisarConsultaSemLink<T extends Pick<Conversa, 'avisosEquipe' | 
   return registrarAviso(base, { id, tipo: 'confirmacao40', prioridade: true, criadoEm: stamp, texto: `Consulta de ${dataOficial(reserva.inicio)} às ${horarioOficial(reserva.inicio)} marcada sem link do Meet: o Google não devolveu o link. Criar a reunião e enviar o link ao cliente antes do horário.` });
 }
 
+/**
+ * A Anne reservou a consulta, mas a confirmação não saiu para o cliente (conversa mudou durante a reserva, envio
+ * barrado ou falha do canal). Aviso prioritário até a equipe enviar a confirmação retida.
+ */
+export function avisarConfirmacaoNaoEnviada<T extends Pick<Conversa, 'avisosEquipe' | 'timeline'>>(c: T, reserva: { inicio: string }, motivo: string, agora = new Date()): T {
+  return registrarAviso(c, { id: `confirmacao-reserva-nao-enviada:${reserva.inicio}`, tipo: 'confirmacao40', prioridade: true, criadoEm: agora.toISOString(), texto: `Consulta de ${dataOficial(reserva.inicio)} às ${horarioOficial(reserva.inicio)} reservada pela Anne, mas a confirmação não chegou ao cliente (${motivo}). Revise a resposta retida e envie.` });
+}
+
 export type ErroRegistro = 'sem_consulta' | 'ainda_nao_comecou' | 'ja_registrada';
 
 /** Registro da equipe. Realizada/ausência só depois do início da consulta. */

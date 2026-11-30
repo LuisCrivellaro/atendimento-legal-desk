@@ -7,8 +7,10 @@ import {
   corpoCriacaoCompromisso,
   codigoExternoConsulta,
 } from '@/lib/projuris/agenda';
-import { reservarCompromisso } from '@/lib/projuris/agenda.server';
+import { reservarCompromisso, definirEsperasTravaAgenda } from '@/lib/projuris/agenda.server';
 import { ErroProjuris } from '@/lib/projuris/erros';
+
+definirEsperasTravaAgenda([]);
 
 const DIA = 1762387200000; // 2025-11-06T00:00:00Z (valor fixo qualquer)
 
@@ -93,6 +95,47 @@ describe('agenda ProJuris — reserva com proteção de overbooking', () => {
   it('recusa quando outra operação detém o bloqueio', async () => {
     const r = await reservarCompromisso(dbFalso(false) as never, 'dono', pedido, { chamar: async <T,>() => null as T });
     expect(r).toEqual({ ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' });
+  });
+
+  it('mesmo horário já cancelado (concluído) antes: cria compromisso novo, nunca devolve o concluído', async () => {
+    let consultas = 0;
+    let criadoCom: string | undefined;
+    const cliente = { chamar: async (op: string, c?: { corpo?: unknown; parametros?: { codigo?: number } }) => {
+      if (op === 'tarefa.compromissoConsulta') {
+        consultas++;
+        if (consultas === 1) return { tarefasAgrupadasDataTipoWs: [{ tarefaConsultaWs: [{ codigoTarefaEvento: 40, dataInicioCompromisso: pedido.inicioMs, codigoExterno: pedido.codigoExterno, concluido: true }] }] };
+        return { tarefasAgrupadasDataTipoWs: [] };
+      }
+      if (op === 'tarefa.compromissoObter' && c?.parametros?.codigo === 40) return { ...recibo, tarefaCompromissoEventoWs: { ...recibo.tarefaCompromissoEventoWs, concluido: true } };
+      if (op === 'tarefa.compromissoCriar') { criadoCom = JSON.stringify(c?.corpo); return { chave: 41 }; }
+      if (op === 'tarefa.compromissoObter' && c?.parametros?.codigo === 41) {
+        const externo = /"codigoExterno":"([^"]+)"/.exec(criadoCom ?? '')?.[1];
+        return { codigoTarefa: 41, ...recibo, codigoExterno: externo };
+      }
+      throw new Error('op inesperada: ' + op);
+    } };
+    const r = await reservarCompromisso(dbFalso(true) as never, 'dono', pedido, cliente as never);
+    expect(r).toEqual({ ok: true, codigo: 41, jaExistia: false });
+    expect(criadoCom).toContain(`${pedido.codigoExterno}:`);
+  });
+
+  it('espera a outra reserva terminar e tenta a trava de novo (sem repetir escrita)', async () => {
+    definirEsperasTravaAgenda([1, 1]);
+    try {
+      let pedidos = 0;
+      const db = { ...dbFalso(true), rpc: async () => ({ data: ++pedidos >= 2, error: null }) };
+      const chamadas: string[] = [];
+      const cliente = { chamar: async (op: string) => {
+        chamadas.push(op);
+        if (op === 'tarefa.compromissoCriar') return { chave: 77 };
+        if (op === 'tarefa.compromissoObter') return { codigoTarefa: 77, ...recibo };
+        return { tarefasAgrupadasDataTipoWs: [] };
+      } };
+      const r = await reservarCompromisso(db as never, 'dono', pedido, cliente as never);
+      expect(pedidos).toBe(2);
+      expect(r).toEqual({ ok: true, codigo: 77, jaExistia: false });
+      expect(chamadas.filter(c => c === 'tarefa.compromissoCriar')).toHaveLength(1);
+    } finally { definirEsperasTravaAgenda([]); }
   });
 
   it('detecta conflito na releitura e não cria nada', async () => {

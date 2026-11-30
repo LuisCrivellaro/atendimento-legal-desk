@@ -125,7 +125,10 @@ async function destinoUltramsg(supabase: Db, ator: Ator, entrada: Pick<EnvioBase
     await auditar(supabase, ator, entrada.acao, 'Envio recusado: contato WhatsApp não liberado', 'bloqueado');
     throw new Error('Contato de WhatsApp não liberado para esta conversa. Nada foi enviado.');
   }
-  const entradaAberta = entrada.contaMaster === true || await entradaWhatsAppAberta();
+  // Contato liberado e vinculado a esta conversa: atendido mesmo com a entrada de novos contatos fechada ("Entrada do
+  // WhatsApp fechada: só contatos liberados"). Antes, com a lista de testes vazia, fechar a entrada (ou falhar a
+  // leitura dela) cortava o envio para todos os clientes, inclusive confirmações de consulta.
+  const entradaAberta = true;
   if (!numeroWhatsAppAtendido(contato.contato_externo, entradaAberta)) throw new Error('Número não autorizado nesta fase de produção.');
   if (!process.env['ULTRAMSG_TOKEN'] || !process.env['ULTRAMSG_INSTANCE_ID']) throw new Error('WhatsApp não configurado. Nada foi enviado.');
   return { contato, entradaAberta };
@@ -265,16 +268,22 @@ export const enviarMensagemEquipe = createServerFn({ method: 'POST' })
     if (d.acao === 'emAndamento') return { ok: false as const, erro: 'Esta mensagem já está sendo enviada.', ambiguo: true };
     if (d.acao === 'conferir') return { ok: false as const, erro: 'O envio anterior não foi confirmado e pode ter chegado ao cliente. Confira o WhatsApp antes de reenviar.', ambiguo: true };
     const tReserva = Date.now();
+    // O canal aceitou: daqui em diante qualquer falha é "pode ter chegado" (nunca oferecer reenvio sem conferir).
+    let canalAceitou = false;
     try {
       const r = await enviarComRegras(context.supabase, ator, { conversaId: data.conversaId, acao: 'enviarMensagem', texto: data.texto, contaMaster: email === 'chamanalei@gmail.com' });
+      canalAceitou = r.simulado === false;
       const tCanal = Date.now();
       const final = await atualizarConversa(context.supabase, data.conversaId, c => concluirEnvioEquipe(c, data.mensagemId, { status: r.simulado === false ? 'enviada' : 'simulada', canal: r.canal, idExterno: 'idExterno' in r ? r.idExterno : undefined }));
       // Log estruturado sem texto nem telefone: onde o tempo foi gasto (banco, provedor, banco).
       console.log(JSON.stringify({ evento: 'envio_equipe', canal: r.canal, reservaMs: tReserva - t0, canalMs: tCanal - tReserva, conclusaoMs: Date.now() - tCanal, totalMs: Date.now() - t0 }));
       return { ok: true as const, repetida: false, mensagem: final.mensagens.find(m => m.id === data.mensagemId) };
     } catch (e) {
-      const erro = e instanceof Error ? e.message : 'O envio não foi concluído.';
-      const ambiguo = falhaAmbigua(erro);
+      const x = e as { code?: string; ambiguo?: boolean };
+      // Falha do WhatsApp traz `ambiguo` do provedor (recusa clara não é "pode ter chegado"); depois do aceite do canal,
+      // falha ao gravar é sempre ambígua (antes virava falha certa e o "Tentar de novo" mandava em dobro).
+      const erro = canalAceitou ? 'A mensagem saiu pelo WhatsApp, mas não foi registrada aqui. Confira a conversa antes de reenviar.' : e instanceof Error ? e.message : 'O envio não foi concluído.';
+      const ambiguo = canalAceitou || (x?.code === 'envio_canal_falhou' ? x.ambiguo === true : falhaAmbigua(erro));
       await atualizarConversa(context.supabase, data.conversaId, c => falharEnvioEquipe(c, data.mensagemId, erro, ambiguo, new Date())).catch(() => undefined);
       console.log(JSON.stringify({ evento: 'envio_equipe_falhou', ambiguo, totalMs: Date.now() - t0 }));
       return { ok: false as const, erro, ambiguo };

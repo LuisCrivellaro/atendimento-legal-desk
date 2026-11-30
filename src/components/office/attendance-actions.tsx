@@ -16,6 +16,7 @@ import { horarioPermitido, DURACAO_RETORNO } from '@/lib/atendimento/schedule-ru
 import { horariosLivresEquipe, reservarHorarioEquipe } from '@/lib/atendimento/agenda-equipe.functions';
 import { linkContratoDemonstracao } from '@/lib/atendimento/coleta';
 import type { Conversa } from '@/lib/mock-data';
+import { recarregarConversa } from '@/lib/atendimento/cache-casos';
 export type AttendanceAction='horarios'|'docs'|'faltantes'|'contrato'|'cobranca'|'retorno'|'provas'|'video'|'confirmar'|'lembrete'|'registrarContrato';
 export const actionLabels:Record<AttendanceAction,string>={horarios:'Enviar horários',docs:'Solicitar documentos base',faltantes:'Pedir faltantes',contrato:'Enviar contrato (link do ProJuris)',cobranca:'Gerar cobrança',retorno:'Agendar retorno',provas:'Lista de provas',video:'Iniciar videochamada',confirmar:'Confirmar consulta',lembrete:'Lembrar assinatura',registrarContrato:'Registrar contrato enviado'};
 
@@ -33,7 +34,7 @@ export function motivoIndisponivel(c:Conversa,action:AttendanceAction):string|un
  return undefined;
 }
 
-export function AttendanceActions({c,action,setAction,save}:{c:Conversa;action:AttendanceAction|null;setAction:(a:AttendanceAction|null)=>void;save:(next:Conversa)=>Promise<void>}){
+export function AttendanceActions({c,action,setAction,save}:{c:Conversa;action:AttendanceAction|null;setAction:(a:AttendanceAction|null)=>void;save:(next:Conversa,baseline?:Conversa)=>Promise<void>}){
  const [link,setLink]=useState('');const [text,setText]=useState('');const [slots,setSlots]=useState<FreeSlot[]>([]);const [carregando,setCarregando]=useState(false);const [aviso,setAviso]=useState('');const [selected,setSelected]=useState<string[]>([]);const [docs,setDocs]=useState<string[]>([]);const [itensProvas,setItensProvas]=useState('');const [busy,setBusy]=useState(false);
  const horariosFn=useServerFn(horariosLivresEquipe);const reservarFn=useServerFn(reservarHorarioEquipe);const qc=useQueryClient();
  const carteira=(c.tipoClienteAgenda??c.agenteAna?.tipoCliente)==='cadastrado'?'cadastrado' as const:'novo' as const;
@@ -46,9 +47,9 @@ export function AttendanceActions({c,action,setAction,save}:{c:Conversa;action:A
  const valid=!indisponivel&&(action==='registrarContrato'?validContractLink(link):Boolean(action&&text.trim()&&mensagemPermitida(text)&&(action!=='horarios'||validOffer(chosen,carteira==='cadastrado'))&&(action!=='retorno'||selected.length===1&&validReturn(selected[0]??'',DURACAO_RETORNO))&&(action!=='contrato'||validContractLink(link))&&(action!=='confirmar'||confirmTime&&horarioPermitido(confirmTime,carteira))));
  const previa=action==='contrato'?comLink(text,link.trim()||'{link}'):action==='video'&&meet?comLink(text,meet):text;
  const send=async()=>{if(!action||!valid)return;const kind=action;setBusy(true);await executar(actionLabels[kind],async()=>{
-  if(kind==='registrarContrato'){await save(registrarContratoEnviado(c,link));setAction(null);return;}
+  if(kind==='registrarContrato'){await save(registrarContratoEnviado(c,link),c);setAction(null);return;}
   // Reserva real feita no servidor (recibo + aviso ao cliente); a tela só recarrega.
-  if(kind==='retorno'||kind==='confirmar'){const inicio=kind==='retorno'?selected[0]??'':confirmTime??'';const r=await reservarFn({data:{casoId:c.id,inicio,finalidade:kind==='retorno'?'retorno':'consulta',texto:text}});await qc.invalidateQueries({queryKey:['casos']});if(r.avisoEnviado)toast.success(`Reservado na agenda do ProJuris para ${formatarHorarioCliente(r.inicio)}; cliente avisado.`);else toast.warning(`Reservado para ${formatarHorarioCliente(r.inicio)}, mas o aviso ao cliente não foi confirmado. Revise e envie manualmente.`);setAction(null);return;}
+  if(kind==='retorno'||kind==='confirmar'){const inicio=kind==='retorno'?selected[0]??'':confirmTime??'';const r=await reservarFn({data:{casoId:c.id,inicio,finalidade:kind==='retorno'?'retorno':'consulta',texto:text}});await recarregarConversa(qc,c.id).catch(()=>{});if(r.avisoEnviado)toast.success(`Reservado na agenda do ProJuris para ${formatarHorarioCliente(r.inicio)}; cliente avisado.`);else toast.warning(`Reservado para ${formatarHorarioCliente(r.inicio)}, mas o aviso ao cliente não foi confirmado. Revise e envie manualmente.`);setAction(null);return;}
   let message=text;const now=new Date().toISOString();let patch:Partial<Conversa>={};switch(kind){
   case 'horarios':{const labels=chosen.map(s=>s.iso);patch={horariosOfertados:labels};message+='\n'+mensagemHorariosCliente(chosen);break;}
   case 'contrato':message=comLink(text,link.trim());break;
@@ -63,7 +64,9 @@ export function AttendanceActions({c,action,setAction,save}:{c:Conversa;action:A
   if(kind==='contrato'){if(enviado.simulado)toast.warning('Canal desligado: a mensagem não saiu e o contrato continua pendente.');else next=registrarContratoEnviado(next,link.trim(),now);}
   // Lista de provas: depois do envio real os itens entram no checklist e a Anne passa a acompanhá-los.
   if(kind==='provas'&&novosItensProvas.length){if(enviado.simulado)toast.warning('Canal desligado: a lista não saiu e o checklist não foi alterado.');else next={...next,documentos:comItensChecklist(next.documentos,novosItensProvas),ultimoPedidoDocumentos:now};}
-  await save(next);setAction(null);});setBusy(false);};
+  // Base = a conversa de que `next` foi derivada: o envio já marcou no servidor que a equipe assumiu, e salvar com a
+  // cópia nova da lista como base devolvia o estado antigo da Anne (ela voltava a responder por cima da equipe).
+  await save(next,c);setAction(null);});setBusy(false);};
  return <Dialog open={!!action} onOpenChange={v=>{if(!v&&!busy)setAction(null);}}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{action? actionLabels[action]:''}</DialogTitle></DialogHeader>
   {indisponivel&&<p role="status" className="rounded-lg border border-pending-border bg-pending px-3 py-2 text-xs text-pending-foreground">{action==='cobranca'?'Não configurado · ':''}{indisponivel}</p>}
   {(action==='horarios'||action==='retorno')&&<><div className="grid gap-2 sm:grid-cols-3">{slots.map(s=><Button key={s.iso} variant={selected.includes(s.iso)?'secondary':'outline'} className="h-auto whitespace-normal p-2 text-xs" disabled={busy} onClick={()=>setSelected(p=>action==='retorno'?[s.iso]:p.includes(s.iso)?p.filter(x=>x!==s.iso):[...p,s.iso])}>{formatarHorarioCliente(s.iso)}</Button>)}</div>{carregando&&<p role="status" className="flex items-center gap-2 text-[13px] text-muted-foreground"><Loader2 className="size-4 animate-spin"/>Consultando a agenda do ProJuris…</p>}{!carregando&&aviso&&<p role="status" className="text-[13px] text-pending-foreground">{aviso}</p>}{action==='retorno'?<><Select value={String(DURACAO_RETORNO)} onValueChange={()=>undefined}><SelectTrigger aria-label="Duração do retorno"><SelectValue/></SelectTrigger><SelectContent><SelectItem value={String(DURACAO_RETORNO)}>{DURACAO_RETORNO} minutos</SelectItem></SelectContent></Select><p className="text-xs text-muted-foreground">Retorno de cliente da casa: sextas, 13h30 às 17h30. A reserva é feita na agenda do ProJuris ao confirmar.</p></>:<p className="text-xs text-muted-foreground">2 a 3 opções · horários livres da agenda do ProJuris · reuniões de 30 minutos</p>}</>}

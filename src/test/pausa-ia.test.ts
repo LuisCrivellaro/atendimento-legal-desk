@@ -139,7 +139,7 @@ function criarBanco(c: Conversa, pausa?: PausaIA) {
       const q = {
         select: (s?: string) => { if (s && !patch) cols = s; return q; },
         eq: (col: string, val: unknown) => { f[col] = val; return q; },
-        in: () => q,
+        in: () => q, gte: () => q, order: () => q, range: () => q, limit: () => q,
         update: (v: { dados: unknown }) => { patch = v; return q; },
         single: async () => exec(true), maybeSingle: async () => exec(true),
         then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(exec(false)).then(res, rej),
