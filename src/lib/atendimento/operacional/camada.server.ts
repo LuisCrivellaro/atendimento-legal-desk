@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { DepsConfirmacao } from '../confirmacao-consulta.server';
-import { ID_CAMADA, ID_TRAVA_CAMADA, type EstadoCamada, type OrigemCamada, type ResultadoParte, type ValorResumo } from './camada-estado';
+import { ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA, type EstadoCamada, type OrigemCamada, type ResultadoParte, type ValorResumo } from './camada-estado';
 
-export { ID_CAMADA, ID_TRAVA_CAMADA, camadaAtrasada, intervaloEsperadoMin, type EstadoCamada, type OrigemCamada } from './camada-estado';
+export { ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA, camadaAtrasada, intervaloEsperadoMin, type EstadoCamada, type OrigemCamada } from './camada-estado';
 
 type Db = SupabaseClient<Database>;
 
@@ -22,20 +22,23 @@ type Db = SupabaseClient<Database>;
  * - Alertas: transição de falha/normalização e WhatsApp desconectado vão para a auditoria; o painel e o Atendimento
  *   mostram quando a camada não roda no intervalo esperado.
  */
-const TRAVA_MS = 90000;
+/** Trava de execução interrompida é retomada depois disto (a próxima chamada de 1 min não fica bloqueada). */
+const TRAVA_MS = 45000;
 const HISTORICO = 30;
 /** Estado da instância do UltraMsg: no máximo uma consulta a cada 15 min. */
 const INTERVALO_INSTANCIA_MS = 15 * 60000;
 
 export interface OpcoesCamada {
   origem: OrigemCamada;
+  /** A rota respondeu ao agendador e o trabalho continua com `waitUntil` (até ~25 s); false = dentro da chamada. */
+  segundoPlano?: boolean;
   relogio?: () => number;
   token?: string;
   confirmacoes?: DepsConfirmacao;
   relatorio?: Parameters<typeof import('../relatorio-advogado.server').enviarRelatoriosAdvogado>[2];
   estadoInstancia?: () => Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string }>;
-  /** Partes substituídas nos testes. */
-  partes?: { nome: string; limiteMs: number; executar: () => Promise<Record<string, unknown>> }[];
+  /** Partes substituídas nos testes. `paralelo`: roda junto com as outras paralelas, antes das demais. */
+  partes?: { nome: string; limiteMs: number; paralelo?: boolean; executar: () => Promise<Record<string, unknown>> }[];
 }
 
 async function adquirirTrava(db: Db, agora: Date, token: string): Promise<boolean> {
@@ -86,21 +89,28 @@ export async function executarCamadaOperacional(db: Db, agora = new Date(), opco
 async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<EstadoCamada> {
   const relogio = opcoes.relogio ?? (() => Date.now());
   const comeco = relogio();
+  const segundoPlano = opcoes.segundoPlano === true;
+  // Marca de início, gravada antes de qualquer trabalho: se o agendador cortar a chamada, o painel mostra que as
+  // execuções começam mas não terminam (antes, um corte não deixava rastro nenhum).
+  await db.from('ana_monitoramento').upsert({ id: ID_INICIO_CAMADA, estado: { em: agora.toISOString(), origem: opcoes.origem, segundoPlano } as unknown as Json, verificado_em: agora.toISOString() }).then(() => undefined, () => undefined);
   const anterior = await lerEstadoCamada(db).catch(() => undefined);
   let whatsapp = anterior?.whatsapp;
   const partes = opcoes.partes ?? [
-    // Confirmações primeiro: a janela delas é de 10 minutos (40 → 30 min antes); a do relatório é de até 2 h.
-    { nome: 'confirmacoes', limiteMs: 15000, executar: async () => (await import('../confirmacao-consulta.server')).enviarConfirmacoesConsulta(db, agora, relogio, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
+    // Confirmações e relatório juntos e primeiro: cada chamada do agendador pode durar só poucos segundos.
+    { nome: 'confirmacoes', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => (await import('../confirmacao-consulta.server')).enviarConfirmacoesConsulta(db, agora, relogio, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
     {
-      nome: 'relatorio-fernando', limiteMs: 15000, executar: async () => {
+      nome: 'relatorio-fernando', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => {
         // WhatsApp desligado no Manager (modo demonstração) é bloqueio de envio: nada sai, fica registrado no painel.
         const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
         if (cfg.error) throw new Error('Configuração do canal indisponível.');
         if (cfg.data?.canal_ativo !== 'ultramsg') return { pulado: 'WhatsApp desligado no Manager' };
-        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, opcoes.relatorio) as unknown as Promise<Record<string, unknown>>;
+        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1500, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
       },
     },
     { nome: 'manutencao', limiteMs: 6000, executar: async () => (await import('../confirmacao-consulta.server')).manterTarefasConfirmacao(db, agora, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
+    // Fila do Fernando (sem enviar nada): a verificação avança um pouco a cada execução, com progresso salvo, para o
+    // relatório do horário encontrar a lista já verificada.
+    { nome: 'fila-fernando', limiteMs: segundoPlano ? 8000 : 3000, executar: async () => (await import('../reconciliacao-advogado.server')).manterReconciliacao(db, agora, { limiteMs: segundoPlano ? 6000 : 2000 }) as unknown as Promise<Record<string, unknown>> },
     {
       nome: 'whatsapp', limiteMs: 9000, executar: async () => {
         if (whatsapp && agora.getTime() - Date.parse(whatsapp.verificadoEm) < INTERVALO_INSTANCIA_MS) return { estado: whatsapp.estado, emCache: true };
@@ -114,7 +124,7 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
     },
   ];
   const resultados: Record<string, ResultadoParte> = {};
-  for (const p of partes) {
+  const rodar = async (p: (typeof partes)[number]) => {
     const inicio = relogio();
     try {
       resultados[p.nome] = { ok: true, duracaoMs: 0, resumo: resumoSeguro(await comLimite(p.executar(), p.limiteMs)) };
@@ -123,11 +133,14 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
     }
     const r = resultados[p.nome];
     if (r) r.duracaoMs = relogio() - inicio;
-  }
+  };
+  await Promise.all(partes.filter(p => p.paralelo).map(rodar));
+  for (const p of partes.filter(x => !x.paralelo)) await rodar(p);
   const falhas = Object.entries(resultados).filter(([, r]) => !r.ok).map(([n]) => n);
   const estado: EstadoCamada = {
     ultimaExecucao: agora.toISOString(),
     origem: opcoes.origem,
+    segundoPlano,
     duracaoMs: relogio() - comeco,
     ok: falhas.length === 0,
     partes: resultados,

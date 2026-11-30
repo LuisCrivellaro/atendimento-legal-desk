@@ -71,6 +71,14 @@ Nenhuma mensagem real foi enviada durante os testes; nenhum dado real de cliente
 | Rotas: 401 sem segredo; 202 com `waitUntil`; resultado e 503 sem `waitUntil`; monitor roda a camada crítica primeiro e respeita o orçamento | `automacoes-rotas.test.ts` |
 | Regressão: bateria da Anne (82 cenários), monitor, secretaria, lembretes, encaminhamento, webhook | suíte completa |
 
+## 2b. Ajuste de 30/11/2026 (relatório das 09h não chegou)
+
+Relatório sem espera pela verificação (sai no horário com aviso), verificação curta com progresso salvo por página,
+confirmações e relatório em paralelo, trava de 45 s, marca de início e "Execuções cortadas" no painel. Testes:
+`automacoes-criticas.test.ts` (marca de início, execução cortada, partes em paralelo, trava de 45 s),
+`encaminhamento-advogado.test.ts` e `reconciliacao-advogado.test.ts` (sai no horário sem espera),
+`automacoes-rotas.test.ts` (rota informa `segundoPlano`). Suíte: 1444/1444, tsc ok.
+
 ## 3. Evidência em produção
 
 | Item | Situação em 29/11/2026 |

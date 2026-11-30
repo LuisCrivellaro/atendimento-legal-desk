@@ -62,12 +62,14 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     const { decidirConfirmacaoOperacional, previstaConfirmacao } = await import('./confirmacao');
     const { consultaNoDia } = await import('../confirmacao-consulta');
     const desde = new Date(agora.getTime() - 3 * 86400000).toISOString();
-    const [camada, relatorios, ws, lista, canal] = await Promise.all([
+    const { ID_INICIO_CAMADA } = await import('./camada-estado');
+    const [camada, relatorios, ws, lista, canal, inicio] = await Promise.all([
       db.from('ana_monitoramento').select('estado').eq('id', ID_CAMADA).maybeSingle(),
       db.from('ana_monitoramento').select('id,estado,verificado_em').like('id', 'relatorio-advogado:%').gte('verificado_em', desde).order('verificado_em', { ascending: false }).limit(20),
       db.from('office_workspace').select('owner_id,dados'),
       db.from('casos').select('id,consulta:dados->>consultaAgendada').not('dados->>consultaAgendada', 'is', null),
       db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).maybeSingle(),
+      db.from('ana_monitoramento').select('estado').eq('id', ID_INICIO_CAMADA).maybeSingle(),
     ]);
     const tarefas = await listarTarefas(db, new Date(agora.getTime() - 36 * 3600000).toISOString(), 150).catch(() => []);
     const workspaces = (ws.data ?? []) as { owner_id: string; dados: unknown }[];
@@ -106,6 +108,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     return {
       agora: agora.toISOString(),
       camada: (camada.data?.estado ?? null) as unknown as import('./camada-estado').EstadoCamada | null,
+      inicio: (inicio.data?.estado ?? null) as unknown as import('./camada-estado').InicioCamada | null,
       canal: { whatsapp: canal.data?.canal_ativo ?? 'desconhecido', anneConversacional: canal.data?.agente_ativo === true },
       relatorios: ((relatorios.data ?? []) as { id: string; estado: unknown; verificado_em: string }[]).filter(r => r.id.startsWith('relatorio-advogado:')).map(r => {
         const [, , horario] = /^relatorio-advogado:(\d+):(.+)$/.exec(r.id) ?? [];

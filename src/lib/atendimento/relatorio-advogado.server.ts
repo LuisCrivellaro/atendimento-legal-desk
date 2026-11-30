@@ -19,11 +19,12 @@ type Db = SupabaseClient<Database>;
  * navegador aberto, sem mensagem nova e sem a Anne conversacional.
  *
  * Correção de 29/11/2026 (o relatório não chegava no horário):
- * - a verificação da fila no horário é incremental (conversas alteradas desde a última verificação; segundos), e não
+ * - a verificação da fila no horário é incremental e curta (conversas alteradas desde a última verificação), e não
  *   mais a varredura de todas as conversas, que numa base grande nunca terminava;
- * - sem verificação completa, espera no máximo 10 min depois do horário e sai avisando que a lista não pôde ser
- *   validada (antes esperava até 15 min antes do fim da janela: 17h15/10h45). "Não há clientes aguardando" continua
- *   só com verificação completa e sem falhas;
+ * - 30/11/2026 (relatório das 09h não chegou): cada execução podia gastar a chamada do agendador (cortada em poucos
+ *   segundos) na verificação, antes de chegar ao envio. Agora a verificação tem ~1,5 s (6 s em segundo plano) e o
+ *   relatório sai no horário de qualquer jeito: sem verificação completa, avisa que a lista não pôde ser validada.
+ *   "Não há clientes aguardando" continua só com verificação completa e sem falhas;
  * - registro por horário e destinatário em `ana_monitoramento` (`relatorio-advogado:<número>:<dia>T<hh:mm>`),
  *   reservado antes do envio (uma mensagem por horário, mesmo com execuções simultâneas):
  *   - falha temporária do UltraMsg → nova tentativa com intervalo progressivo (5, 10, 15, 20 min), até 5, dentro da
@@ -56,8 +57,6 @@ export const MAX_TENTATIVAS_RELATORIO = 5;
 const ESPERAS_TENTATIVA_MIN = [5, 10, 15, 20];
 /** Reserva "enviando" sem desfecho depois disto: a execução caiu no meio do envio → conferir no provedor. */
 const RESERVA_VENCIDA_MS = 2 * 60000;
-/** Sem verificação completa, o relatório espera no máximo isto depois do horário e sai com o aviso. */
-export const MINUTOS_MAX_ESPERA_VERIFICACAO = 10;
 /** Intervalo mínimo entre conferências de um envio incerto. */
 const INTERVALO_CONFERENCIA_MS = 5 * 60000;
 
@@ -132,7 +131,7 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
   const conferir = deps.conferir ?? conferirNoUltramsg;
   const reconciliar: Reconciliar = deps.reconciliar ?? (async inicioMinimo => {
     const { verificarAlteradasDesde } = await import('./reconciliacao-advogado.server');
-    return verificarAlteradasDesde(db, agora, { exigirInicioApos: inicioMinimo, limiteMs: deps.limiteVerificacaoMs ?? 8000 });
+    return verificarAlteradasDesde(db, agora, { exigirInicioApos: inicioMinimo, limiteMs: deps.limiteVerificacaoMs ?? 1500, pagina: 15 });
   });
   const base = deps.base ?? urlPublicaApp(process.env['PUBLIC_APP_URL']);
   for (const { d, horario, dia, id } of devidos) {
@@ -147,11 +146,12 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
       if (r === 'incerto') resultado.incertos++;
       continue;
     }
-    // Verificação da fila iniciada no próprio horário (incremental). Falha nunca vira "não há clientes aguardando".
+    // Verificação curta da fila, iniciada no próprio horário (incremental). Correção de 30/11/2026: o relatório não
+    // espera mais por ela — o agendador pode cortar a chamada em poucos segundos e a espera impedia o envio. Sem
+    // verificação completa, sai no horário avisando que a lista não pôde ser validada (nunca "nenhum cliente").
     const inicioHorario = new Date(`${dia}T${horario}:00-03:00`);
     const rec = await reconciliar(inicioHorario.toISOString()).catch(() => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação da fila falhou' }));
-    const minutosDesdeHorario = (agora.getTime() - inicioHorario.getTime()) / 60000;
-    if (!rec.completa && minutosDesdeHorario < MINUTOS_MAX_ESPERA_VERIFICACAO && minutosRestantesJanela(horario, agora) > 0) { resultado.aguardandoVerificacao++; continue; }
+    if (minutosRestantesJanela(horario, agora) <= 0) continue;
     const verificacao: VerificacaoRelatorio = rec.completa
       ? { completa: true, naoVerificadas: rec.naoVerificadas, ...(rec.ok ? {} : { falha: rec.falha ?? 'falhas durante a verificação' }) }
       : { completa: false, naoVerificadas: rec.naoVerificadas, falha: rec.falha ?? 'verificação não concluída a tempo' };

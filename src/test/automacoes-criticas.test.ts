@@ -4,8 +4,8 @@ import type { Database } from '@/integrations/supabase/types';
 import { aposConferencia, aposFalha, avancar, chaveConfirmacao, chaveRelatorio, classificarFalha, finalTelefone, novaTarefa, planoTarefa, type TarefaOperacional } from '@/lib/atendimento/operacional/tarefas';
 import { conferirNaLista, estadoDaInstancia } from '@/lib/atendimento/operacional/provedor';
 import { executarDepoisDeResponder, waitUntilDaRequisicao } from '@/lib/atendimento/operacional/segundo-plano';
-import { camadaAtrasada, intervaloEsperadoMin, proximaExecucao, type EstadoCamada } from '@/lib/atendimento/operacional/camada-estado';
-import { executarCamadaOperacional, ID_CAMADA, ID_TRAVA_CAMADA } from '@/lib/atendimento/operacional/camada.server';
+import { camadaAtrasada, execucaoCortada, intervaloEsperadoMin, proximaExecucao, type EstadoCamada } from '@/lib/atendimento/operacional/camada-estado';
+import { executarCamadaOperacional, ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA } from '@/lib/atendimento/operacional/camada.server';
 import { decidirConfirmacaoOperacional } from '@/lib/atendimento/operacional/confirmacao';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { marcarEncaminhamento, registrarEncaminhamento, itensRelatorioAdvogado, tempoAguardando } from '@/lib/atendimento/encaminhamento-advogado';
@@ -131,7 +131,7 @@ function bancoCamada() {
 }
 
 describe('camada operacional crítica: trava, isolamento, estado e alertas', () => {
-  it('duas execuções simultâneas (job de 1 min + monitor de 5 min): só uma roda; trava de execução interrompida é retomada depois de 90 s', async () => {
+  it('duas execuções simultâneas (job de 1 min + monitor de 5 min): só uma roda; trava de execução interrompida é retomada depois de 45 s', async () => {
     const b = bancoCamada();
     let liberar!: () => void;
     const espera = new Promise<void>(r => { liberar = r; });
@@ -142,8 +142,9 @@ describe('camada operacional crítica: trava, isolamento, estado e alertas', () 
     liberar();
     expect('ignorado' in (await lenta)).toBe(false);
     expect(execucoes).toBe(1);
-    b.linhas.set(ID_TRAVA_CAMADA, { id: ID_TRAVA_CAMADA, estado: { token: 'caiu' }, verificado_em: iso('09:01') });
+    b.linhas.set(ID_TRAVA_CAMADA, { id: ID_TRAVA_CAMADA, estado: { token: 'caiu' }, verificado_em: iso('09:02') });
     expect(await executarCamadaOperacional(b.db, SP('09:02'), { origem: 'minuto', partes: [] })).toEqual({ ignorado: expect.any(String) });
+    // A chamada seguinte do job de 1 min já não fica bloqueada por uma execução que caiu.
     expect('ignorado' in (await executarCamadaOperacional(b.db, SP('09:03'), { origem: 'minuto', partes: [] }))).toBe(false);
   });
   it('uma parte com falha ou travada não impede as outras; estado gravado só com contagens; auditoria só na transição', async () => {
@@ -177,6 +178,35 @@ describe('camada operacional crítica: trava, isolamento, estado e alertas', () 
     await comZap(SP('09:01'));
     expect(estadoInstancia).toHaveBeenCalledTimes(2);
     expect(b.estado()?.partes['whatsapp']?.resumo).toMatchObject({ estado: 'desconectado' });
+  });
+  it('marca de início gravada antes do trabalho: execuções cortadas pelo agendador ficam visíveis (30/11/2026)', async () => {
+    const b = bancoCamada();
+    // Execução cortada no meio: começou (marca gravada) e nunca terminou.
+    const cortada = executarCamadaOperacional(b.db, SP('09:00'), { origem: 'monitor', segundoPlano: false, partes: [{ nome: 'relatorio-fernando', limiteMs: 60000, executar: () => new Promise<Record<string, unknown>>(() => undefined) }] });
+    void cortada;
+    await new Promise(r => setTimeout(r, 10));
+    expect(b.linhas.get(ID_INICIO_CAMADA)?.estado).toMatchObject({ em: iso('09:00'), origem: 'monitor', segundoPlano: false });
+    expect(b.estado()).toBeUndefined();
+    expect(execucaoCortada({ em: iso('09:00') }, undefined, SP('09:02'))).toBe(true);
+    // Execução normal em andamento não é alarme; várias começando sem terminar é.
+    expect(execucaoCortada({ em: iso('09:05') }, { ultimaExecucao: iso('09:00') }, SP('09:05'))).toBe(false);
+    expect(execucaoCortada({ em: iso('09:15') }, { ultimaExecucao: iso('09:00') }, SP('09:15'))).toBe(true);
+    expect(execucaoCortada({ em: iso('09:00') }, { ultimaExecucao: iso('09:00') }, SP('09:30'))).toBe(false);
+  });
+  it('confirmações e relatório rodam juntos e antes das demais partes (a chamada pode durar poucos segundos)', async () => {
+    const b = bancoCamada();
+    const ordem: string[] = [];
+    let soltar!: () => void;
+    const espera = new Promise<void>(r => { soltar = r; });
+    const r = executarCamadaOperacional(b.db, SP('09:00'), { origem: 'minuto', partes: [
+      { nome: 'confirmacoes', paralelo: true, limiteMs: 1000, executar: async () => { ordem.push('confirmacoes:inicio'); await espera; ordem.push('confirmacoes:fim'); return {}; } },
+      { nome: 'relatorio-fernando', paralelo: true, limiteMs: 1000, executar: async () => { ordem.push('relatorio:inicio'); soltar(); return {}; } },
+      { nome: 'manutencao', limiteMs: 1000, executar: async () => { ordem.push('manutencao'); return {}; } },
+    ] });
+    await r;
+    expect(ordem.slice(0, 2)).toEqual(['confirmacoes:inicio', 'relatorio:inicio']);
+    expect(ordem.at(-1)).toBe('manutencao');
+    expect(b.estado()).toMatchObject({ segundoPlano: false });
   });
   it('agendador: intervalo esperado de 1 min com o job dedicado, 5 min só com o monitor; atraso detectado com folga', () => {
     const minuto = { ultimaExecucao: iso('09:00'), porOrigem: { minuto: iso('09:00') } };

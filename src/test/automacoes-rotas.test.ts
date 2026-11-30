@@ -45,12 +45,14 @@ describe('rota do job de 1 minuto (automacoes-operacionais)', () => {
     const r = await post(RotaMinuto)({ request: requisicao('automacoes-operacionais', 'Bearer segredo-do-job', p => { pendentes.push(p); }) });
     expect(r.status).toBe(202);
     await Promise.all(pendentes);
-    expect(mocks.camada).toHaveBeenCalledWith(expect.anything(), expect.any(Date), { origem: 'minuto' });
+    expect(mocks.camada).toHaveBeenCalledWith(expect.anything(), expect.any(Date), { origem: 'minuto', segundoPlano: true });
   });
   it('sem waitUntil (local): roda dentro da requisição e responde o resultado; falha vira 503 (nunca sucesso falso)', async () => {
     const r = await post(RotaMinuto)({ request: requisicao('automacoes-operacionais', 'Bearer segredo-do-job') });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, falhas: [] });
+    // Dentro da chamada: a camada sabe que tem pouco tempo (limites curtos).
+    expect(mocks.camada).toHaveBeenLastCalledWith(expect.anything(), expect.any(Date), { origem: 'minuto', segundoPlano: false });
     mocks.camada.mockRejectedValueOnce(new Error('estado não gravado'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await post(RotaMinuto)({ request: requisicao('automacoes-operacionais', 'Bearer segredo-do-job') })).status).toBe(503);
@@ -67,7 +69,7 @@ describe('monitor de 5 minutos (monitorar-ana)', () => {
     expect(r.status).toBe(202);
     await Promise.all(pendentes);
     expect(ordem).toEqual(['critica', 'monitor:true']);
-    expect(mocks.camada).toHaveBeenCalledWith(expect.anything(), expect.any(Date), { origem: 'monitor' });
+    expect(mocks.camada).toHaveBeenCalledWith(expect.anything(), expect.any(Date), { origem: 'monitor', segundoPlano: true });
   });
   it('falha das automações críticas não impede o monitor (e vice-versa)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

@@ -179,6 +179,9 @@ export async function reconciliarFilaAdvogado(db: Db, agora = new Date(), opcoes
       }
     }
     if (linhas.length < pagina) break;
+    // Progresso salvo a cada página: execução cortada pelo agendador continua daqui, sem recomeçar.
+    await gravarEstado(db, { ...estado, emAndamento: passagem }, agora);
+    if (relogio() - comeco > limite * 0.6) return { completa: false, ok: false, resumo: passagem };
   }
   const concluida: ReconciliacaoConcluida = { ...passagem, concluidaEm: agora.toISOString(), ok: passagem.erros === 0 };
   // Passagem sem erro: tudo que mudou antes do início dela está avaliado.
@@ -234,6 +237,9 @@ export async function verificarAlteradasDesde(db: Db, agora = new Date(), opcoes
       }
     }
     if (linhas.length < pagina) break;
+    // Progresso salvo a cada página (execução cortada continua daqui); sem tempo para outra página, para aqui.
+    await gravarEstado(db, { ...estado, incremental: v }, agora);
+    if (relogio() - comeco > limite * 0.6) return { completa: false, ok: false, naoVerificadas: v.naoVerificadas, analisadas: v.analisadas, falha: 'verificação das conversas alteradas não terminou a tempo' };
   }
   const ok = v.erros === 0;
   const novaMarca = ok ? maior(estado.marcaVerificada, v.iniciadaEm) : estado.marcaVerificada;

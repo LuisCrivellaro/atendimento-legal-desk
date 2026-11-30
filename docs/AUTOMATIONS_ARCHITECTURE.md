@@ -22,6 +22,16 @@ Testes e evidências: `docs/AUTOMATIONS_QA.md`.
 O que não foi possível provar daqui: o histórico real do job no Lovable e o estado gravado em `ana_monitoramento`
 em produção (precisa de login no Manager ADV ou no Lovable). O painel novo mostra isso; veja a seção 9.
 
+### 30/11/2026: relatório das 09h não chegou com a versão d3763bf publicada
+
+A documentação do Lovable não garante o `waitUntil` nem diz a duração da chamada ("a few seconds"). Sem ele, a camada
+roda dentro da chamada cortada. Na d3763bf, cada execução gastava até 8 s na verificação da fila **antes** de decidir
+o envio (e, sem nenhuma verificação completa anterior, essa etapa relia todas as conversas e só salvava o progresso
+no fim), então o envio podia nunca ser alcançado. Correção: verificação curta (~1,5 s; 6 s em segundo plano) sem
+espera, envio no horário com aviso, progresso salvo por página, confirmações e relatório em paralelo e primeiro,
+trava de 45 s e marca de início de cada execução (`operacional-critico-inicio`) para o painel acusar execuções
+cortadas ("Execuções cortadas") e se rodaram em segundo plano.
+
 ## 2. Visão geral
 
 ```
@@ -127,8 +137,10 @@ Módulo puro `operacional/tarefas.ts` e gravação em `operacional/tarefas.serve
 - Verificação da fila no horário (`verificarAlteradasDesde`): só as conversas alteradas (`updated_at` ou
   `last_message_at`) desde a marca verificada. Conversa sem alteração não tem pedido novo. A passagem completa
   continua no monitor, de onde parou, e uma nova só começa 6 h depois da última terminada (`manterReconciliacao`).
-- Sem verificação completa, espera no máximo 10 min depois do horário e sai avisando que a lista não pôde ser
-  validada. "Não há clientes aguardando" só com verificação completa e sem falhas.
+- Desde 30/11/2026 o relatório **não espera** a verificação: ela tem ~1,5 s dentro da chamada do agendador (6 s em
+  segundo plano) e o relatório sai no horário de qualquer jeito; sem verificação completa, avisa que a lista não pôde
+  ser validada. "Não há clientes aguardando" só com verificação completa e sem falhas. A verificação avança um pouco
+  a cada execução (parte `fila-fernando` da camada), com o progresso salvo a cada página.
 - Lista: todas as pendências abertas (aguardando ou em atendimento), inclusive de dias anteriores, da mais antiga
   para a mais recente. Saem só quando a equipe responde de fato ou marca Respondido/Concluir
   (`marcarEncaminhamento`). O envio do relatório nunca muda o status.

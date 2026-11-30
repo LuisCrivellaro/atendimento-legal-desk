@@ -11,14 +11,14 @@ import { authenticateCronRequest } from '@/integrations/supabase/cron-auth';
  * segundos e cancelava o monitor no meio (as últimas etapas, como o relatório do Fernando, nunca rodavam). Orçamento
  * total abaixo do limite de ~30 s do `waitUntil`. As rotas antigas continuam respondendo sem agendamento próprio.
  */
-async function trabalhoMonitor(request: Request) {
+async function trabalhoMonitor(request: Request, segundoPlano: boolean) {
   const comeco = Date.now();
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
   const { ORCAMENTO_SEGUNDO_PLANO_MS } = await import('@/lib/atendimento/operacional/segundo-plano');
   let critica: { ok: boolean; falhas: string[] } | { ignorado: string } | { erro: string };
   try {
     const { executarCamadaOperacional } = await import('@/lib/atendimento/operacional/camada.server');
-    const r = await executarCamadaOperacional(supabaseAdmin, new Date(), { origem: 'monitor' });
+    const r = await executarCamadaOperacional(supabaseAdmin, new Date(), { origem: 'monitor', segundoPlano });
     critica = 'ignorado' in r ? { ignorado: r.ignorado } : { ok: r.ok, falhas: r.historico[0]?.falhas ?? [] };
   } catch (e) {
     console.error('Automações críticas falharam', e);
@@ -50,8 +50,12 @@ async function trabalhoMonitor(request: Request) {
 export const Route = createFileRoute('/api/public/atendimento/monitorar-ana')({ server: { handlers: { POST: async ({ request }) => {
   const failure = await authenticateCronRequest(request);
   if (failure) return failure;
-  const { executarDepoisDeResponder } = await import('@/lib/atendimento/operacional/segundo-plano');
-  if (executarDepoisDeResponder(request, () => trabalhoMonitor(request), 'Monitor da Anne')) return Response.json({ aceito: true, segundoPlano: true }, { status: 202 });
-  try { return Response.json(await trabalhoMonitor(request)); }
+  const { waitUntilDaRequisicao } = await import('@/lib/atendimento/operacional/segundo-plano');
+  const waitUntil = waitUntilDaRequisicao(request);
+  if (waitUntil) {
+    waitUntil(trabalhoMonitor(request, true).catch((e: unknown) => { console.error('Monitor da Anne falhou em segundo plano', e); }));
+    return Response.json({ aceito: true, segundoPlano: true }, { status: 202 });
+  }
+  try { return Response.json(await trabalhoMonitor(request, false)); }
   catch (e) { console.error('Monitor da Ana falhou', e); return Response.json({ error: 'Monitor indisponível' }, { status: 503 }); }
 } } } });

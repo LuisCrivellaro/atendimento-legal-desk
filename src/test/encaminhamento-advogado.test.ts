@@ -402,17 +402,16 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(enviar).toHaveBeenCalledOnce();
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'falhou', definitiva: true });
   });
-  it('verificação da fila não terminou: espera no máximo 10 min depois do horário e sai avisando (nunca "nenhum cliente")', async () => {
+  it('verificação da fila não terminou: o relatório sai no horário assim mesmo, avisando (nunca "nenhum cliente") — 30/11/2026', async () => {
     const NOVE = new Date('2026-11-26T12:00:00Z');
     const b = bancoFalso([]);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     const incompleta = async () => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação das conversas alteradas não terminou a tempo' });
-    expect(await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 5 * 60000), { enviar, reconciliar: incompleta })).toMatchObject({ aguardandoVerificacao: 1 });
-    expect(enviar).not.toHaveBeenCalled();
-    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 10 * 60000), { enviar, reconciliar: incompleta });
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: incompleta })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
     expect(enviar).toHaveBeenCalledOnce();
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar a lista completa/);
     expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/não há clientes aguardando/);
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
   it('destinatário exclusivo: número de contato de cliente é bloqueado; configuração própria troca o destino', async () => {
     const bloqueio = bancoFalso([casoPendente('a', '5511991737442')]);
@@ -429,11 +428,11 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
   it('roda na camada operacional crítica (job de 1 min e monitor de 5 min, servidor, sem navegador)', () => {
     const camada = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/operacional/camada.server.ts'), 'utf8');
     expect(camada).toMatch(/nome: 'relatorio-fernando'/);
-    expect(camada).toMatch(/enviarRelatoriosAdvogado\(db, agora, opcoes\.relatorio\)/);
+    expect(camada).toMatch(/enviarRelatoriosAdvogado\(db, agora, \{ limiteVerificacaoMs/);
     for (const rota of ['automacoes-operacionais', 'monitorar-ana']) {
       const fonte = readFileSync(path.join(process.cwd(), `src/routes/api/public/atendimento/${rota}.ts`), 'utf8');
       expect(fonte).toMatch(/executarCamadaOperacional\(supabaseAdmin/);
-      expect(fonte).toMatch(/executarDepoisDeResponder\(request/);
+      expect(fonte).toMatch(/waitUntilDaRequisicao\(request\)/);
     }
   });
 });

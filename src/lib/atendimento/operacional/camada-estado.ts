@@ -3,6 +3,22 @@ import type { EstadoInstancia } from './provedor';
 /** Formato do estado da camada operacional crítica (puro: usado pelo servidor e pelo painel). Sem dado de cliente. */
 export const ID_CAMADA = 'operacional-critico';
 export const ID_TRAVA_CAMADA = 'operacional-critico-trava';
+/** Marca de início de cada execução (gravada antes do trabalho): revela execuções cortadas pelo agendador. */
+export const ID_INICIO_CAMADA = 'operacional-critico-inicio';
+export interface InicioCamada { em: string; origem: OrigemCamada; segundoPlano: boolean }
+
+/**
+ * Execuções começam e não terminam: o último início está mais de 6 min à frente da última execução concluída (ou
+ * nenhuma terminou, 1 min depois de começar). Sinal de que o agendador corta a chamada antes do fim. A folga de
+ * 6 min evita alarme durante uma execução normal em andamento (inclusive com o monitor de 5 min).
+ */
+export function execucaoCortada(inicio: Pick<InicioCamada, 'em'> | undefined | null, e: Pick<EstadoCamada, 'ultimaExecucao'> | undefined | null, agora = new Date()): boolean {
+  const i = Date.parse(inicio?.em ?? '');
+  if (!Number.isFinite(i)) return false;
+  const fim = Date.parse(e?.ultimaExecucao ?? '');
+  if (!Number.isFinite(fim)) return agora.getTime() - i > 60000;
+  return i - fim > 6 * 60000;
+}
 
 export type OrigemCamada = 'minuto' | 'monitor' | 'manual';
 export type ValorResumo = string | number | boolean | Record<string, number>;
@@ -10,6 +26,8 @@ export interface ResultadoParte { ok: boolean; duracaoMs: number; resumo?: Recor
 export interface EstadoCamada {
   ultimaExecucao: string;
   origem: OrigemCamada;
+  /** A última execução rodou em segundo plano (`waitUntil`) ou dentro da chamada do agendador. */
+  segundoPlano?: boolean | undefined;
   duracaoMs: number;
   ok: boolean;
   partes: Record<string, ResultadoParte>;
@@ -20,7 +38,7 @@ export interface EstadoCamada {
 }
 
 export const ROTULO_PARTE: Record<string, string> = {
-  confirmacoes: 'Confirmações 40 min antes', 'relatorio-fernando': 'Relatório do Fernando', manutencao: 'Recibos e remarcações', whatsapp: 'Conexão do WhatsApp',
+  confirmacoes: 'Confirmações 40 min antes', 'relatorio-fernando': 'Relatório do Fernando', manutencao: 'Recibos e remarcações', 'fila-fernando': 'Verificação da fila do Fernando', whatsapp: 'Conexão do WhatsApp',
 };
 
 /** Intervalo esperado entre execuções: 1 min com o job dedicado; 5 min só com o monitor. */

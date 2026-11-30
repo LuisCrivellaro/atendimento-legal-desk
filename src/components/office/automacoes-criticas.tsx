@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { camadaAtrasada, intervaloEsperadoMin, proximaExecucao, ROTULO_PARTE, ultimaAgendada } from '@/lib/atendimento/operacional/camada-estado';
+import { camadaAtrasada, execucaoCortada, intervaloEsperadoMin, proximaExecucao, ROTULO_PARTE, ultimaAgendada } from '@/lib/atendimento/operacional/camada-estado';
 import { ROTULO_STATUS_TAREFA, type StatusTarefa } from '@/lib/atendimento/operacional/tarefas';
 import { enviarTesteAutomacao, executarAutomacoesAgora, lerAutomacoesCriticas } from '@/lib/atendimento/operacional/automacoes.functions';
 
@@ -41,6 +41,7 @@ export function AutomacoesCriticasPanel() {
   const d = q.data;
   const c = d?.camada ?? null;
   const atrasada = d ? camadaAtrasada(c, new Date(d.agora)) : false;
+  const cortada = d ? execucaoCortada(d.inicio, c, new Date(d.agora)) : false;
   const falhas = c ? Object.entries(c.partes).filter(([, p]) => !p.ok) : [];
   const zap = c?.whatsapp?.estado;
   const minuto = c?.porOrigem?.minuto;
@@ -54,17 +55,18 @@ export function AutomacoesCriticasPanel() {
           <p className="text-xs text-muted-foreground">Rodam no servidor, sem o sistema aberto e independentes da Anne conversacional · atualiza a cada minuto</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {d && <Badge variant={atrasada ? 'destructive' : falhas.length || zap === 'desconectado' ? 'warning' : 'success'}>{atrasada ? 'Parada' : falhas.length || zap === 'desconectado' ? 'Com falhas' : 'Funcionando'}</Badge>}
+          {d && <Badge variant={atrasada || cortada ? 'destructive' : falhas.length || zap === 'desconectado' ? 'warning' : 'success'}>{atrasada ? 'Parada' : cortada ? 'Execuções cortadas' : falhas.length || zap === 'desconectado' ? 'Com falhas' : 'Funcionando'}</Badge>}
           <Button size="sm" variant="outline" disabled={agora.isPending || !d} onClick={() => agora.mutate()}><Play />{agora.isPending ? 'Executando…' : 'Executar agora'}</Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-5 pt-4 text-sm">
         {!d ? <p className="text-muted-foreground">Carregando…</p> : <>
-          {(atrasada || zap === 'desconectado' || d.canal.whatsapp !== 'ultramsg') && (
+          {(atrasada || cortada || zap === 'desconectado' || d.canal.whatsapp !== 'ultramsg') && (
             <div role="alert" className="flex gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-destructive-soft-foreground">
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
               <ul className="space-y-1">
                 {atrasada && <li><strong className="font-semibold">{ultimaAgendada(c) ? `O agendador não chama as automações críticas desde ${fmt(ultimaAgendada(c))}.` : 'Nenhum agendador chamou as automações críticas ainda.'}</strong> Confira no Lovable (More → Database → Manage → Jobs) se os jobs de <code>/api/public/atendimento/automacoes-operacionais</code> (1 min) e <code>monitorar-ana</code> (5 min) estão ativos. "Executar agora" roda uma vez, mas não substitui o agendador.</li>}
+                {cortada && <li><strong className="font-semibold">Execuções começam e não terminam (última iniciada {fmt(d.inicio?.em)}, {d.inicio?.segundoPlano ? 'em segundo plano' : 'dentro da chamada do agendador'}).</strong> O agendador está cortando a chamada antes do fim. Envios já reservados são conferidos e retomados na execução seguinte.</li>}
                 {zap === 'desconectado' && <li><strong className="font-semibold">WhatsApp desconectado no UltraMsg ({c?.whatsapp?.bruto}).</strong> Confirmações e relatório não saem até reconectar; as tarefas ficam em nova tentativa.</li>}
                 {d.canal.whatsapp !== 'ultramsg' && <li><strong className="font-semibold">WhatsApp desligado no Manager.</strong> Nada é enviado aos clientes nem ao Fernando.</li>}
               </ul>
@@ -72,7 +74,7 @@ export function AutomacoesCriticasPanel() {
           )}
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
             <div><dt className="text-2xs text-muted-foreground">Agendador</dt><dd className="font-medium">{minuto && intervaloEsperadoMin(c, new Date(d.agora)) === 1 ? `Job de 1 min ativo (último ${hora(minuto)})` : c?.porOrigem?.monitor ? `Só o monitor de 5 min (último ${hora(c.porOrigem.monitor)})` : c?.porOrigem?.manual ? `Nenhum job detectado; só execução manual (${hora(c.porOrigem.manual)})` : 'Nenhuma execução registrada'}</dd></div>
-            <div><dt className="text-2xs text-muted-foreground">Última execução</dt><dd className="font-medium tabular-nums">{fmt(c?.ultimaExecucao)}{c ? ` · ${(c.duracaoMs / 1000).toFixed(1)} s` : ''}</dd></div>
+            <div><dt className="text-2xs text-muted-foreground">Última execução concluída</dt><dd className="font-medium tabular-nums">{fmt(c?.ultimaExecucao)}{c ? ` · ${(c.duracaoMs / 1000).toFixed(1)} s · ${c.segundoPlano ? 'segundo plano' : 'dentro da chamada'}` : ''}</dd></div>
             <div><dt className="text-2xs text-muted-foreground">Próxima prevista</dt><dd className="font-medium tabular-nums">{fmt(proximaExecucao(c, new Date(d.agora)))}</dd></div>
             <div><dt className="text-2xs text-muted-foreground">WhatsApp (UltraMsg)</dt><dd className="font-medium">{zap === 'conectado' ? 'Conectado' : zap === 'desconectado' ? 'Desconectado' : zap === 'carregando' ? 'Conectando' : c?.whatsapp ? `Não confirmado (${c.whatsapp.bruto})` : 'Não verificado'}{c?.whatsapp ? ` · ${hora(c.whatsapp.verificadoEm)}` : ''}</dd></div>
             <div><dt className="text-2xs text-muted-foreground">Anne conversacional</dt><dd className="font-medium">{d.canal.anneConversacional ? 'Ligada' : 'Desligada'} <span className="font-normal text-muted-foreground">(não afeta estas automações)</span></dd></div>

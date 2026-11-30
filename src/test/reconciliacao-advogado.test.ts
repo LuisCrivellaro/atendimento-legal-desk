@@ -220,12 +220,10 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
     expect(enviar.mock.calls[0]?.[1]).toBe('Olá, Fernando! No momento, não há clientes aguardando retorno. ✅');
   });
-  it('falha na consulta do histórico: espera e tenta de novo; no fim da janela avisa que não validou (nunca "nenhum")', async () => {
+  it('falha na consulta do histórico: o relatório sai no horário avisando que não validou (nunca "nenhum")', async () => {
     const b = banco([resolvidaDe('bbb')], { falharCasos: true });
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
-    expect(await enviarRelatoriosAdvogado(b.db, AGORA, { enviar })).toMatchObject({ aguardandoVerificacao: 1 });
-    expect(enviar).not.toHaveBeenCalled();
-    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-27T13:50:00Z'), { enviar }); // 10:50: faltam 10 min para fechar
+    expect(await enviarRelatoriosAdvogado(b.db, AGORA, { enviar })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
     expect(enviar).toHaveBeenCalledTimes(1);
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar a lista completa/);
     expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/não há clientes aguardando/);
