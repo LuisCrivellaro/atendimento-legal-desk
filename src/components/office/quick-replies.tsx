@@ -17,17 +17,20 @@ type C = Pick<Conversa, 'nome' | 'atendimento' | 'documentos'>;
 /** Linha de sugestões acima da caixa de mensagem (aparece com a caixa vazia). */
 export function QuickReplyBar({ replies, c, onPick, onOpenAll }: { replies: QuickReply[]; c: C; onPick: (r: QuickReply) => void; onOpenAll: () => void }) {
   if (!replies.length) return null;
+  // As sugestões rolam na horizontal; "Todas as mensagens" fica fixo à direita, sem ser cortado pela rolagem.
   return (
-    <div aria-label="Respostas sugeridas" className="flex items-center gap-1.5 overflow-x-auto px-3 pt-1.5 [scrollbar-width:none]">
-      {replies.map((r) => (
-        <Hint key={r.id} label={fillReply(r.texto, c)}>
-          <button type="button" onClick={() => onPick(r)} className="h-7 shrink-0 rounded-full border border-border-strong bg-card px-3 text-xs text-foreground transition-colors duration-150 hover:border-turquoise-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {r.titulo}
-          </button>
-        </Hint>
-      ))}
-      <button type="button" onClick={onOpenAll} className="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <MessageSquareText className="size-3.5" />Todas as mensagens<ChevronRight className="size-3" />
+    <div role="group" aria-label="Respostas sugeridas" className="flex items-center gap-1 px-3 pt-1">
+      <div className="attendance-sugestoes flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 pr-6 [scrollbar-width:none]">
+        {replies.map((r) => (
+          <Hint key={r.id} label={fillReply(r.texto, c)}>
+            <button type="button" onClick={() => onPick(r)} className="h-7 shrink-0 whitespace-nowrap rounded-full border border-border-strong bg-card px-3 text-xs text-foreground transition-colors duration-150 hover:border-turquoise-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {r.titulo}
+            </button>
+          </Hint>
+        ))}
+      </div>
+      <button type="button" onClick={onOpenAll} className="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <MessageSquareText aria-hidden="true" className="size-3.5" />Todas as mensagens<ChevronRight aria-hidden="true" className="size-3" />
       </button>
     </div>
   );
@@ -86,14 +89,14 @@ export function QuickReplyPanel({ open, onOpenChange, replies, c, onPick, onEdit
       <PopoverContent side="top" align="start" className="w-[400px] max-w-[95vw] p-0" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).querySelector('input')?.focus(); }}>
         <div className="border-b p-2">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Buscar mensagem pronta" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={keys} placeholder="Buscar por nome, texto ou atalho" className="h-8 pl-8 text-xs" />
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" name="busca-mensagem-pronta" autoComplete="off" aria-label="Buscar mensagem pronta" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={keys} placeholder="Buscar por nome, texto ou atalho…" className="h-9 pl-8 text-sm md:text-sm [&::-webkit-search-cancel-button]:hidden" />
           </div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div role="group" aria-label="Categorias" className="mt-2 flex flex-wrap gap-1">
             {(['Todas', ...REPLY_CATEGORIES] as const).map((k) => {
               const n = k === 'Todas' ? replies.length : counts(k);
               if (!n && k !== 'Todas') return null;
-              return <button key={k} type="button" onClick={() => setCat(k)} className={cn('shrink-0 rounded-full px-2 py-0.5 text-2xs', cat === k ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>{k} <span className="opacity-70">{n}</span></button>;
+              return <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)} className={cn('inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-2xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', cat === k ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>{k} <span className="tabular-nums opacity-75">{n}</span></button>;
             })}
           </div>
         </div>
@@ -103,11 +106,11 @@ export function QuickReplyPanel({ open, onOpenChange, replies, c, onPick, onEdit
             <div key={r.id} data-index={i} onMouseEnter={() => setActive(i)} className={cn('group flex items-start gap-1 px-1', i === active && 'bg-secondary')}>
               <button type="button" onClick={() => onPick(r)} className="min-w-0 flex-1 px-2 py-2 text-left focus-visible:outline-none">
                 <span className="flex items-baseline gap-2">
-                  <span className="truncate text-xs font-medium">{r.titulo}</span>
+                  <span className="min-w-0 flex-1 text-xs font-medium">{r.titulo}</span>
                   <span className="shrink-0 font-mono text-2xs text-muted-foreground">/{r.atalho}</span>
-                  {cat === 'Todas' && !query && <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{r.categoria}</span>}
+                  {cat === 'Todas' && !query && <span className="shrink-0 text-2xs text-muted-foreground">{r.categoria}</span>}
                 </span>
-                <span className="mt-0.5 line-clamp-2 block text-2xs leading-snug text-muted-foreground">{fillReply(r.texto, c)}</span>
+                <span className="mt-0.5 line-clamp-2 text-2xs leading-snug text-muted-foreground">{fillReply(r.texto, c)}</span>
               </button>
               <Hint label="Editar mensagem">
                 <Button size="icon" variant="ghost" className="mt-1.5 size-7 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Editar ${r.titulo}`} onClick={() => onEdit(r)}><Pencil className="size-3.5" /></Button>

@@ -9,7 +9,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
+        // Desativado em cinza (e não turquesa a 50%), para não parecer um botão disponível de outra cor.
+        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover disabled:bg-graphite-200 disabled:text-graphite-600 disabled:opacity-100 disabled:shadow-none",
         destructive: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90",
         outline:
           "border border-border-strong bg-card shadow-xs hover:border-turquoise-200 hover:bg-accent hover:text-accent-foreground",

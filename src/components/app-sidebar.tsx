@@ -29,6 +29,17 @@ import {
 
 type Item = { title: string; url: string; icon: typeof Compass };
 
+// O que cada contador do menu conta (mesmas regras de buildAssessor/replyQueue). Aparece na dica do menu recolhido e
+// no texto para leitor de tela, para o número não ficar sem significado.
+const CONTADOR: Record<string, (n: number) => string> = {
+  "/": (n) => (n === 1 ? "1 prazo fatal vencido ou em até 7 dias" : `${n} prazos fatais vencidos ou em até 7 dias`),
+  "/atendimento": (n) => (n === 1 ? "1 conversa aguardando resposta" : `${n} conversas aguardando resposta`),
+  "/producao": (n) => (n === 1 ? "1 caso em coleta ou produção" : `${n} casos em coleta ou produção`),
+  "/auditoria": (n) => (n === 1 ? "1 caso em auditoria" : `${n} casos em auditoria`),
+  "/protocolo": (n) => (n === 1 ? "1 caso aguardando autuação ou protocolo" : `${n} casos aguardando autuação ou protocolo`),
+  "/andamentos": (n) => (n === 1 ? "1 movimentação nova" : `${n} movimentações novas`),
+};
+
 // Grupos do menu. "Fluxo do caso" segue a ordem real de trabalho do escritório e ganha a linha que liga as etapas.
 const groups: { label?: string; flow?: boolean; restrito?: boolean; items: Item[] }[] = [
   { items: [{ title: "Painel", url: "/", icon: Compass }] },
@@ -76,13 +87,14 @@ export function AppSidebar({ badges = {}, podeContencioso = false }: { badges?: 
                   const n = badges[i.url] ?? 0;
                   // O Painel conta prazos fatais (crítico); os demais, itens aguardando a etapa.
                   const critico = i.url === "/";
+                  const descricao = n > 0 ? (CONTADOR[i.url]?.(n) ?? String(n)) : "";
                   return (
                     <SidebarMenuItem key={i.url}>
-                      <SidebarMenuButton asChild isActive={path === i.url} tooltip={n > 0 ? `${i.title} · ${n}` : i.title}>
+                      <SidebarMenuButton asChild isActive={path === i.url} tooltip={n > 0 ? `${i.title} · ${descricao}` : i.title}>
                         <Link to={i.url} onClick={() => isMobile && setOpenMobile(false)}>
                           <i.icon />
                           <span>{i.title}</span>
-                          {n > 0 && <span className="sr-only"> ({n})</span>}
+                          {n > 0 && <span className="sr-only"> ({descricao})</span>}
                         </Link>
                       </SidebarMenuButton>
                       {n > 0 && (

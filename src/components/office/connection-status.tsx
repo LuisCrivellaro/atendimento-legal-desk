@@ -1,15 +1,103 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plug, RefreshCw, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { action } from './shared';
-import { connectionCatalog } from '@/lib/integration-status';
-import { readConnectionStatus, checkConnection, testProjurisRead } from '@/lib/integration-status.functions';
+import { connectionCatalog, type ConnectionId } from '@/lib/integration-status';
+import { checkConnection, testProjurisRead } from '@/lib/integration-status.functions';
 import { dataHoraCurta } from '@/lib/atendimento';
 import { importarConversasWhatsApp } from '@/lib/atendimento/importar-whatsapp.functions';
+import { cn } from '@/lib/utils';
+import { EstadoServico, type EstadoServicoTipo } from './blocos';
+import { CHAVE_VERIFICACOES, estadoAcesso, fmt, hora, useConexoes, useLinhasVisaoGeral, useVerificacoes, type Verificacao, type Verificacoes } from './integracoes-estado';
+
+// Integrações como central de monitoramento (refinamento de 01/12/2026): visão geral no topo, com uma linha por serviço,
+// o estado lido agora do servidor e a última verificação; depois os blocos detalhados. As leituras e as regras de cada
+// linha estão em integracoes-estado.ts.
+
+const ORDEM_CONTAGEM: [EstadoServicoTipo, string, string][] = [
+  ['falha', 'com falha', 'com falha'], ['atencao', 'requer atenção', 'requerem atenção'], ['desconectado', 'desconectado', 'desconectados'],
+  ['desativado', 'desativado', 'desativados'], ['sincronizando', 'em sincronização', 'em sincronização'], ['nao-verificado', 'não verificado', 'não verificados'],
+  ['operacional', 'operacional', 'operacionais'], ['simulado', 'simulado', 'simulados'], ['carregando', 'carregando', 'carregando'],
+];
+// Colunas pela largura do próprio bloco (consulta de contêiner), não da tela: com o menu aberto em 768px o bloco é estreito.
+const colunas = '@2xl:grid-cols-[minmax(9rem,13rem)_minmax(8rem,11rem)_minmax(12rem,1fr)_6.5rem]';
+
+/** Visão geral de Integrações: uma linha por serviço com o estado real e a última verificação. */
+export function VisaoGeralIntegracoes() {
+  const { linhas, atualizar, atualizando, lidoEm } = useLinhasVisaoGeral();
+  const grupos = [...new Set(linhas.map(l => l.grupo))];
+  const contagem = ORDEM_CONTAGEM.map(([e, um, varios]) => ({ e, n: linhas.filter(l => l.estado === e).length, um, varios })).filter(x => x.n > 0);
+  const irPara = (id: string) => (ev: MouseEvent<HTMLAnchorElement>) => {
+    const alvo = document.getElementById(id);
+    if (!alvo) return;
+    ev.preventDefault();
+    const reduzir = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    alvo.scrollIntoView({ behavior: reduzir ? 'auto' : 'smooth', block: 'start' });
+  };
+  return (
+    <section aria-labelledby="visao-geral-titulo" className="superficie @container mb-6 overflow-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+        <div className="min-w-0">
+          <h2 id="visao-geral-titulo" className="section-title">Visão geral</h2>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1" aria-live="polite">{contagem.map(x => <EstadoServico key={x.e} estado={x.e} rotulo={`${x.n} ${x.n === 1 ? x.um : x.varios}`} />)}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {lidoEm > 0 && <span className="text-2xs tabular-nums text-muted-foreground">Lido às {hora(new Date(lidoEm).toISOString())}</span>}
+          <Button size="sm" variant="outline" disabled={atualizando} title="Lê de novo o estado gravado; não executa nenhuma automação" onClick={() => void atualizar()}><RefreshCw className={atualizando ? 'animate-spin' : ''} />Atualizar</Button>
+        </div>
+      </header>
+      <div aria-hidden="true" className={cn('hidden gap-x-4 border-b bg-surface-subtle px-4 py-2 text-2xs font-medium text-muted-foreground @2xl:grid', colunas)}>
+        <span>Serviço</span><span>Estado</span><span>Detalhe</span><span className="text-right">Última verificação</span>
+      </div>
+      {grupos.map((g, i) => (
+        <div key={g} role="group" aria-labelledby={`visao-geral-grupo-${i}`}>
+          <h3 id={`visao-geral-grupo-${i}`} className="border-b bg-surface-subtle px-4 py-1.5 text-2xs font-semibold text-graphite-700">{g}</h3>
+          <ul className="divide-y border-b last:border-b-0">
+            {linhas.filter(l => l.grupo === g).map(l => (
+              <li key={l.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-2 @2xl:items-center @2xl:gap-x-4', colunas, l.estado === 'falha' && 'bg-destructive-soft/60')}>
+                <a href={`#${l.alvo}`} onClick={irPara(l.alvo)} className="min-w-0 rounded-sm text-sm font-medium text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{l.servico}</a>
+                <EstadoServico estado={l.estado} rotulo={l.rotulo} className="justify-self-end @2xl:justify-self-start" />
+                <span className="col-span-2 min-w-0 break-words text-xs text-muted-foreground @2xl:col-span-1">{l.detalhe ?? (l.estado === 'carregando' ? 'Lendo o estado…' : '')}</span>
+                <span className="col-span-2 text-2xs tabular-nums text-muted-foreground @2xl:col-span-1 @2xl:text-right"><span className="@2xl:sr-only">Última verificação: </span>{l.em ? fmt(l.em) : '—'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ---------- Acesso aos serviços (detalhe) ----------
+
 export function ConnectionStatusPage(){
- const read=useServerFn(readConnectionStatus);const check=useServerFn(checkConnection);const testRead=useServerFn(testProjurisRead);const [leitura,setLeitura]=useState<Awaited<ReturnType<typeof testProjurisRead>>|null>(null);const query=useQuery({queryKey:['connection-status'],queryFn:()=>read()});const [busy,setBusy]=useState('');const importar=useServerFn(importarConversasWhatsApp);const [imp,setImp]=useState<Awaited<ReturnType<typeof importarConversasWhatsApp>>|null>(null);const [results,setResults]=useState<Record<string,{connected:boolean;message:string;checkedAt:string}>>({});
- return <section aria-labelledby="integracoes-servicos"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 id="integracoes-servicos" className="section-title">Acesso aos serviços</h2><p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success"/>Mensagens, assinaturas, cobranças e importações automáticas desativadas</p></div><Button variant="outline" size="sm" onClick={()=>void query.refetch()} disabled={query.isFetching}><RefreshCw className={query.isFetching?'animate-spin':''}/>Atualizar status</Button></div>{query.isPending?<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin"/>Consultando integrações…</p>:query.isError?<p role="alert" className="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-sm text-destructive-soft-foreground">Não foi possível consultar as integrações.</p>:<div className="grid gap-3 lg:grid-cols-2">{connectionCatalog.map(c=>{const status=query.data.services.find(s=>s.id===c.id);const result=results[c.id];return <article key={c.id} className="superficie flex flex-col p-4"><div className="flex items-center justify-between gap-3"><h3 className="text-md font-semibold">{c.name}</h3><Badge variant={result?.connected?'success':status?.credentialsPresent?'secondary':'warning'}>{result?.connected?'Acesso verificado':status?.credentialsPresent?'Credenciais salvas · não verificado':'Aguardando credenciais'}</Badge></div><p className="mt-0.5 text-xs text-muted-foreground">{c.purpose}</p>{status?.missing.map(m=><p key={m} className="mt-1.5 text-2xs text-muted-foreground">Pendente: {m}</p>)}{result&&<p role="status" className={`mt-3 rounded-md border px-3 py-2 text-sm ${result.connected?'border-success-border bg-success-soft text-success-soft-foreground':'border-destructive-border bg-destructive-soft text-destructive-soft-foreground'}`}>{result.message}<span className="mt-0.5 block text-2xs tabular-nums">{dataHoraCurta(result.checkedAt)}</span></p>}{c.id==='projuris'&&leitura&&<div role="status" className="mt-3 space-y-0.5 border-t pt-3 text-sm"><p>Autenticação: {leitura.autenticacao?'funcionou':'falhou'}</p><p>Consulta de pessoas: {leitura.consulta?'funcionou':'falhou'}</p><p>Total de registros: {leitura.total??'não informado'}</p><p>Situação "Ativo": {leitura.ativoEncontrado===null?'não testada':leitura.ativoEncontrado?'encontrada':'não encontrada'}</p>{leitura.erros.map(e=><p key={e.etapa} className="text-destructive">{e.etapa}: {e.tipo}{e.status?` (HTTP ${e.status})`:''}</p>)}{leitura.campos.length>0&&<p className="break-words text-xs text-muted-foreground">Campos: {leitura.campos.join(', ')}</p>}</div>}{c.id==='ultramsg'&&imp&&<p role="status" className="mt-3 border-t pt-3 text-sm">Importadas: {imp.conversas} conversas e {imp.mensagens} mensagens · Falharam: {imp.falhas}{imp.mantidas?` · Mantidas como estão: ${imp.mantidas}`:''} · {Math.min(imp.proximo,imp.total)} de {imp.total} conversas conferidas</p>}<div className="mt-auto flex flex-wrap gap-2 pt-4"><Button size="sm" disabled={!!busy||!query.data.canConnect} onClick={()=>action(`Verificar acesso ${c.name}`,async()=>{setBusy(c.id);try{const r=await check({data:{service:c.id}});setResults(v=>({...v,[c.id]:r}));if(!r.connected)throw new Error(r.message);}finally{setBusy('');}})}>{busy===c.id?<Loader2 className="animate-spin"/>:<Plug/>}Verificar acesso</Button>{c.id==='projuris'&&query.data.canConnect&&<Button variant="secondary" size="sm" disabled={!!busy} onClick={()=>action('Testar leitura ProJuris',async()=>{setBusy('projuris-leitura');try{setLeitura(await testRead());}finally{setBusy('');}})}>{busy==='projuris-leitura'?<Loader2 className="animate-spin"/>:<ShieldCheck/>}Testar leitura</Button>}{c.id==='ultramsg'&&query.data.canConnect&&<Button variant="secondary" size="sm" disabled={!!busy} onClick={()=>action('Importar conversas do WhatsApp',async()=>{setBusy('ultramsg-importar');try{setImp(await importar({data:{inicio:imp?.faltam?imp.proximo:0}}));}finally{setBusy('');}})}>{busy==='ultramsg-importar'?<Loader2 className="animate-spin"/>:<RefreshCw/>}{imp?.faltam?'Importar mais':'Importar conversas do WhatsApp'}</Button>}<Button variant="outline" size="sm" asChild><a href={c.documentation} target="_blank" rel="noopener noreferrer"><ExternalLink/>Documentação</a></Button></div></article>;})}</div>}</section>;
+ const check=useServerFn(checkConnection);const testRead=useServerFn(testProjurisRead);const importar=useServerFn(importarConversasWhatsApp);
+ const qc=useQueryClient();const query=useConexoes();const {data:results}=useVerificacoes();
+ const [leitura,setLeitura]=useState<Awaited<ReturnType<typeof testProjurisRead>>|null>(null);const [busy,setBusy]=useState('');const [imp,setImp]=useState<Awaited<ReturnType<typeof importarConversasWhatsApp>>|null>(null);
+ const guardar=(id:ConnectionId,r:Verificacao)=>qc.setQueryData<Verificacoes>(CHAVE_VERIFICACOES,v=>({...(v??{}),[id]:r}));
+ const dados=query.data;
+ return <section id="acesso-servicos" aria-labelledby="integracoes-servicos" className="mb-6 scroll-mt-20">
+  <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 id="integracoes-servicos" className="section-title">Acesso aos serviços</h2><p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success"/>Mensagens, assinaturas, cobranças e importações automáticas desativadas</p></div><Button variant="outline" size="sm" onClick={()=>void query.refetch()} disabled={query.isFetching}><RefreshCw className={query.isFetching?'animate-spin':''}/>Atualizar status</Button></div>
+  {query.isPending?<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin"/>Consultando integrações…</p>
+  :query.isError||!dados?<div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-sm text-destructive-soft-foreground">Não foi possível consultar as integrações.<Button size="sm" variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()}><RefreshCw className={query.isFetching?'animate-spin':''}/>Tentar novamente</Button></div>
+  :<ul className="superficie divide-y">{connectionCatalog.map(c=>{const status=dados.services.find(s=>s.id===c.id);const result=results[c.id];
+   // A verificação do UltraMsg ainda não existe no servidor (responde sempre que aguarda autenticação segura): a mensagem
+   // aparece abaixo, mas o estado continua o das credenciais, sem virar "falha".
+   const e=estadoAcesso(status,c.id==='ultramsg'&&result&&!result.connected?undefined:result);return <li key={c.id} className="px-4 py-3">
+   <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <div className="min-w-0 flex-1 basis-60"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-sm font-semibold" translate="no">{c.name}</h3><EstadoServico estado={e.estado} rotulo={e.rotulo}/></div><p className="mt-0.5 text-xs text-muted-foreground">{c.purpose}</p>{!!status?.missing.length&&<p className="mt-1 text-2xs text-muted-foreground">Pendente: {status.missing.join(' · ')}</p>}</div>
+    <div className="flex flex-wrap items-center gap-2">
+     <Button variant="outline" size="sm" disabled={!!busy||!dados.canConnect} title={dados.canConnect?undefined:'Verificação reservada à advogada sênior ou administração'} onClick={()=>action(`Verificar acesso ${c.name}`,async()=>{setBusy(c.id);try{const r=await check({data:{service:c.id}});guardar(c.id,r);if(!r.connected)throw new Error(r.message);}finally{setBusy('');}})}>{busy===c.id?<Loader2 className="animate-spin"/>:<Plug/>}Verificar acesso</Button>
+     {c.id==='projuris'&&dados.canConnect&&<Button variant="outline" size="sm" disabled={!!busy} onClick={()=>action('Testar leitura ProJuris',async()=>{setBusy('projuris-leitura');try{setLeitura(await testRead());}finally{setBusy('');}})}>{busy==='projuris-leitura'?<Loader2 className="animate-spin"/>:<ShieldCheck/>}Testar leitura</Button>}
+     {c.id==='ultramsg'&&dados.canConnect&&<Button variant="outline" size="sm" disabled={!!busy} onClick={()=>action('Importar conversas do WhatsApp',async()=>{setBusy('ultramsg-importar');try{setImp(await importar({data:{inicio:imp?.faltam?imp.proximo:0}}));}finally{setBusy('');}})}>{busy==='ultramsg-importar'?<Loader2 className="animate-spin"/>:<RefreshCw/>}{imp?.faltam?'Importar mais':'Importar conversas do WhatsApp'}</Button>}
+     <Button variant="ghost" size="sm" asChild><a href={c.documentation} target="_blank" rel="noopener noreferrer"><ExternalLink/>Documentação<span className="sr-only"> de {c.name} (abre em nova aba)</span></a></Button>
+    </div>
+   </div>
+   {result&&<p role="status" className={`mt-3 rounded-md border px-3 py-2 text-sm ${result.connected?'border-success-border bg-success-soft text-success-soft-foreground':'border-destructive-border bg-destructive-soft text-destructive-soft-foreground'}`}>{result.message}<span className="mt-0.5 block text-2xs tabular-nums">{dataHoraCurta(result.checkedAt)}</span></p>}
+   {c.id==='projuris'&&leitura&&<div role="status" className="mt-3 grid gap-x-6 gap-y-0.5 rounded-md border bg-surface-subtle px-3 py-2 text-sm sm:grid-cols-2"><p>Autenticação: {leitura.autenticacao?'funcionou':'falhou'}</p><p>Consulta de pessoas: {leitura.consulta?'funcionou':'falhou'}</p><p>Total de registros: {leitura.total??'não informado'}</p><p>Situação "Ativo": {leitura.ativoEncontrado===null?'não testada':leitura.ativoEncontrado?'encontrada':'não encontrada'}</p>{leitura.erros.map(e=><p key={e.etapa} className="text-destructive sm:col-span-2">{e.etapa}: {e.tipo}{e.status?` (HTTP ${e.status})`:''}</p>)}{leitura.campos.length>0&&<p className="break-words text-xs text-muted-foreground sm:col-span-2">Campos: {leitura.campos.join(', ')}</p>}</div>}
+   {c.id==='ultramsg'&&imp&&<p role="status" className="mt-3 rounded-md border bg-surface-subtle px-3 py-2 text-sm">Importadas: {imp.conversas} conversas e {imp.mensagens} mensagens · Falharam: {imp.falhas}{imp.mantidas?` · Mantidas como estão: ${imp.mantidas}`:''} · {Math.min(imp.proximo,imp.total)} de {imp.total} conversas conferidas</p>}
+  </li>;})}</ul>}
+ </section>;
 }

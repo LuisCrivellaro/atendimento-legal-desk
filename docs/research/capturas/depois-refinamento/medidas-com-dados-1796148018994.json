@@ -1,0 +1,42 @@
+[
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 859,
+    "alturaMain": 803,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 1123,
+    "alturaMain": 1067,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 1497,
+    "alturaMain": 1441,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 3147,
+    "alturaMain": 3091,
+    "h1": "Andamentos processuais"
+  }
+]

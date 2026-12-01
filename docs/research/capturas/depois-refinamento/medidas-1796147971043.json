@@ -1,0 +1,12 @@
+[
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 390,
+    "altura": 844,
+    "rolagemHorizontal": false,
+    "scrollWidth": 390,
+    "alturaDocumento": 1023,
+    "alturaMain": 967,
+    "h1": "Andamentos processuais"
+  }
+]

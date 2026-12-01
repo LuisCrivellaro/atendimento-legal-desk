@@ -1,0 +1,22 @@
+[
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 768,
+    "alturaMain": 712,
+    "h1": "Atendimento"
+  },
+  {
+    "rota": "/",
+    "largura": 1280,
+    "altura": 720,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1280,
+    "alturaDocumento": 720,
+    "alturaMain": 664,
+    "h1": "Atendimento"
+  }
+]

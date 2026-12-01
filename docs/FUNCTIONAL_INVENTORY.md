@@ -92,6 +92,70 @@ campos com `autocomplete`, aviso de confirmação em tom informativo.
 | Configurações: Meu perfil; Modo das integrações; Conexão n8n (endpoints); Log de auditoria; Integrações preparadas; Outros serviços; Segurança documental | ✅ |
 | Integrações: Monitoramento 24h da Anne (Verificar agora); Migração da agenda (Conferir, Migrar consulta); cartões ProJuris/ZapSign/Mercado Pago/UltraMsg (Verificar acesso, Testar leitura, Importar conversas, Documentação) | ✅ |
 
+## Refinamento de 01/12/2026 (terceira rodada)
+
+Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique) · ❌ regressão. Registro completo em
+`REFINAMENTO_UI_2026-12-01.md`.
+
+### Estrutura global, Painel e fluxo do caso
+
+| Item | Depois |
+|---|---|
+| Menu lateral: páginas, grupos, ordem, regra de acesso do Contencioso, contadores | ✅ iguais; a dica do menu recolhido e o texto para leitor de tela agora dizem o que cada contador conta ("4 conversas aguardando resposta") |
+| Cabeçalho, busca rápida, perfil, Sair | ✅ sem mudança |
+| Botão principal desativado | ✅ cinza (antes turquesa a 50%, parecia disponível) |
+| Barra do caso: busca do cliente + seletor do caso | ⚠️ viraram um controle só (`SeletorCaso`): clicar abre a lista com busca por nome, código e título; o código do atendimento continua ao lado |
+| Barra do caso: fio das 10 etapas | ✅ na mesma linha do seletor a partir de 1280px (barra de ~105px para 56px); ⚠️ na Produção o fio da barra virou texto ("Coleta de documentos · etapa 3 de 10") porque a trilha completa está logo abaixo |
+| Painel: "O que fazer hoje" | ✅ mesmas tarefas e links, agora separadas em "Urgente" (prazo fatal em até 2 dias, aviso prioritário) e "Para hoje", com tipo, cliente, motivo e "Abrir <tela>"; ⚠️ acima de 6 tarefas comuns, as demais ficam em "Ver todas as N tarefas" (as urgentes aparecem sempre) |
+| Painel: 6 indicadores, 3 colunas (prazos fatais, audiências e perícias, retornos de sexta) | ✅; a coluna de prazos fatais mostra também o motivo do prazo; o indicador passou a se chamar "Prazos fatais em 2 dias" (é o que ele conta) |
+| Painel: 3 indicadores, 4 gráficos, filtros, tabela com pendências expansíveis, agenda de prazos | ✅ sob o título "Carteira de casos"; gráficos 16px mais baixos; o gráfico "Prazos vencidos" passou a se chamar "Prazos em aberto" (mostra vencidos e a vencer) |
+| Painel: escopo e hora da atualização, botão atualizar | ✅ "Escritório inteiro · atualizado às 14:28" |
+| Produção: Caso/Quadro | ⚠️ no cabeçalho, à direita do título |
+| Produção: PipelineSync (10 etapas, sincronizado/erro/lançar no ProJuris) | ✅ virou a trilha das etapas com o nome de cada uma e a situação do registro embaixo das concluídas; "erro" agora legível (era um botão desativado quase apagado); abaixo de 1024px, lista em colunas |
+| Produção: área, fase, Salvar, Gerar minuta com IA | ✅ e agora com "Alterações não salvas" quando há texto não salvo e o motivo quando a minuta com IA está travada |
+| Produção: abas Provas e documentos / Fatos e fontes / Petição inicial / Memorial | ✅ com contador de provas recebidas (3/6) e de pendências da minuta |
+| Produção: checklist (Aprovar checklist), 1 Start, análise, classificação, 3 Upload, petição (DOCX, Aprovar minuta, Enviar à auditoria, Visual Law, pendências), memorial (PDF), aviso de saída sem salvar | ✅ sem mudança; o checklist diz por que "Aprovar checklist" está travado |
+| Auditoria: selo, Salvar revisão, Auditoria IA, Validação humana, progresso x/16 | ✅; novo: "Alterações não salvas" ao lado de Salvar revisão e confirmação ao sair da tela sem salvar (o mesmo aviso que a Produção já tinha; antes a revisão digitada se perdia em silêncio) |
+| Auditoria: requisitos da validação humana | ✅ novo bloco recolhível "O que falta para a validação humana" (as mesmas condições que já travavam o botão) |
+| Auditoria: 16 itens (resposta, constatação, providência, localização/fonte), Só pendentes | ✅ campos começam com uma linha e crescem com o texto (item de 111px para ~80px; página de 2198px para ~1830px); contagem por resposta (SIM/NÃO/N/A/PENDENTE) acima da lista |
+| Auditoria: Relatório e fatos novos, "Checklist e relatório PDF" | ⚠️ o botão do PDF subiu para a linha do título "Relatório de revisão" (mesma aba) |
+| Auditoria: Pendências (adicionar, resolver) | ✅ Enter também adiciona |
+| Protocolo: aviso de bloqueio, autuação preliminar (Salvar, Simular), registro externo (CNJ, recibo, data, Confirmação da sênior, Simular vínculo), pacote final, registro de operações | ✅ mesmas travas; o aviso mostra o que já está cumprido e o que falta; cada formulário diz que campo falta; as notas de simulação ganharam ícone para não parecer protocolo real; novo: "Alterações não salvas" e confirmação ao sair sem salvar |
+| Andamentos: indicadores, Todos/Com prazo/Concluídos, Nova, Providência concluída, Avisar o cliente, Registrar andamento, processos do cliente | ✅ lista cronológica com a data à esquerda; abas com contagem; texto longo com prévia de 4 linhas e "Ver texto completo" (texto original intacto); "Concluída" em texto além do ícone |
+
+### Atendimento
+
+| Item | Depois |
+|---|---|
+| Alertas "automações paradas" e "IA pausada" + "Testar a chave e retomar" | ✅ sempre visíveis numa faixa de 49px (antes 126px); ⚠️ o texto completo e o link para Integrações ficam em "Detalhes"; o botão de retomar continua à vista |
+| Título, Canal e Agente, busca (Ctrl+K), filtros, Limpar | ✅; ⚠️ o botão de filtros foi para a linha do título; Ctrl+K e "busca por mensagem" saíram do placeholder para a dica da busca; novo botão "Limpar busca" |
+| Lista única, rolagem infinita, avatares, não lidas, etapas, etiquetas, ícones de modo | ✅ sem mudança de lógica |
+| Cabeçalho da conversa (etapas, modo da Anne, videochamada, ⋯, Trato feito, Próxima, painel) | ✅; ⚠️ "Trato feito" já registrado aparece como ícone verde com dica (antes botão desativado) |
+| Próximo passo | ✅ com o motivo visível |
+| Centro de avisos, mensagens, compositor, mensagens prontas, sugestões | ✅; ⚠️ "⋯" das mensagens da Anne aparece ao passar o mouse ou focar (sempre visível no toque); a conversa continua no fim quando a área muda de tamanho, se a pessoa já estava no fim |
+| Painel do cliente (Cliente, Documentos, Consulta e histórico, ProJuris), redimensionar e recolher | ✅ abas numa linha; ⚠️ "Consulta e histórico" mostra "Consulta" abaixo de 380px (nome inteiro na dica e no leitor de tela); ⚠️ aba Cliente com os dados primeiro e o resumo da IA depois de contrato e pasta |
+| Diálogos (Automações, Canal e Agente, editor de mensagem pronta, anexo, apagar) | ✅ |
+
+### Aprovações, Clientes, Contencioso
+
+| Item | Depois |
+|---|---|
+| Aprovações: notícias processuais (Revisar → Recusar/Corrigir/Aprovar e enviar), indicadores, pendências por advogado, filtros, tabela, diálogo da minuta | ✅; ⚠️ escopo e hora sob o título; o ícone de atualizar virou "Atualizar"; o olho virou "Examinar"; pendências por advogado também filtram a tabela; novo "Limpar filtros"; prazo com etiqueta "Vencido"/"Hoje" |
+| Clientes: Atualizar, Cadastrar, Integração ProJuris, sincronização (cadastros, andamentos), busca, tabela, Ver dados, lista própria (não sênior), ficha | ✅; ⚠️ indicadores da base, nota "Automática…" e histórico de sincronização numa linha recolhível (estado, falhas e os dois botões sempre visíveis) |
+| Processos: Importar/atualizar, Sincronizar históricos, indicadores, falhas, filtros, ordenação, tabela paginada | ✅; ⚠️ período (de/até) e ordenação em "Período e ordenação" (contador e etiquetas removíveis quando ativos); a ordenação também pelos cabeçalhos, com as mesmas opções; ⚠️ polo na célula do cliente e quantidade de andamentos sob a última movimentação; ⚠️ nota técnica em "Sobre a fonte dos dados" |
+| Ficha do processo: linha do tempo, Sincronizar | ✅; ⚠️ indicadores da carteira recolhidos em "Carteira do Contencioso"; novo: falha deste processo e data do histórico |
+| Andamentos processuais | ✅ prévia de 3 linhas e "Ver texto completo" (texto original intacto); etiquetas de intimação/audiência/perícia/prazo pela palavra no texto (decisão da Dra.) |
+
+### Treinamento, Configurações, Integrações
+
+| Item | Depois |
+|---|---|
+| Treinamento: seletor de caso, Salvar versão, Orientações, Não pode dizer, Teste de respostas, Versões (Restaurar como rascunho) | ✅ estado de salvamento sempre visível; Enter adiciona tema; ⚠️ "Restaurar como rascunho" pede confirmação quando há alterações não salvas |
+| Treinamento: instruções operacionais (prévia, ativação, desativação, edição, histórico) | ⚠️ na aba própria "Avisos operacionais" (sempre montada; trocar de aba não apaga o texto); histórico recolhido com a contagem |
+| Configurações: Meu perfil, permissões, Modo das integrações, Outros serviços, Segurança documental | ✅; ⚠️ Segurança documental subiu para o topo, ao lado do perfil |
+| Configurações: Integrações preparadas, Conexão n8n (endpoints), Log de auditoria | ⚠️ recolhidos com resumo real e os botões de atualizar visíveis (Integrações preparadas abre sozinho se a conferência falhar) |
+| Integrações: Automações críticas (Executar agora, Enviar teste, relatório, confirmações), Monitoramento 24h (Verificar agora), Migração da agenda (Conferir, Migrar), acesso aos serviços (Verificar acesso, Testar leitura, Importar conversas, Documentação) | ✅ e nova visão geral no topo (estado real por serviço); ⚠️ lista de serviços do monitor foi para a visão geral; ⚠️ nova ordem dos blocos (acesso aos serviços antes da migração) |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

@@ -1,0 +1,32 @@
+[
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 1250,
+    "alturaMain": 1194,
+    "h1": "Treinamento de IA"
+  },
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 2166,
+    "alturaMain": 2110,
+    "h1": "Configurações"
+  },
+  {
+    "rota": "/",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 1417,
+    "alturaMain": 1361,
+    "h1": "Integrações"
+  }
+]

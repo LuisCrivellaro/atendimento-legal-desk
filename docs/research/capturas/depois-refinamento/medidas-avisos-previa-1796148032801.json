@@ -1,0 +1,12 @@
+[
+  {
+    "rota": "/treinamento",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 1480,
+    "alturaMain": 1424,
+    "h1": "Treinamento de IA"
+  }
+]

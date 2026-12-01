@@ -1,8 +1,11 @@
+import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertTriangle, CheckCircle2, Clock, PauseCircle } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock, PauseCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { dataHoraCurta } from '@/lib/atendimento';
 import { monitorAtrasado, ROTULOS_ETAPA } from '@/lib/atendimento/monitor-estado';
 import { camadaAtrasada, ultimaAgendada } from '@/lib/atendimento/operacional/camada-estado';
@@ -101,10 +104,32 @@ export function AlertaMonitorParado() {
     ? (agendada ? `Confirmações e relatório do Fernando parados desde ${dataHoraCurta(agendada)}` : 'Confirmações e relatório do Fernando ainda não rodaram pelo agendador')
     : monitorParado ? (data.ultimaExecucao ? `Automações da Anne paradas desde ${dataHoraCurta(data.ultimaExecucao)}` : 'Automações da Anne ainda não rodaram no servidor')
       : 'WhatsApp (UltraMsg) desconectado';
+  // Linha curta sempre à vista (o que parou); o texto completo e o caminho para resolver ficam a um clique.
+  const curto = criticaParada ? 'Automações críticas paradas' : monitorParado ? 'Automações da Anne paradas' : 'WhatsApp desconectado';
   return (
-    <div role="alert" className="mx-2 mt-2 flex shrink-0 items-start gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-2.5 py-2 text-xs text-destructive-soft-foreground">
-      <AlertTriangle className="size-4 shrink-0 text-destructive" />
-      <span><span className="font-semibold">{titulo}</span>: {zapCaiu && !criticaParada && !monitorParado ? 'confirmações e relatório não saem até reconectar.' : 'lembretes e confirmações não estão saindo.'} Veja Integrações → Automações críticas.</span>
+    <AlertaCompacto papel="alert" tom="erro" titulo={curto}>
+      <p><span className="font-semibold">{titulo}</span>: {zapCaiu && !criticaParada && !monitorParado ? 'confirmações e relatório não saem até reconectar.' : 'lembretes e confirmações não estão saindo.'} Veja <Link to="/integracoes" className="font-medium underline underline-offset-2 hover:no-underline">Integrações → Automações críticas</Link>.</p>
+    </AlertaCompacto>
+  );
+}
+
+/**
+ * Aviso global no topo da lista do Atendimento: uma linha com o que parou (sempre visível, nunca some sozinho) e o
+ * detalhe a um clique. Ocupa a largura da lista, sem cartão, para não empurrar as conversas.
+ */
+function AlertaCompacto({ papel, tom, titulo, acao, children }: { papel: 'alert' | 'status'; tom: 'erro' | 'alerta'; titulo: string; acao?: ReactNode; children: ReactNode }) {
+  const [aberto, setAberto] = useState(false);
+  const id = useId();
+  const Icone = tom === 'erro' ? AlertTriangle : PauseCircle;
+  return (
+    <div role={papel} className={cn('shrink-0 border-b text-xs', tom === 'erro' ? 'border-destructive-border bg-destructive-soft text-destructive-soft-foreground' : 'border-pending-border bg-pending text-pending-foreground')}>
+      <button type="button" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto(v => !v)} className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors duration-150 hover:bg-graphite-900/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        <Icone aria-hidden="true" className={cn('size-4 shrink-0', tom === 'erro' ? 'text-destructive' : 'text-warning-700')} />
+        <span className="min-w-0 flex-1 font-semibold leading-4">{titulo}</span>
+        <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium leading-4">{aberto ? 'Menos' : 'Detalhes'}<ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform duration-200 motion-reduce:transition-none', aberto && 'rotate-180')} /></span>
+      </button>
+      {acao && <div className="-mt-0.5 px-3 pb-2 pl-9">{acao}</div>}
+      <div id={id} hidden={!aberto} className="space-y-1.5 px-3 pb-2.5 pl-9 leading-5">{children}</div>
     </div>
   );
 }
@@ -129,14 +154,12 @@ export function AlertaPausaIA() {
   });
   const p = data?.pausaIA;
   if (!p) return null;
+  // O botão de retomar fica sempre à vista; o motivo e o que continua funcionando, a um clique.
   return (
-    <div role="status" className="mx-2 mt-2 flex shrink-0 items-start gap-2 rounded-lg border border-pending-border bg-pending px-2.5 py-2 text-xs text-pending-foreground">
-      <PauseCircle className="size-4 shrink-0 text-warning-700" />
-      <div className="min-w-0 space-y-1.5">
-        <p><span className="font-semibold">IA da Anne pausada{p.desde ? ` desde ${dataHoraCurta(p.desde)}` : ''}.</span> {p.motivo}</p>
-        <p>Confirmações, lembretes, cobrança de documentos e reagendamentos continuam. Mensagens novas esperam e são respondidas quando a chave voltar a funcionar (teste automático a cada 5 minutos).</p>
-        {data.podeRetomar && <Button size="sm" variant="outline" disabled={acao.isPending} onClick={() => acao.mutate()}>{acao.isPending ? 'Testando a chave…' : 'Testar a chave e retomar'}</Button>}
-      </div>
-    </div>
+    <AlertaCompacto papel="status" tom="alerta" titulo={`IA da Anne pausada${p.desde ? ` desde ${dataHoraCurta(p.desde)}` : ''}`}
+      acao={data.podeRetomar ? <Button size="sm" variant="outline" disabled={acao.isPending} onClick={() => acao.mutate()}>{acao.isPending ? 'Testando a chave…' : 'Testar a chave e retomar'}</Button> : undefined}>
+      <p>{p.motivo}</p>
+      <p>Confirmações, lembretes, cobrança de documentos e reagendamentos continuam. Mensagens novas esperam e são respondidas quando a chave voltar a funcionar (teste automático a cada 5 minutos).</p>
+    </AlertaCompacto>
   );
 }

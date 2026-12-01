@@ -1,0 +1,62 @@
+[
+  {
+    "rota": "/treinamento",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1147,
+    "alturaMain": 1091,
+    "h1": "Treinamento de IA"
+  },
+  {
+    "rota": "/configuracoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1325,
+    "alturaMain": 1269,
+    "h1": "Configurações"
+  },
+  {
+    "rota": "/integracoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 2893,
+    "alturaMain": 2837,
+    "h1": "Integrações"
+  },
+  {
+    "rota": "/treinamento",
+    "largura": 390,
+    "altura": 844,
+    "rolagemHorizontal": false,
+    "scrollWidth": 390,
+    "alturaDocumento": 1165,
+    "alturaMain": 1109,
+    "h1": "Treinamento de IA"
+  },
+  {
+    "rota": "/configuracoes",
+    "largura": 390,
+    "altura": 844,
+    "rolagemHorizontal": false,
+    "scrollWidth": 390,
+    "alturaDocumento": 1555,
+    "alturaMain": 1499,
+    "h1": "Configurações"
+  },
+  {
+    "rota": "/integracoes",
+    "largura": 390,
+    "altura": 844,
+    "rolagemHorizontal": false,
+    "scrollWidth": 390,
+    "alturaDocumento": 3327,
+    "alturaMain": 3271,
+    "h1": "Integrações"
+  }
+]

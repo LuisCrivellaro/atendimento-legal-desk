@@ -1,0 +1,12 @@
+[
+  {
+    "rota": "/configuracoes",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 2278,
+    "alturaMain": 2222,
+    "h1": "Configurações"
+  }
+]

@@ -54,7 +54,28 @@ design). Pesquisa anterior: `research/` (começar por `research/RESEARCH_SUMMARY
 
 ## Pendências conhecidas
 
-Ver a seção "Pendências" de `REDESIGN_QA.md`.
+Ver a seção "Pendências" de `REDESIGN_QA.md` e "Para a Dra. decidir" de `REFINAMENTO_UI_2026-12-01.md`.
+
+## Refinamento de UI/UX (01/12/2026)
+
+Terceira rodada visual (registro completo em `REFINAMENTO_UI_2026-12-01.md`; matriz em `FUNCTIONAL_INVENTORY.md`,
+seção "Refinamento de 01/12/2026"; padrões em `DESIGN_SYSTEM.md`, "Padrões de bloco"). O essencial para quem continuar:
+
+- Use os padrões de `src/components/office/blocos.tsx` antes de criar outro: `SecaoRecolhivel` (técnico/secundário a um
+  clique), `TextoExpansivel` (texto longo com prévia, texto original intacto), `ListaRequisitos` (por que uma ação está
+  travada, espelhando a regra que trava), `EstadoServico` (estado real com ícone + palavra).
+- Barra do caso: `SeletorCaso` em `shared.tsx` (um controle só para buscar e escolher). `OfficePage` aceita `descricao`,
+  `acoes` e `fio="texto"`.
+- Formulário salvo por botão: `AvisoNaoSalvo` + `useAvisoSemSalvar` (`src/hooks/use-aviso-sem-salvar.ts`).
+- Tarefas do Painel: `buildAssessor` (`src/lib/assessor.ts`) devolve `tipo`, `cliente` e `detalhe` além do `label`;
+  mude os quatro juntos.
+- Integrações: a visão geral lê pelo `office/integracoes-estado.ts` (só leituras, mesmo cache dos blocos). Nunca
+  presumir "operacional"; simulado nunca pode parecer real.
+- Capturas: `node tools/demo-navegador/capturar-telas.mjs <pasta> 1366x768 /rota [--full] [--acao=<js>]` com a demo
+  aberta (ver `tools/demo-navegador/LEIA-ME.md`). Antes/depois desta rodada em `research/capturas/antes-refinamento-1366/`
+  e `research/capturas/depois-refinamento/`.
+- Status em 01/12/2026: testado localmente (tipos ok, 1639/1639 testes, lint sem apontamento novo); **não commitado,
+  não publicado**.
 
 ## Automações críticas da Anne (27–29/11/2026)
 

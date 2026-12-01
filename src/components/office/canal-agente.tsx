@@ -121,10 +121,10 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
       </Cartao>
 
       <Cartao title="Contatos">
-        <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-          <Input aria-label="Nome do contato" placeholder="Nome" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} />
-          <Input aria-label="Número de WhatsApp" placeholder="WhatsApp com DDD" value={form.chatId} onChange={e => setForm({ ...form, chatId: e.target.value })} />
-          <Input aria-label="Telefone fictício" placeholder="Telefone fictício com DDD" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
+        <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+          <Input aria-label="Nome do contato" name="contato-nome" autoComplete="off" placeholder="Nome" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} />
+          <Input aria-label="Número de WhatsApp" name="contato-whatsapp" autoComplete="off" spellCheck={false} placeholder="WhatsApp com DDD" value={form.chatId} onChange={e => setForm({ ...form, chatId: e.target.value })} />
+          <Input aria-label="Telefone fictício" name="contato-telefone-ficticio" type="tel" inputMode="tel" autoComplete="off" placeholder="Telefone fictício com DDD" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
           <Button size="icon" aria-label="Adicionar contato" disabled={!form.chatId.trim() || !form.telefone.trim()} onClick={adicionar}><Plus /></Button>
         </div>
         <div className="divide-y">{(contatos.data ?? []).filter(c => c.canal === canalContato).map(c => <div key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-xs">

@@ -1,6 +1,6 @@
 # Design system do MANAGER ADV (implementado)
 
-Versão do redesenho completo de 27/11/2026. Tudo o que está aqui existe no código: tokens em `src/styles.css`,
+Versão do redesenho completo de 27/11/2026, atualizada no refinamento de 01/12/2026 (`REFINAMENTO_UI_2026-12-01.md`). Tudo o que está aqui existe no código: tokens em `src/styles.css`,
 componentes base em `src/components/ui/`, estrutura em `src/routes/_authenticated/route.tsx`,
 `src/components/app-sidebar.tsx` e `src/components/office/shared.tsx`. A pesquisa e as justificativas da Etapa 02
 estão em `research/DESIGN_SYSTEM.md`; as regras de marca, em `IDENTIDADE_VISUAL.md` (que prevalece).
@@ -94,14 +94,14 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | Atendimento: colunas | Lista e painel do cliente com largura por `--lista-w`/`--painel-w` e `clamp` (a conversa nunca fica abaixo de 420px). Padrão 280/320px, 296/340 a partir de 1440px, 320/360 a partir de 1920px. Alça `AlcaLargura` (`ui/resizable.tsx`): arrastar, setas (16px, 64px com Shift), Home/End, Enter ou duplo clique volta ao padrão; a escolha fica no navegador |
 | Atendimento: avisos | `CentroAvisos` abre recolhido numa linha de 36px ("Precisa de atenção · N" + o aviso mais importante); aberto, até 36vh com rolagem própria. Avisos com `data-critico` ficam sempre visíveis (critério em `REDESIGN_QA.md`) |
 | Atendimento: conversa | Cabeçalho de 56px em uma linha; abaixo de 640px de conversa, "Trato feito" e "Próxima" viram ícone com dica; abaixo de 400px o cabeçalho passa a 2 linhas. Compositor com chips de 28px em linha rolável e campo de 40 a 160px |
-| Página | `PageHeader` (título 24px, `descricao` opcional, ações à direita, sem régua) dentro de `paginaClasse` |
-| Barra do caso | Fixa sob o cabeçalho, 56px + fio das etapas; busca 240px, seletor 288px |
+| Página | `PageHeader` (título 24px, `descricao` opcional, ações à direita, sem régua) dentro de `paginaClasse`. `OfficePage` aceita `descricao` e `acoes` (ex.: Caso/Quadro da Produção) |
+| Barra do caso | Fixa sob o cabeçalho, uma linha de 56px a partir de 1280px: `SeletorCaso` (um só controle com busca por nome, código e título, 320px) + código do atendimento à esquerda e o fio das etapas à direita (480px; 576px a partir de 1536px). Abaixo de 1280px o fio desce para uma segunda linha. `fio="texto"` mostra só "Etapa · n de 10" (Produção, que tem a trilha completa logo abaixo) |
 
 ## Componentes base (`src/components/ui`)
 
 | Componente | Padrão |
 |---|---|
-| `Button` | 36px (`default`), 32px (`sm`, texto 13px), 40px (`lg`), `icon` 36px, `icon-sm` 32px. Raio 6px. Foco com anel de 2px. `outline` com borda `border-strong` e fundo branco |
+| `Button` | 36px (`default`), 32px (`sm`, texto 13px), 40px (`lg`), `icon` 36px, `icon-sm` 32px. Raio 6px. Foco com anel de 2px. `outline` com borda `border-strong` e fundo branco. O principal desativado fica cinza (`graphite-200` / texto `graphite-600`), não turquesa a 50%: antes parecia um botão disponível de outra cor. Quando uma ação principal está travada, a tela diz o motivo ao lado (texto curto ou `ListaRequisitos`) |
 | `Input`, `Textarea`, `SelectTrigger` | 36px, fundo branco, borda `input`, foco = borda turquesa + anel suave |
 | `Badge` | 20px, 12px, suave. Variantes: `default` (info), `secondary` (neutro), `destructive`, `warning`, `success`, `outline` |
 | `Alert` | Fundo suave + borda inteira + ícone. Variantes: `default`, `info`, `warning`, `success`, `destructive` |
@@ -118,6 +118,49 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 - `.faixa-indicadores` com filhos `.indicador` > `.indicador-valor` + `.indicador-rotulo`: indicadores lado a lado
   com divisórias finas, em vez de um cartão por número.
 - `section-title`: título de seção em 15px (sem faixa nem régua).
+
+## Padrões de bloco (refinamento de 01/12/2026)
+
+Em `src/components/office/blocos.tsx`, para mostrar a informação certa no momento certo sem tirar nada da tela:
+
+| Componente | Quando usar |
+|---|---|
+| `SecaoRecolhivel` | Informação técnica ou secundária que precisa continuar a um clique (sincronização, endpoints, filtros avançados, requisitos). Título de 15px com seta, resumo de uma linha quando fechada, ações à direita, animação de altura de 200ms. `superficie={false}` para usar dentro de outro bloco; `manterMontado` para formulários com estado |
+| `TextoExpansivel` | Texto longo (movimentações, andamentos): mostra `linhas` (padrão 3) e "Ver texto completo" só quando o texto passa disso. O texto original fica inteiro no DOM (busca do navegador e leitor de tela) |
+| `ListaRequisitos` | Por que uma ação está travada: cada condição com ícone (cumprido / pendente) + texto. Só mostra; quem trava continua sendo a regra de sempre, e cada item espelha exatamente uma condição dela |
+| `EstadoServico` | Estado real de um serviço com ícone + palavra: operacional, atencao, falha, desconectado, sincronizando, desativado, simulado, carregando, nao-verificado. Nunca presumir "operacional" |
+
+`Empty` (em `shared.tsx`) ganhou `dica` (o próximo passo), `acao` e `compacto` (uma linha, sem moldura, para dentro de
+listas). `Section` aceita `acoes` à direita do título.
+
+Contadores em abas: número de 12px em `muted-foreground` depois do rótulo (`Provas e documentos 3/6`, `Todos 4`), com
+texto equivalente para leitor de tela. Pendência que exige atenção usa a pílula âmbar de 16px.
+
+`SecaoRecolhivel` usa por padrão um `<h2>` em volta do botão (padrão de acordeão); `nivel={3}` dentro de outra seção e
+`nivel={0}` sem cabeçalho. O título tem largura mínima de 14rem: quando título e ações não cabem, as ações descem de linha.
+`Badge` é `<span>` (pode ficar dentro de botões e textos).
+
+`AvisoNaoSalvo` (`shared.tsx`) + `useAvisoSemSalvar` (`hooks/use-aviso-sem-salvar.ts`): toda tela com formulário salvo
+por botão mostra "Alterações não salvas" e pede confirmação ao sair sem salvar (Produção, Auditoria, Protocolo; o
+Treinamento e o perfil em Configurações têm indicador equivalente, feito antes deste componente; vale trocar por ele
+numa próxima rodada).
+
+### Padrões por tela (01/12/2026)
+
+- **Atendimento** (bloco do Atendimento em `styles.css`): `.attendance-painel` / `.attendance-painel-abas` (abas do
+  painel do cliente numa linha, largura pelo texto; aba ativa sublinhada em `primary`, 4,8:1); `.attendance-aba-extra`
+  (parte do rótulo que some com o painel abaixo de 380px, como "e histórico"; o nome inteiro fica na dica e no leitor de
+  tela); `.attendance-atalhos kbd` (atalhos na tela sem conversa); `.attendance-sugestoes` (chips com esmaecimento na
+  borda e "Todas as mensagens" fixo); `.zap-opcoes` (o "⋯" das mensagens aparece com o mouse ou o foco, sempre no toque).
+  Alertas do topo da lista em faixa da largura da lista (`AlertaCompacto` em `monitor-automacoes.tsx`), com a linha curta
+  sempre à vista e o detalhe em "Detalhes".
+- **Integrações**: visão geral com uma linha por serviço (estado com `EstadoServico`, detalhe, última verificação),
+  agrupada; as colunas usam consulta de contêiner (`@container` + `@2xl:`), não a largura da tela, porque o bloco muda de
+  largura com o menu aberto ou recolhido. Leituras em `office/integracoes-estado.ts` (só leitura, mesmo cache dos blocos).
+- **Configurações**: blocos técnicos em `SecaoRecolhivel` com resumo lido dos dados reais e o botão de atualizar fora da
+  parte recolhida.
+- **Filtros**: os mais usados à vista; os avançados em "Período e ordenação" (Contencioso) com contador no botão e
+  etiquetas removíveis quando ativos; "Limpar filtros" só ativo quando há algo a limpar.
 
 ## Movimento
 

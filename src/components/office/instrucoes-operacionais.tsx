@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, Clock, Loader2, Pencil, Plus, Power } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Loader2, Pencil, Plus, Power, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { confirmar } from '@/components/confirmar';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { Section } from './shared';
+import { SecaoRecolhivel, TextoExpansivel } from './blocos';
 import {
   CATEGORIAS_INSTRUCAO, ROTULO_PRIORIDADE, ROTULO_SITUACAO, dataHoraSP, situacaoInstrucao, tempoAte,
   type InstrucaoOperacional, type PrioridadeInstrucao, type SituacaoInstrucao,
@@ -23,8 +25,18 @@ interface Ajustes { titulo: string; categoria: string; prioridade: PrioridadeIns
 type Previa = Awaited<ReturnType<typeof interpretarInstrucaoAnne>>;
 
 const corPrioridade: Record<PrioridadeInstrucao, 'destructive' | 'default' | 'secondary' | 'outline'> = { critica: 'destructive', alta: 'default', normal: 'secondary', baixa: 'outline' };
+const corSituacao: Record<SituacaoInstrucao, 'success' | 'default' | 'secondary'> = { ativa: 'success', programada: 'default', expirada: 'secondary', desativada: 'secondary' };
+/** Limite do texto aceito pelo servidor (`interpretarInstrucaoAnne`/`salvarInstrucaoAnne`). */
+const LIMITE_TEXTO = 1000;
+const QUERY_INSTRUCOES = ['instrucoes-operacionais-anne'] as const;
+
+/** Leitura das instruções operacionais (a aba "Avisos operacionais" do Treinamento usa a mesma chave para o contador). */
+function useInstrucoesOperacionaisAnne() {
+  const ler = useServerFn(lerInstrucoesOperacionaisAnne);
+  return useQuery({ queryKey: QUERY_INSTRUCOES, queryFn: () => ler(), staleTime: 30000, retry: false });
+}
 // Aparência dos campos nativos (select e checkbox) igual à dos componentes Input/Select (só visual).
-const campoSelect = 'mt-1 h-9 w-full cursor-pointer rounded-md border border-input bg-card px-2 text-sm font-normal shadow-xs transition-[border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25';
+const campoSelect = 'h-9 w-full cursor-pointer rounded-md border border-input bg-card px-2 text-sm font-normal shadow-xs transition-[border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25';
 const caixaMarcar = 'size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed';
 
 /**
@@ -33,12 +45,13 @@ const caixaMarcar = 'size-4 shrink-0 cursor-pointer accent-primary disabled:curs
  * Criar, editar e desativar: advogada sênior ou admin. Vale imediatamente para a Anne e as rotinas.
  */
 export function InstrucoesOperacionais() {
-  const ler = useServerFn(lerInstrucoesOperacionaisAnne);
   const interpretar = useServerFn(interpretarInstrucaoAnne);
   const salvar = useServerFn(salvarInstrucaoAnne);
   const desativar = useServerFn(desativarInstrucaoAnne);
   const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: ['instrucoes-operacionais-anne'], queryFn: () => ler(), staleTime: 30000, retry: false });
+  const { data, isLoading, error, isFetching } = useInstrucoesOperacionaisAnne();
+  const editorRef = useRef<HTMLDivElement>(null);
+  const campoRef = useRef<HTMLTextAreaElement>(null);
   const [texto, setTexto] = useState('');
   const [editandoId, setEditandoId] = useState<string | undefined>();
   const [previa, setPrevia] = useState<Previa | undefined>();
@@ -104,7 +117,10 @@ export function InstrucoesOperacionais() {
     setTexto(i.texto); setEditandoId(i.id); setPrevia(undefined); setConfirmado(false);
     const bloqueio = i.regras.find(x => x.tipo === 'bloquear_periodo_agenda');
     setAjustes({ titulo: i.titulo, categoria: i.categoria, prioridade: i.prioridade, tipo: i.tipo, inicio: paraCampo(i.inicio), fim: paraCampo(i.fim), semFim: i.fim === null, temBloqueio: !!bloqueio, somenteOrientacao: i.regras.every(r => r.tipo === 'comportamental'), bloqueioInicio: bloqueio && 'inicio' in bloqueio ? paraCampo(bloqueio.inicio) : '', bloqueioFim: bloqueio && 'fim' in bloqueio ? paraCampo(bloqueio.fim) : '' });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Leva ao editor (no topo da aba) e põe o cursor no texto; sem animação de rolagem com movimento reduzido.
+    const reduzir = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    editorRef.current?.scrollIntoView({ behavior: reduzir ? 'auto' : 'smooth', block: 'start' });
+    campoRef.current?.focus({ preventScroll: true });
   };
   const desligar = async (i: InstrucaoOperacional) => {
     if (!(await confirmar({ titulo: `Desativar a instrução "${i.titulo}"?`, descricao: 'A Anne deixa de segui-la imediatamente; o registro fica no histórico.', confirmar: 'Desativar agora', perigo: true }))) return;
@@ -116,102 +132,136 @@ export function InstrucoesOperacionais() {
   const podeEditar = !!data?.podeEditar;
   const set = (p: Partial<Ajustes>) => { setAjustes(a => (a ? { ...a, ...p } : a)); setConfirmado(false); };
 
+  const emEdicao = editandoId ? data?.lista.find(i => i.id === editandoId) : undefined;
+  const encerradas = [...grupos.expirada, ...grupos.desativada].sort((a, b) => (b.desativadoEm ?? b.fim ?? '').localeCompare(a.desativadoEm ?? a.fim ?? ''));
+  const historico = encerradas.slice(0, 30);
+
+  // Cartão de uma instrução: título e estado na primeira linha, validade em destaque enquanto vigente.
   const cartao = (i: InstrucaoOperacional) => {
     const s = situacaoInstrucao(i, agora);
+    const vigente = s === 'ativa' || s === 'programada';
     return (
-      <article key={i.id} className="rounded-lg border bg-card p-3 text-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={corPrioridade[i.prioridade]}>{ROTULO_PRIORIDADE[i.prioridade]}</Badge>
-          <Badge variant="outline">{ROTULO_SITUACAO[s]}</Badge>
-          <span className="text-xs text-muted-foreground">{CATEGORIAS_INSTRUCAO[i.categoria] ?? i.categoria} · {i.tipo === 'permanente' ? 'Permanente' : 'Temporária'}</span>
+      <li key={i.id} className={cn('rounded-lg border bg-card p-3 text-sm', vigente && i.prioridade === 'critica' && 'border-destructive-border', editandoId === i.id && 'ring-2 ring-ring/40')}>
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+          <p className="min-w-0 break-words font-medium">{i.titulo}</p>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <Badge variant={corPrioridade[i.prioridade]}>{ROTULO_PRIORIDADE[i.prioridade]}</Badge>
+            <Badge variant={corSituacao[s]}>{ROTULO_SITUACAO[s]}</Badge>
+          </div>
         </div>
-        <p className="mt-2 font-medium">{i.titulo}</p>
-        {i.titulo !== i.texto && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{i.texto}</p>}
-        <p className="mt-1.5 text-xs">{i.interpretacao}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <Clock className="size-3.5" />
+        <p className="mt-0.5 text-xs text-muted-foreground">{CATEGORIAS_INSTRUCAO[i.categoria] ?? i.categoria} · {i.tipo === 'permanente' ? 'Permanente' : 'Temporária'}</p>
+        {i.titulo !== i.texto && <TextoExpansivel texto={i.texto} linhas={3} className="mt-2 text-muted-foreground" />}
+        <p className="mt-2 text-xs">{i.interpretacao}</p>
+        <p className={cn('mt-2 flex flex-wrap items-center gap-1.5 text-xs', s === 'ativa' ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+          <Clock aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           {s === 'ativa' && (i.fim ? `Termina em ${dataHoraSP(i.fim)} · restam ${tempoAte(i.fim, agora)}` : 'Sem término: vale até ser desativada')}
           {s === 'programada' && `Começa em ${dataHoraSP(i.inicio)} (em ${tempoAte(i.inicio, agora)})`}
           {s === 'expirada' && `Expirou em ${dataHoraSP(i.fim)}`}
           {s === 'desativada' && `Desativada${i.desativadoPor ? ` por ${i.desativadoPor}` : ''}${i.desativadoEm ? ` em ${dataHoraSP(i.desativadoEm)}` : ''}`}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">Criada por {i.criadoPor} em {dataHoraSP(i.criadoEm)}{i.atualizadoPor ? ` · editada por ${i.atualizadoPor} em ${dataHoraSP(i.atualizadoEm ?? null)} (versão ${i.versao})` : ''}</p>
-        {podeEditar && (s === 'ativa' || s === 'programada') && (
+        {podeEditar && vigente && (
           <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => editar(i)}><Pencil />Editar</Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void desligar(i)}><Power />Desativar agora</Button>
           </div>
         )}
-      </article>
+      </li>
     );
   };
   const lista = (titulo: string, itens: InstrucaoOperacional[], vazio: string) => (
-    <div className="min-w-0 space-y-2">
-      <h3 className="text-sm font-semibold">{titulo} <span className="font-normal tabular-nums text-muted-foreground">({itens.length})</span></h3>
-      {itens.length ? itens.map(cartao) : <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">{vazio}</p>}
-    </div>
+    <section className="min-w-0" aria-label={titulo}>
+      <h3 className="mb-2 text-sm font-semibold">{titulo} <span className="font-normal tabular-nums text-muted-foreground">({itens.length})</span></h3>
+      {itens.length ? <ul className="space-y-2">{itens.map(cartao)}</ul> : <p className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground">{vazio}</p>}
+    </section>
   );
+  const campoClasse = 'flex flex-col gap-1 text-xs font-medium';
 
   return (
     <Section title="Avisos e instruções operacionais">
-      <p className="mb-3 max-w-4xl text-sm text-muted-foreground">
+      <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
         Avisos com prazo para a Anne e as automações (ex.: “Não agendar consultas para as próximas 2 horas”). Valem na hora, sem republicar,
         e expiram sozinhos. Nunca liberam o que as regras de segurança, de agenda ou da OAB proíbem; consultas já marcadas nunca são canceladas ou
         alteradas por uma instrução. Horários em horário de Brasília.
       </p>
-      {isLoading ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin" />Carregando instruções…</p> : error ? <p className="flex items-center gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-soft-foreground"><AlertTriangle className="size-4 shrink-0" />Instruções indisponíveis.</p> : (
+      {isLoading ? <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />Carregando instruções…</p> : error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive-soft-foreground">
+          <span className="flex items-center gap-2"><AlertTriangle aria-hidden className="size-4 shrink-0" />Instruções indisponíveis.</span>
+          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void recarregar()}><RefreshCw className={isFetching ? 'animate-spin' : ''} />Tentar novamente</Button>
+        </div>
+      ) : (
         <div className="space-y-6">
           {podeEditar ? (
-            <div className="superficie space-y-3 p-4">
-              <Textarea aria-label="Nova instrução operacional" value={texto} onChange={e => { setTexto(e.target.value); setPrevia(undefined); setConfirmado(false); }} placeholder="Escreva a instrução como falaria com a Anne. Ex.: Não agendar consultas amanhã das 14h às 17h." className="min-h-24" />
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={busy || !texto.trim()} onClick={() => void verPrevia(false)}>{busy ? <Loader2 className="animate-spin" /> : <Plus />}{editandoId ? 'Reinterpretar' : 'Adicionar instrução'}</Button>
+            <div ref={editorRef} className="superficie scroll-mt-28 space-y-3 p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <label htmlFor="nova-instrucao-operacional" className="min-w-0 break-words text-sm font-semibold">
+                  {emEdicao ? <>Editando: {emEdicao.titulo} <span className="font-normal text-muted-foreground">(versão {emEdicao.versao})</span></> : 'Nova instrução'}
+                </label>
+                <span className={cn('text-2xs tabular-nums', texto.length > LIMITE_TEXTO ? 'font-medium text-destructive' : 'text-muted-foreground')}>{texto.length}/{LIMITE_TEXTO}</span>
+              </div>
+              <Textarea id="nova-instrucao-operacional" ref={campoRef} value={texto} onChange={e => { setTexto(e.target.value); setPrevia(undefined); setConfirmado(false); }} placeholder="Escreva a instrução como falaria com a Anne. Ex.: Não agendar consultas amanhã das 14h às 17h." className="min-h-24" />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button disabled={busy || !texto.trim()} onClick={() => void verPrevia(false)}>{busy ? <Loader2 className="animate-spin" /> : editandoId ? <RefreshCw /> : <Plus />}{editandoId ? 'Reinterpretar' : 'Adicionar instrução'}</Button>
                 {editandoId && <Button variant="ghost" disabled={busy} onClick={() => { setEditandoId(undefined); setTexto(''); setPrevia(undefined); setAjustes(undefined); }}>Cancelar edição</Button>}
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">Nada muda para a Anne até você conferir a interpretação e ativar.</p>
               </div>
               {previa && ajustes && (
-                <div className="space-y-3 border-t pt-4 text-sm" aria-label="Interpretação da Anne">
-                  <p className="font-semibold">Como a Anne entendeu</p>
-                  {previa.final ? <p>{previa.final.interpretacao}</p> : previa.interpretacao && <p>{previa.interpretacao.resumo}</p>}
-                  {previa.interpretacao?.afeta.length ? <ul className="list-disc pl-5 text-xs">{previa.interpretacao.afeta.map(a => <li key={a}>{a}</li>)}</ul> : null}
-                  {previa.avisos.map(a => <p key={a} className="text-xs text-muted-foreground">• {a}</p>)}
-                  {previa.erros.map(e => <p key={e} className="flex gap-1 text-xs font-medium text-destructive"><AlertTriangle className="size-3 shrink-0" />{e}</p>)}
-                  {previa.consultas.length > 0 && (
-                    <div className="text-xs">
-                      <p className="font-medium">Consultas já marcadas nesse período ({previa.consultas.length}) — serão sinalizadas à equipe; nada é cancelado ou alterado:</p>
-                      <ul className="list-disc pl-5">{previa.consultas.map(c => <li key={`${c.conversaId}${c.inicio}`}>{c.nome} · {c.quando}</li>)}</ul>
+                <div role="region" aria-label="Interpretação da Anne" className="entrada-suave space-y-4 border-t pt-4 text-sm">
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold">Como a Anne entendeu</h3>
+                    <div className="rounded-lg border border-info-border bg-info-soft px-3 py-2.5 text-info-soft-foreground">
+                      {previa.final ? <p>{previa.final.interpretacao}</p> : previa.interpretacao && <p>{previa.interpretacao.resumo}</p>}
+                      {previa.interpretacao?.afeta.length ? <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">{previa.interpretacao.afeta.map(a => <li key={a}>{a}</li>)}</ul> : null}
                     </div>
-                  )}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="text-xs font-medium">Título<Input className="mt-1" value={ajustes.titulo} onChange={e => set({ titulo: e.target.value })} /></label>
-                    <label className="text-xs font-medium">Categoria
-                      <select className={campoSelect} value={ajustes.categoria} onChange={e => set({ categoria: e.target.value })}>
-                        {Object.entries(CATEGORIAS_INSTRUCAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                      </select>
-                    </label>
-                    <label className="text-xs font-medium">Prioridade
-                      <select className={campoSelect} value={ajustes.prioridade} onChange={e => set({ prioridade: e.target.value as PrioridadeInstrucao })}>
-                        {Object.entries(ROTULO_PRIORIDADE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                      </select>
-                    </label>
-                    <label className="text-xs font-medium">Tipo
-                      <select className={campoSelect} value={ajustes.tipo} onChange={e => set({ tipo: e.target.value as Ajustes['tipo'] })}>
-                        <option value="temporaria">Temporária</option><option value="permanente">Permanente</option>
-                      </select>
-                    </label>
-                    <label className="text-xs font-medium">Início da validade<Input className="mt-1" type="datetime-local" value={ajustes.inicio} onChange={e => set({ inicio: e.target.value })} /></label>
-                    <label className="text-xs font-medium">Término da validade
-                      <Input className="mt-1" type="datetime-local" value={ajustes.fim} disabled={ajustes.semFim || ajustes.tipo === 'permanente'} onChange={e => set({ fim: e.target.value })} />
-                      <span className="mt-1.5 flex items-center gap-2 font-normal"><input type="checkbox" className={caixaMarcar} checked={ajustes.semFim || ajustes.tipo === 'permanente'} disabled={ajustes.tipo === 'permanente'} onChange={e => set({ semFim: e.target.checked })} /> Sem término (até ser desativada)</span>
-                    </label>
-                    <label className="flex cursor-pointer items-start gap-2 text-xs sm:col-span-2"><input type="checkbox" className={`mt-px ${caixaMarcar}`} checked={ajustes.somenteOrientacao} onChange={e => set({ somenteOrientacao: e.target.checked })} /> Tratar só como orientação para a Anne (sem bloqueio automático) — use quando a leitura automática não corresponder à intenção</label>
-                    {ajustes.temBloqueio && !ajustes.somenteOrientacao && <>
-                      <label className="text-xs font-medium">Bloquear horários a partir de<Input className="mt-1" type="datetime-local" value={ajustes.bloqueioInicio} onChange={e => set({ bloqueioInicio: e.target.value })} /></label>
-                      <label className="text-xs font-medium">Bloquear horários até<Input className="mt-1" type="datetime-local" value={ajustes.bloqueioFim} onChange={e => set({ bloqueioFim: e.target.value })} /></label>
-                    </>}
+                    {previa.erros.length > 0 && (
+                      <ul role="alert" className="space-y-1 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-soft-foreground">
+                        {previa.erros.map(e => <li key={e} className="flex gap-1.5"><AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />{e}</li>)}
+                      </ul>
+                    )}
+                    {previa.avisos.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">{previa.avisos.map(a => <li key={a}>{a}</li>)}</ul>}
+                    {previa.consultas.length > 0 && (
+                      <div className="rounded-lg border border-pending-border bg-pending px-3 py-2 text-xs text-pending-foreground">
+                        <p className="font-medium">Consultas já marcadas nesse período ({previa.consultas.length}) — serão sinalizadas à equipe; nada é cancelado ou alterado:</p>
+                        <ul className="mt-1 list-disc pl-5">{previa.consultas.map(c => <li key={`${c.conversaId}${c.inicio}`}>{c.nome} · {c.quando}</li>)}</ul>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void verPrevia(true)}>Atualizar prévia com os ajustes</Button>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" className={caixaMarcar} checked={confirmado} disabled={!previa.ok} onChange={e => setConfirmado(e.target.checked)} /> Confirmo a interpretação, a validade e as funções afetadas</label>
+                  <fieldset className="min-w-0">
+                    <legend className="mb-3 text-sm font-semibold">Ajustes</legend>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={campoClasse}>Título<Input value={ajustes.titulo} onChange={e => set({ titulo: e.target.value })} /></label>
+                      <label className={campoClasse}>Categoria
+                        <select className={campoSelect} value={ajustes.categoria} onChange={e => set({ categoria: e.target.value })}>
+                          {Object.entries(CATEGORIAS_INSTRUCAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select>
+                      </label>
+                      <label className={campoClasse}>Prioridade
+                        <select className={campoSelect} value={ajustes.prioridade} onChange={e => set({ prioridade: e.target.value as PrioridadeInstrucao })}>
+                          {Object.entries(ROTULO_PRIORIDADE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </select>
+                      </label>
+                      <label className={campoClasse}>Tipo
+                        <select className={campoSelect} value={ajustes.tipo} onChange={e => set({ tipo: e.target.value as Ajustes['tipo'] })}>
+                          <option value="temporaria">Temporária</option><option value="permanente">Permanente</option>
+                        </select>
+                      </label>
+                      <label className={campoClasse}>Início da validade<Input type="datetime-local" value={ajustes.inicio} onChange={e => set({ inicio: e.target.value })} /></label>
+                      {/* Campo e caixa em rótulos separados: clicar em "Sem término" marca a caixa (antes focava o campo de data). */}
+                      <div className={campoClasse}>
+                        <label htmlFor="instrucao-termino">Término da validade</label>
+                        <Input id="instrucao-termino" type="datetime-local" value={ajustes.fim} disabled={ajustes.semFim || ajustes.tipo === 'permanente'} onChange={e => set({ fim: e.target.value })} />
+                        <label className="mt-0.5 flex min-h-6 cursor-pointer items-center gap-2 font-normal"><input type="checkbox" className={caixaMarcar} checked={ajustes.semFim || ajustes.tipo === 'permanente'} disabled={ajustes.tipo === 'permanente'} onChange={e => set({ semFim: e.target.checked })} /> Sem término (até ser desativada)</label>
+                      </div>
+                      <label className="flex cursor-pointer items-start gap-2 text-xs sm:col-span-2"><input type="checkbox" className={`mt-px ${caixaMarcar}`} checked={ajustes.somenteOrientacao} onChange={e => set({ somenteOrientacao: e.target.checked })} /> Tratar só como orientação para a Anne (sem bloqueio automático) — use quando a leitura automática não corresponder à intenção</label>
+                      {ajustes.temBloqueio && !ajustes.somenteOrientacao && <>
+                        <label className={campoClasse}>Bloquear horários a partir de<Input type="datetime-local" value={ajustes.bloqueioInicio} onChange={e => set({ bloqueioInicio: e.target.value })} /></label>
+                        <label className={campoClasse}>Bloquear horários até<Input type="datetime-local" value={ajustes.bloqueioFim} onChange={e => set({ bloqueioFim: e.target.value })} /></label>
+                      </>}
+                    </div>
+                  </fieldset>
+                  <div className="flex flex-col items-start gap-3 rounded-lg border bg-surface-subtle p-3 md:flex-row md:flex-wrap md:items-center">
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void verPrevia(true)}><RefreshCw className={busy ? 'animate-spin' : ''} />Atualizar prévia com os ajustes</Button>
+                    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs md:ml-auto"><input type="checkbox" className={caixaMarcar} checked={confirmado} disabled={!previa.ok} onChange={e => setConfirmado(e.target.checked)} /> Confirmo a interpretação, a validade e as funções afetadas</label>
                     <Button size="sm" disabled={busy || !previa.ok || !confirmado} onClick={() => void ativar()}><CheckCircle2 />{editandoId ? 'Salvar alteração' : 'Ativar instrução'}</Button>
                   </div>
                   {!previa.ok && <p className="text-xs text-muted-foreground">Ajuste o texto ou os campos e clique em “Atualizar prévia”: a instrução só é ativada sem pendências.</p>}
@@ -223,7 +273,13 @@ export function InstrucoesOperacionais() {
             {lista('Ativas', grupos.ativa, 'Nenhuma instrução ativa.')}
             {lista('Programadas', grupos.programada, 'Nenhuma instrução programada.')}
           </div>
-          {lista('Expiradas e desativadas (histórico)', [...grupos.expirada, ...grupos.desativada].sort((a, b) => (b.desativadoEm ?? b.fim ?? '').localeCompare(a.desativadoEm ?? a.fim ?? '')).slice(0, 30), 'Nenhuma instrução encerrada.')}
+          {/* Histórico recolhido por padrão (a um clique), com a contagem no resumo. */}
+          <SecaoRecolhivel
+            titulo="Expiradas e desativadas (histórico)"
+            resumo={encerradas.length ? (encerradas.length > historico.length ? `${historico.length} mais recentes de ${encerradas.length}` : `${encerradas.length} ${encerradas.length === 1 ? 'registro' : 'registros'}`) : 'Nenhuma instrução encerrada.'}
+          >
+            {historico.length ? <ul className="space-y-2">{historico.map(cartao)}</ul> : <p className="text-xs text-muted-foreground">Nenhuma instrução encerrada.</p>}
+          </SecaoRecolhivel>
         </div>
       )}
     </Section>

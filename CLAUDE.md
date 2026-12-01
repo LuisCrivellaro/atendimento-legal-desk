@@ -43,6 +43,17 @@ Regras de tamanho: texto 13–14px, secundário 12–13px (nunca abaixo de 12px)
 24px (EB Garamond), botões 32–36px, campos 36px, raio 6–8px, espaçamento em múltiplos de 4px. Nada de zoom ou escala
 global. No Atendimento a conversa é o elemento central; os avisos críticos nunca ficam escondidos.
 
+## Refinamento de UI/UX (01/12/2026)
+
+Terceira rodada visual, sem redesenho radical: registro em `docs/REFINAMENTO_UI_2026-12-01.md`, matriz em
+`docs/FUNCTIONAL_INVENTORY.md` e padrões em `docs/DESIGN_SYSTEM.md` ("Padrões de bloco"). Valem daqui em diante:
+- Mostrar a informação certa no momento certo sem tirar nada: técnico/secundário em `SecaoRecolhivel`, texto longo em
+  `TextoExpansivel` (texto original intacto), ação travada com o motivo ao lado (`ListaRequisitos` espelhando a regra),
+  estado de serviço com `EstadoServico` (estado real, nunca presumido). Todos em `src/components/office/blocos.tsx`.
+- Formulário salvo por botão mostra "Alterações não salvas" e pede confirmação ao sair (`useAvisoSemSalvar`).
+- Capturas antes/depois com `tools/demo-navegador/capturar-telas.mjs` (Chrome sem janela, só a demo local).
+- Status em 01/12/2026: testado localmente, **não commitado, não publicado**.
+
 ## Automações críticas da Anne (27–29/11/2026)
 
 Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `docs/AUTOMATIONS_ARCHITECTURE.md` e

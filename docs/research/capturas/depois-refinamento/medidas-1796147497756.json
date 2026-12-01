@@ -1,0 +1,201 @@
+[
+  {
+    "rota": "/aprovacoes",
+    "largura": 1280,
+    "altura": 720,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1280,
+    "alturaDocumento": 720,
+    "alturaMain": 664,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 1280,
+    "altura": 720,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1280,
+    "alturaDocumento": 720,
+    "alturaMain": 664,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 1280,
+    "altura": 720,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1280,
+    "alturaDocumento": 720,
+    "alturaMain": 664,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 1280,
+    "altura": 720,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1280,
+    "alturaDocumento": 720,
+    "alturaMain": 664,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 768,
+    "alturaMain": 712,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 768,
+    "alturaMain": 712,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 768,
+    "alturaMain": 712,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 1366,
+    "altura": 768,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1366,
+    "alturaDocumento": 768,
+    "alturaMain": 712,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 900,
+    "alturaMain": 844,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 900,
+    "alturaMain": 0
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 900,
+    "alturaMain": 844,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 900,
+    "alturaMain": 844,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 1920,
+    "altura": 1080,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1920,
+    "alturaDocumento": 1080,
+    "alturaMain": 1024,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 1920,
+    "altura": 1080,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1920,
+    "alturaDocumento": 1080,
+    "alturaMain": 1024,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 1920,
+    "altura": 1080,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1920,
+    "alturaDocumento": 1080,
+    "alturaMain": 1024,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 1920,
+    "altura": 1080,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1920,
+    "alturaDocumento": 1080,
+    "alturaMain": 1024,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 968,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 968,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 968,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 968,
+    "h1": "Andamentos processuais"
+  }
+]

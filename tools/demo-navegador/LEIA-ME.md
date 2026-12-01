@@ -33,6 +33,22 @@ As rotas de MCP e os webhooks (`/api/public/*`) entram na árvore de rotas, mas 
 substitutos em `stubs/` (`@lovable.dev/mcp-js` e `node:crypto`). O banco falso (`supabase-fake.ts`) aceita qualquer
 método de consulta novo que o app passe a usar sem quebrar (métodos desconhecidos encadeiam sem filtrar).
 
+## Capturas de tela automáticas
+
+Com a demonstração aberta em <http://localhost:8090>, `capturar-telas.mjs` abre o Chrome (ou o Edge) sem janela, com
+um perfil temporário próprio, entra com um login fictício e grava um PNG por tela e tamanho, mais um JSON com medidas
+(rolagem horizontal, altura da página, título). Usa o Chrome DevTools Protocol direto do Node; não precisa de
+Playwright nem de dependência nova. Só acessa `localhost`.
+
+```sh
+node tools/demo-navegador/capturar-telas.mjs docs/research/capturas/depois-refinamento 1280x720,1366x768 /,/producao,/auditoria
+node tools/demo-navegador/capturar-telas.mjs <pasta> 1366x768 /auditoria --full
+node tools/demo-navegador/capturar-telas.mjs <pasta> 1366x768 /auditoria "--acao=document.querySelector('[role=combobox]').click()" --sufixo=-seletor
+```
+
+A demonstração usa histórico em memória: o script abre sempre a raiz e chega à rota pelo link do menu (rotas sem link
+no menu, como a ficha de um processo, precisam de `--acao`). Fora do Windows, defina `CHROME_PATH`.
+
 ## Como gerar o arquivo único
 
 ```sh
