@@ -4,6 +4,7 @@ import { Loader2, RefreshCw, FolderOpen, ChevronsUpDown, Check } from 'lucide-re
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { TextoCopiavel } from '@/components/ui/copiar';
 import { useOffice } from '@/hooks/use-office';
 import { PIPELINE, type Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
@@ -76,7 +77,7 @@ export function OfficePage(props:OfficePageProps) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
               <SeletorCaso casos={office.cases} atual={c} onChange={setId}/>
-              <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline" title="Código do atendimento">{c.atendimento}</span>
+              <TextoCopiavel valor={c.atendimento} rotulo="código do atendimento" className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline-flex"><span title="Código do atendimento">{c.atendimento}</span></TextoCopiavel>
               {office.busy&&<Loader2 aria-label="Salvando" className="size-4 shrink-0 animate-spin text-primary"/>}
             </div>
             {props.fio===true&&<FioEtapas key={c.id} etapa={c.etapaPipeline} className="w-full min-w-0 xl:w-[30rem] 2xl:w-[36rem]"/>}

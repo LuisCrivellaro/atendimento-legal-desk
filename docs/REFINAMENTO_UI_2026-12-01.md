@@ -6,7 +6,8 @@ sem mexer em regra de negócio, permissões, integrações, Anne, automações o
 redesenho de 27/11 (`REDESIGN_QA.md`). Matriz item por item: `FUNCTIONAL_INVENTORY.md`, seção "Refinamento de
 01/12/2026". Sistema visual: `DESIGN_SYSTEM.md` ("Padrões de bloco").
 
-Status: **testado localmente na demonstração (dados fictícios), não commitado, não publicado.**
+Status: **testado localmente na demonstração (dados fictícios), commitado em 71d1f96, não publicado.** A rodada
+seguinte, de componentes de produtividade, está em `COMPONENTES_UI_2026-12-01.md`.
 
 ## Como foi feito
 

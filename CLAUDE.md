@@ -52,7 +52,17 @@ Terceira rodada visual, sem redesenho radical: registro em `docs/REFINAMENTO_UI_
   estado de serviço com `EstadoServico` (estado real, nunca presumido). Todos em `src/components/office/blocos.tsx`.
 - Formulário salvo por botão mostra "Alterações não salvas" e pede confirmação ao sair (`useAvisoSemSalvar`).
 - Capturas antes/depois com `tools/demo-navegador/capturar-telas.mjs` (Chrome sem janela, só a demo local).
-- Status em 01/12/2026: testado localmente, **não commitado, não publicado**.
+- Status em 01/12/2026: commitado (71d1f96), **não publicado**.
+
+## Componentes de produtividade (01/12/2026)
+
+Pesquisa em React Bits, Uiverse, Spell, MicroKit e 21st.dev e implementação sem dependência nova: registro em
+`docs/COMPONENTES_UI_2026-12-01.md`. Valem daqui em diante:
+- Páginas do sistema só em `src/components/navegacao.ts` (menu lateral e paleta de comandos Ctrl/⌘+K leem dali).
+- Atalhos listados em `src/components/atalhos-teclado.tsx` (tecla "?"); no Atendimento, Ctrl+K continua buscando conversas.
+- Componente externo só reescrito com os tokens do projeto e com a referência e a licença citadas no arquivo; no
+  21st.dev a licença é por componente.
+- Status em 01/12/2026: testado localmente e commitado, **não publicado**.
 
 ## Automações críticas da Anne (27–29/11/2026)
 

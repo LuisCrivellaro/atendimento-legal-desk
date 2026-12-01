@@ -156,6 +156,19 @@ Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique
 | Configurações: Integrações preparadas, Conexão n8n (endpoints), Log de auditoria | ⚠️ recolhidos com resumo real e os botões de atualizar visíveis (Integrações preparadas abre sozinho se a conferência falhar) |
 | Integrações: Automações críticas (Executar agora, Enviar teste, relatório, confirmações), Monitoramento 24h (Verificar agora), Migração da agenda (Conferir, Migrar), acesso aos serviços (Verificar acesso, Testar leitura, Importar conversas, Documentação) | ✅ e nova visão geral no topo (estado real por serviço); ⚠️ lista de serviços do monitor foi para a visão geral; ⚠️ nova ordem dos blocos (acesso aos serviços antes da migração) |
 
+### Componentes de produtividade (01/12/2026, `COMPONENTES_UI_2026-12-01.md`)
+
+| Item | Depois |
+|---|---|
+| Busca rápida do cabeçalho (cliente por nome, CPF, RG, celular, petição, protocolo, CNJ → ficha em Clientes) | ✅ igual, agora dentro da paleta de comandos, que também leva a qualquer página (respeitando o acesso ao Contencioso) e tem duas ações (atalhos, recolher menu); novo atalho Ctrl/⌘+K fora do Atendimento |
+| Ctrl+K do Atendimento (buscar conversa) e demais atalhos | ✅ sem mudança; listados na nova lista de atalhos (tecla "?") |
+| Menu lateral | ✅ mesmas páginas, grupos e regra; a lista vem de `components/navegacao.ts` |
+| Atendimento: mensagens, rolagem, leitura | ✅ sem mudança; novo botão "ir para a última mensagem" com contagem de mensagens novas do cliente |
+| Tabela de casos do Painel | ✅ e agora ordenável pelos cabeçalhos (só exibição) |
+| Produção: "Adicionar documentos" | ✅ e agora também soltando arquivos em "1 Start" (mesmo envio e validações) |
+| Auditoria: resolver pendência | ✅ com "Desfazer" no aviso |
+| Abas | ✅ mesmas abas; o fundo da ativa desliza (desligado no painel do cliente do Atendimento) |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

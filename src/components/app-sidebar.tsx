@@ -1,19 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import {
-  Compass,
-  MessageCircle,
-  FileText,
-  ShieldCheck,
-  Landmark,
-  Activity,
-  Brain,
-  Settings,
-  ClipboardCheck,
-  Users,
-  Plug,
-  Scale,
-  ScrollText,
-} from "lucide-react";
+import { NAVEGACAO } from "@/components/navegacao";
 import {
   Sidebar,
   SidebarContent,
@@ -27,8 +13,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-type Item = { title: string; url: string; icon: typeof Compass };
-
 // O que cada contador do menu conta (mesmas regras de buildAssessor/replyQueue). Aparece na dica do menu recolhido e
 // no texto para leitor de tela, para o número não ficar sem significado.
 const CONTADOR: Record<string, (n: number) => string> = {
@@ -40,33 +24,8 @@ const CONTADOR: Record<string, (n: number) => string> = {
   "/andamentos": (n) => (n === 1 ? "1 movimentação nova" : `${n} movimentações novas`),
 };
 
-// Grupos do menu. "Fluxo do caso" segue a ordem real de trabalho do escritório e ganha a linha que liga as etapas.
-const groups: { label?: string; flow?: boolean; restrito?: boolean; items: Item[] }[] = [
-  { items: [{ title: "Painel", url: "/", icon: Compass }] },
-  {
-    label: "Fluxo do caso",
-    flow: true,
-    items: [
-      { title: "Atendimento", url: "/atendimento", icon: MessageCircle },
-      { title: "Produção", url: "/producao", icon: FileText },
-      { title: "Aprovações", url: "/aprovacoes", icon: ClipboardCheck },
-      { title: "Auditoria", url: "/auditoria", icon: ShieldCheck },
-      { title: "Protocolo", url: "/protocolo", icon: Landmark },
-      { title: "Andamentos", url: "/andamentos", icon: Activity },
-    ],
-  },
-  { label: "Cadastros", items: [{ title: "Clientes", url: "/clientes", icon: Users }] },
-  // Só advogada sênior e administração acessam o Contencioso (o servidor também barra os demais perfis).
-  { label: "Contencioso", restrito: true, items: [{ title: "Processos", url: "/contencioso/processos", icon: Scale }, { title: "Andamentos processuais", url: "/contencioso/andamentos", icon: ScrollText }] },
-  {
-    label: "Escritório",
-    items: [
-      { title: "Treinamento de IA", url: "/treinamento", icon: Brain },
-      { title: "Configurações", url: "/configuracoes", icon: Settings },
-      { title: "Integrações", url: "/integracoes", icon: Plug },
-    ],
-  },
-];
+// Grupos do menu (fonte única em components/navegacao.ts). "Fluxo do caso" ganha a linha que liga as etapas.
+const groups = NAVEGACAO;
 
 export function AppSidebar({ badges = {}, podeContencioso = false }: { badges?: Record<string, number>; podeContencioso?: boolean }) {
   const path = useRouterState({ select: (r) => r.location.pathname });

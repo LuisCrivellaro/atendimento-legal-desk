@@ -2,7 +2,7 @@
 // Servem para mostrar a informação certa no momento certo sem tirar nada da tela: o que é secundário ou técnico fica
 // recolhido a um clique, texto longo mostra uma prévia com "Ver texto completo" e o estado de cada serviço é dito com
 // ícone + palavra (nunca só cor).
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -150,6 +150,22 @@ export function TextoExpansivel({
       )}
     </div>
   );
+}
+
+/**
+ * Tempo decorrido de uma ação demorada (gerar minuta, auditoria com IA). Referência: "Lattice Loader" do React Bits
+ * (https://reactbits.dev/micro/lattice-loader, sem dependências), só a parte útil: um cronômetro discreto ao lado do
+ * indicador de carregamento, para a pessoa saber que a ação continua rodando. Não promete prazo.
+ */
+export function TempoDecorrido({ className }: { className?: string }) {
+  const [inicio] = useState(() => Date.now());
+  const [agora, setAgora] = useState(inicio);
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.max(0, Math.floor((agora - inicio) / 1000));
+  return <span className={cn('tabular-nums opacity-80', className)}>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`}</span>;
 }
 
 /**

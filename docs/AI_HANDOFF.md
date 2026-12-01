@@ -74,8 +74,21 @@ seção "Refinamento de 01/12/2026"; padrões em `DESIGN_SYSTEM.md`, "Padrões d
 - Capturas: `node tools/demo-navegador/capturar-telas.mjs <pasta> 1366x768 /rota [--full] [--acao=<js>]` com a demo
   aberta (ver `tools/demo-navegador/LEIA-ME.md`). Antes/depois desta rodada em `research/capturas/antes-refinamento-1366/`
   e `research/capturas/depois-refinamento/`.
-- Status em 01/12/2026: testado localmente (tipos ok, 1639/1639 testes, lint sem apontamento novo); **não commitado,
-  não publicado**.
+- Status em 01/12/2026: commitado (71d1f96), **não publicado**.
+
+## Componentes de produtividade (01/12/2026)
+
+Pesquisa em React Bits, Uiverse, Spell, MicroKit e 21st.dev e o que entrou: `COMPONENTES_UI_2026-12-01.md`. Nenhuma
+dependência nova; cada componente cita a referência no comentário do arquivo. Para continuar:
+
+- Página nova entra em `src/components/navegacao.ts` (menu lateral e paleta de comandos leem dali).
+- Atalho novo entra em `src/components/atalhos-teclado.tsx`. Ctrl+K: paleta fora do Atendimento; no Atendimento, busca
+  de conversas (não trocar sem decisão da Dra.).
+- Copiar valores com `TextoCopiavel`/`BotaoCopiar` (`ui/copiar.tsx`); tabela ordenável com `CabecalhoOrdenavel`;
+  abas com outro desenho passam `indicador={false}` ao `TabsList`.
+- 21st.dev: a licença é por componente; não copiar os marcados "sem licença"/"desconhecida".
+- Status em 01/12/2026: testado localmente (tipos ok, 1639/1639, lint sem apontamento novo) e commitado; **não
+  publicado**.
 
 ## Automações críticas da Anne (27–29/11/2026)
 

@@ -145,12 +145,26 @@ por botão mostra "Alterações não salvas" e pede confirmação ao sair sem sa
 Treinamento e o perfil em Configurações têm indicador equivalente, feito antes deste componente; vale trocar por ele
 numa próxima rodada).
 
+### Componentes de produtividade (01/12/2026, `COMPONENTES_UI_2026-12-01.md`)
+
+| Componente | Onde | Uso |
+|---|---|---|
+| Paleta de comandos (`components/quick-search.tsx`) | Cabeçalho, Ctrl/⌘+K (fora do Atendimento) | Páginas (de `components/navegacao.ts`, a mesma lista do menu) + clientes + ações. Novas páginas entram em `NAVEGACAO`, nunca só no menu |
+| `Kbd` (`ui/kbd.tsx`) | Dicas de atalho, lista de atalhos, tela vazia do Atendimento | Tecla com borda inferior; 20px de altura, texto 12px |
+| `AtalhosTeclado` (`components/atalhos-teclado.tsx`) | Tecla "?" fora de campos de texto, paleta | Só lista atalhos que existem; atalho novo entra aqui |
+| `BotaoCopiar` / `TextoCopiavel` (`ui/copiar.tsx`) | CNJ, CPF, telefone, código do atendimento | Ícone de 24px que vira tique por 1,6 s e anuncia "copiado"; em `TextoCopiavel` aparece ao passar o mouse ou focar (sempre no toque) |
+| `CabecalhoOrdenavel` (`ui/cabecalho-ordenavel.tsx`) | Tabelas do Painel e do Contencioso | `<th>` com botão, `aria-sort` e seta; só muda a ordem de exibição |
+| `TabsList` com indicador (`ui/tabs.tsx`) | Todas as abas em pílula | O fundo da aba ativa desliza (200ms); `indicador={false}` para abas com outro desenho |
+| `TempoDecorrido` (`office/blocos.tsx`) | Botões de IA em andamento | "Gerando minuta · 12 s"; nunca promete prazo |
+| Ir para a última mensagem (Atendimento) | Área das mensagens | Botão redondo de 40px no canto, aparece ao subir mais de 240px; conta só mensagens do cliente que chegaram depois |
+| Soltar arquivos (Produção, 1 Start) | Seção "1 Start — originais" | Moldura tracejada turquesa ao arrastar; usa o mesmo envio e as mesmas validações |
+
 ### Padrões por tela (01/12/2026)
 
 - **Atendimento** (bloco do Atendimento em `styles.css`): `.attendance-painel` / `.attendance-painel-abas` (abas do
   painel do cliente numa linha, largura pelo texto; aba ativa sublinhada em `primary`, 4,8:1); `.attendance-aba-extra`
   (parte do rótulo que some com o painel abaixo de 380px, como "e histórico"; o nome inteiro fica na dica e no leitor de
-  tela); `.attendance-atalhos kbd` (atalhos na tela sem conversa); `.attendance-sugestoes` (chips com esmaecimento na
+  tela); `.attendance-atalhos` (atalhos na tela sem conversa, com o componente `Kbd`); `.attendance-sugestoes` (chips com esmaecimento na
   borda e "Todas as mensagens" fixo); `.zap-opcoes` (o "⋯" das mensagens aparece com o mouse ou o foco, sempre no toque).
   Alertas do topo da lista em faixa da largura da lista (`AlertaCompacto` em `monitor-automacoes.tsx`), com a linha curta
   sempre à vista e o detalhe em "Detalhes".

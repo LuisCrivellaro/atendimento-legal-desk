@@ -476,9 +476,6 @@
   .attendance-painel-abas [role="tab"] { padding-inline:6px; }
 }
 
-/* Atalhos de teclado na tela sem conversa aberta. */
-.attendance-atalhos kbd { display:inline-flex; min-width:20px; height:20px; align-items:center; justify-content:center; padding-inline:4px; border:1px solid var(--border-strong); border-bottom-width:2px; border-radius:4px; background:var(--card); color:var(--foreground); font-family:inherit; font-size:12px; line-height:1; }
-
 /* Sugestões de mensagem acima do campo: rolam na horizontal e somem suavemente na borda ("Todas" fica fixo ao lado). */
 .attendance-sugestoes { mask-image: linear-gradient(to right, var(--foreground) calc(100% - 24px), transparent); }
 
