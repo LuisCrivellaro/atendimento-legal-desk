@@ -242,6 +242,12 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const pDona: Promise<{ ownerId?: string; motivo?: string; falha?: boolean }> = import('@/lib/atendimento/entrada-whatsapp.server')
           .then(m => m.donaEntradaWhatsApp(supabaseAdmin)).then(d => d ?? {}, () => ({ motivo: 'Configuração de entrada indisponível', falha: true }));
         const pContatos = lerContatos().then(c => ({ ok: true as const, c }), () => ({ ok: false as const }));
+        // Número do advogado responsável pelo relatório (Fernando, ou o configurado na secretaria): é da equipe.
+        const pResponsaveis = import('@/lib/atendimento/secretaria/encaminhamento-config').then(async m => {
+          const r = await supabaseAdmin.from('office_workspace').select('enc:dados->secretaria->encaminhamento');
+          const configurados = r.error ? [] : ((r.data ?? []) as unknown as { enc: unknown }[]).map(w => m.lerConfigEncaminhamento(w.enc).whatsapp);
+          return [m.WHATSAPP_ENCAMINHAMENTO_PADRAO, ...configurados].filter((n): n is string => !!n);
+        }).catch(() => [] as string[]);
 
         const config = await pConfig;
         if (config.data?.canal_ativo !== 'ultramsg') { if (!ack) await auditar('mensagemRecebida', 'WhatsApp desligado · mensagem ignorada', 'bloqueado'); return Response.json({ ok: true, ignorado: true }); }
@@ -259,6 +265,13 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
             await auditar('comandoRevisora', 'Comando não concluído; conferir revisão no Manager ADV', 'erro');
             return Response.json({ error: 'Revisão não concluída' }, { status: 503 });
           }
+        }
+        // Advogado responsável pelo relatório: nunca vira conversa de cliente nem recebe resposta da Anne, e o eco do
+        // relatório enviado a ele não entra em conversa nenhuma. Antes, quando ele respondia um relatório, abria-se uma
+        // "conversa de cliente" com o número dele e a trava de segurança bloqueava todos os relatórios seguintes.
+        if ((await pResponsaveis).some(n => chaveTelefone(n) === chaveTelefone(numero))) {
+          if (!manual) await auditar('mensagemRecebida', 'Mensagem do advogado responsável pelo relatório: não entra no Atendimento', 'bloqueado');
+          return Response.json({ ok: true, ignorado: true, responsavel: true });
         }
         // Checagem única de produção: entrada aberta atende qualquer número; fechada, só contatos já liberados com
         // conversa ("Entrada do WhatsApp fechada: só contatos liberados"). Antes, com a lista de testes vazia, fechar a

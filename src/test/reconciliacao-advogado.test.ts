@@ -156,7 +156,7 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
           l.dados = valor['dados'] as Conversa; l.updated_at = `rev-${++versao}`; return { data: [{ id: l.id }], error: null };
         }
         if (opcoes.falharCasos && campos === 'id,owner_id,dados' && !comEncaminhamentos) return { data: null, error: { message: 'timeout' } };
-        if (campos.startsWith('telefone:')) return { data: linhas.map(l => ({ telefone: l.dados.telefone })), error: null };
+        if (campos.startsWith('telefone:')) return { data: linhas.map(l => ({ telefone: l.dados.telefone, vinculo: l.dados.agenteAna?.vinculoProjuris?.status, tipo: l.dados.tipoClienteAgenda, contrato: l.dados.contrato, consulta: l.dados.consultaAgendada, etapa: l.dados.etapa })), error: null };
         const porId = eq.find(f => f[0] === 'id')?.[1];
         if (porId) { const l = linhas.find(x => x.id === porId); return { data: l ? { dados: l.dados, updated_at: l.updated_at } : null, error: l ? null : { message: 'não encontrado' } }; }
         let r = [...linhas].sort((a, b) => a.id.localeCompare(b.id));
@@ -173,7 +173,7 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
         gt: (_k: string, v: string) => { gt = v; return q; },
         not: () => { comEncaminhamentos = true; return q; },
         // `or(updated_at/last_message_at ≥ marca)`: o banco falso devolve todas as conversas (conservador e correto).
-        in: () => q, or: () => q, order: () => q, limit: (n: number) => { limite = n; return q; },
+        in: () => q, or: () => q, order: () => q, like: () => q, limit: (n: number) => { limite = n; return q; },
         maybeSingle: async () => exec(), single: async () => exec(),
         then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro),
       };

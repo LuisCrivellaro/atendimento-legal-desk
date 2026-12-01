@@ -104,7 +104,8 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
         const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
         if (cfg.error) throw new Error('Configuração do canal indisponível.');
         if (cfg.data?.canal_ativo !== 'ultramsg') return { pulado: 'WhatsApp desligado no Manager' };
-        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1500, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
+        // Dentro da chamada (cortada em poucos segundos), a verificação da fila fica com 1 s: o envio vem antes dela.
+        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1000, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
       },
     },
     // Lembrete do dia (modelo oficial 01, "Bom dia"): também é mensagem com hora marcada ao cliente, por isso saiu do

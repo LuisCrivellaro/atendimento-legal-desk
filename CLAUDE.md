@@ -54,6 +54,9 @@ Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `do
   instrução, permissão, modo Bloqueado da equipe e WhatsApp desligado.
 - Toda mensagem automática crítica tem tarefa com chave idempotente; nunca reenviar falha incerta sem conferir no
   UltraMsg; "entregue" só com recibo.
+- Relatório do Fernando (01/12/2026): monta a lista antes e só reserva no instante do envio (corte não gasta
+  tentativa); só cliente identificado com o mesmo número bloqueia; o número do responsável é da equipe (o webhook o
+  ignora, como o da revisora).
 - Status em 29/11/2026: pronto e testado localmente, **não publicado**; falta o job de 1 min no Lovable e a
   verificação em produção (painel Integrações → Automações críticas).
 

@@ -79,8 +79,9 @@ fim desta rodada (resultado no commit).
 2. **Contatos estrangeiros antigos**: números estrangeiros de 10–11 dígitos gravados antes desta correção têm "55" a
    mais e as respostas iriam para outra pessoa. Conferir na lista de contatos (Canal e Agente) os que começam com
    55 e têm 13 dígitos sem ser celular brasileiro; nenhum dado foi alterado automaticamente.
-3. **Fernando escrevendo para o número do escritório**: hoje vira conversa de cliente e a Anne responde. Decidir se
-   o número do responsável deve ser ignorado na entrada (como a revisora).
+3. ~~**Fernando escrevendo para o número do escritório**~~: resolvido em 01/12/2026 (autorizado): o número do
+   responsável é ignorado na entrada, como o da revisora. Era também uma das causas possíveis dos relatórios de
+   30/11 16h e 01/12 09h não chegarem (ver `AUTOMATIONS_ARCHITECTURE.md`, §1).
 4. **Mensagem fora do horário para cliente ativo (T03)** promete contato, mas só abre pendência para o advogado
    quando há pedido de encaminhamento. Decidir se toda mensagem fora do horário vira pendência.
 5. Não corrigido nesta rodada (risco baixo ou exige decisão): leitura do índice completo do ProJuris quando o servidor

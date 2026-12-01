@@ -32,6 +32,30 @@ espera, envio no horário com aviso, progresso salvo por página, confirmações
 trava de 45 s e marca de início de cada execução (`operacional-critico-inicio`) para o painel acusar execuções
 cortadas ("Execuções cortadas") e se rodaram em segundo plano.
 
+### 01/12/2026: relatórios de 30/11 16h e 01/12 09h não chegaram (versão de 30/11 publicada)
+
+Análise do código publicado (sem acesso ao painel de produção, que pede login). Duas falhas, cada uma suficiente:
+
+1. **Corte da chamada gastava as tentativas.** O pacote do Lovable tem um modo de publicação sem `waitUntil`
+   (`lovable-fetch-bundle`, que exige exatamente a versão do Nitro fixada no projeto); nele tudo roda dentro da chamada
+   que o agendador corta em poucos segundos. O relatório gravava a reserva **antes** de montar a lista (que lê todas as
+   conversas com pendência, com o histórico inteiro). Corte nesse meio → a execução seguinte concluía "não saiu" (a
+   reserva não tinha o cabeçalho para conferir) e gastava uma das 5 tentativas; em uns 45 min o horário desistia.
+   Correção: lista e texto montados antes; a reserva já leva o cabeçalho e só é gravada no instante do envio (corte
+   antes disso não deixa rastro e a próxima execução monta de novo); configuração lida só nos campos necessários;
+   lista e checagem do número lidas juntas; verificação da fila de 1 s dentro da chamada; auditoria depois do envio.
+2. **O número do Fernando podia virar "contato de cliente".** A trava de segurança bloqueava o relatório de vez se
+   qualquer conversa tivesse o número configurado. Se o Fernando respondeu um relatório ou escreveu ao número do
+   escritório, a entrada aberta criou uma conversa com o número dele, e todos os relatórios seguintes ficaram
+   "bloqueado". Correção: só cliente identificado (vínculo do ProJuris, cliente da casa, contrato, consulta ou etapa
+   além da inicial) bloqueia; a conversa do próprio destinatário nunca entra na lista dele; e o webhook ignora o número
+   do responsável (configurado e padrão), como já fazia com a revisora: as mensagens dele não viram conversa nem
+   recebem resposta da Anne, e o eco do relatório não entra em conversa nenhuma (decisão autorizada em 01/12/2026).
+
+Como saber qual das duas aconteceu: painel Integrações → Automações críticas ("bloqueado — pertence a um contato de
+cliente" = falha 2; "falhou" com 5 tentativas ou execuções cortadas = falha 1) ou a busca pelo final 7442 no
+Atendimento.
+
 ## 2. Visão geral
 
 ```

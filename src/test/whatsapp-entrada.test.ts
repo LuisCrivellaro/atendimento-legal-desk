@@ -201,6 +201,15 @@ describe('webhook do WhatsApp do escritório', () => {
     expect(mocks.conversa.agenteAna).not.toMatchObject({ humano: true });
   });
 
+  it('Fernando (responsável pelo relatório) escrevendo ou recebendo o relatório: nada entra no Atendimento — 01/12/2026', async () => {
+    preparar(); mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    const r = await enviar({ event_type: 'message_received', data: { id: 'f1', from: '5511991737442@c.us', body: 'Ok, obrigado pelo relatório', pushname: 'Fernando' } });
+    expect(await r.json()).toMatchObject({ ignorado: true, responsavel: true });
+    const eco = await enviar({ event_type: 'message_create', data: { id: 'f2', from: '5511900000000@c.us', to: '5511991737442@c.us', fromMe: true, body: '📋 PENDÊNCIAS — CS LAWYERS | 09h' } });
+    expect(await eco.json()).toMatchObject({ ignorado: true, responsavel: true });
+    expect(mocks.abrir).not.toHaveBeenCalled(); expect(mocks.ana).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it('resposta da Anne que saiu mas não foi gravada: o eco grava a mensagem uma vez', async () => {
     preparar();
     mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }];

@@ -263,7 +263,7 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
       let op: 'select' | 'insert' | 'update' = 'select'; let valor: { id?: string; estado?: EstadoRelatorioAdvogado } = {}; const filtros: [string, string][] = []; let campos = '';
       const exec = () => {
         if (tabela === 'office_workspace') return { data: workspaces, error: null };
-        if (tabela === 'casos') { if (op !== 'select') escritasCasos.push(valor); return { data: campos.startsWith('telefone:') ? casos.map(c => ({ telefone: c.dados.telefone })) : casos, error: null }; }
+        if (tabela === 'casos') { if (op !== 'select') escritasCasos.push(valor); return { data: campos.startsWith('telefone:') ? casos.map(c => ({ telefone: c.dados.telefone, vinculo: c.dados.agenteAna?.vinculoProjuris?.status, tipo: c.dados.tipoClienteAgenda, contrato: c.dados.contrato, consulta: c.dados.consultaAgendada, etapa: c.dados.etapa })) : casos, error: null }; }
         const id = filtros.find(f => f[0] === 'id')?.[1] ?? '';
         if (op === 'insert') { if (monitor.has(valor.id ?? '')) return { error: { message: 'duplicate key' } }; monitor.set(valor.id ?? '', valor.estado!); return { error: null }; }
         if (op === 'update') {
@@ -273,7 +273,7 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
         }
         return { data: monitor.has(id) ? { estado: monitor.get(id) } : null, error: null };
       };
-      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
+      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, like: () => q, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
         maybeSingle: async () => exec(), single: async () => exec(), then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro) };
       return q;
     },
@@ -398,17 +398,48 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
-  it('destinatário exclusivo: número de contato de cliente é bloqueado; configuração própria troca o destino', async () => {
-    const bloqueio = bancoFalso([casoPendente('a', '5511991737442')]);
+  it('destinatário exclusivo: número de cliente identificado é bloqueado; configuração própria troca o destino', async () => {
+    const cliente = casoPendente('a', '5511991737442');
+    const bloqueio = bancoFalso([{ ...cliente, dados: { ...cliente.dados, tipoClienteAgenda: 'cadastrado' } }]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(bloqueio.db, NOVE, { enviar, reconciliar: VERIFICADA });
     expect(enviar).not.toHaveBeenCalled();
-    expect(bloqueio.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))?.estado).toBe('bloqueado');
+    expect(bloqueio.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'bloqueado', erro: 'O número configurado pertence a um cliente identificado.' });
     const proprio = bancoFalso([casoPendente('a')], [{ owner_id: 'owner', dados: { secretaria: { encaminhamento: { responsavel: 'Fernando', whatsapp: '5511988887777', horarios: ['09:00'] } } } }]);
     await enviarRelatoriosAdvogado(proprio.db, NOVE, { enviar, reconciliar: VERIFICADA });
     expect(enviar.mock.calls.map(c => c[0])).toEqual(['5511988887777', '5511991737442']);
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect(enviar.mock.calls[1]?.[1]).toBe('✅ Nenhum cliente aguardando retorno neste momento.');
+  });
+  it('Fernando escreveu ao escritório (conversa sem identificação com o número dele): o relatório sai e ele não entra na lista — 01/12/2026', async () => {
+    // Conversa aberta pela entrada do WhatsApp: etapa inicial, sem contrato, consulta ou vínculo.
+    const f = casoPendente('fernando', '5511991737442');
+    const { contrato: _c, tipoClienteAgenda: _t, consultaAgendada: _a, ...resto } = f.dados;
+    const fernando = { ...f, dados: { ...resto, etapa: 'inicial' as const } as Conversa };
+    const b = bancoFalso([fernando, casoPendente('b', '5511990000002')]);
+    const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w9' }));
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 1 });
+    expect(enviar).toHaveBeenCalledOnce();
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado' });
+  });
+  it('chamada cortada durante a montagem da lista: nada reservado, nenhuma tentativa gasta; a próxima execução envia — 01/12/2026', async () => {
+    const b = bancoFalso([casoPendente('a')]);
+    const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w10' }));
+    // Simula o corte: a leitura das conversas nunca termina nesta execução.
+    const travar = (b.db as unknown as { from: (t: string) => unknown }).from.bind(b.db);
+    let cortar = true;
+    (b.db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      const q = travar(t) as unknown as Record<string, unknown>;
+      if (t === 'casos' && cortar) return { ...q, select: () => ({ not: () => new Promise(() => undefined), like: () => new Promise(() => undefined) }) };
+      return q;
+    };
+    const execucao = enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    await Promise.race([execucao, new Promise(r => setTimeout(r, 50))]);
+    expect(b.monitor.size).toBe(0);
+    cortar = false;
+    expect(await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 5 * 60000), { enviar, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1 });
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', tentativas: 1, inicioTexto: expect.stringMatching(/^📋 PENDÊNCIAS/) });
   });
   it('roda na camada operacional crítica (job de 1 min e monitor de 5 min, servidor, sem navegador)', () => {
     const camada = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/operacional/camada.server.ts'), 'utf8');

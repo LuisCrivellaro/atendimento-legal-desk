@@ -100,15 +100,36 @@ export function destinatariosRelatorio(workspaces: { owner_id: string; dados: un
   return { lista: [...porNumero.values()], configPorOwner };
 }
 
-/** Pendências (já reconciliadas) do destinatário e se o número dele pertence a um contato de cliente. */
-export async function pendenciasDoDestinatario(db: Db, d: Destinatario, configPorOwner: Map<string, ConfigEncaminhamento>, _base: string, agora: Date): Promise<{ itens: PendenciaFernando[]; excluidas: PendenciaExcluida[]; deCliente: boolean }> {
-  const rows = await db.from('casos').select('id,owner_id,dados').not('dados->>encaminhamentos', 'is', null);
-  if (rows.error) throw new Error('Conversas indisponíveis.');
+/** Campos de identificação de uma conversa com o mesmo número do destinatário (leitura leve, só esses campos). */
+export interface ConversaDoNumero { telefone: string | null; vinculo?: string | null; tipo?: string | null; contrato?: string | null; consulta?: string | null; etapa?: string | null }
+
+/**
+ * Cliente identificado: vínculo confirmado no ProJuris, cliente da casa, contrato, consulta marcada ou etapa além do
+ * atendimento inicial. Só ele bloqueia o relatório (lista interna de clientes nunca vai para o número de um cliente).
+ * Conversa aberta apenas porque o número escreveu ao escritório não conta: o próprio Fernando, ao responder um
+ * relatório, virava "contato de cliente" e todos os relatórios seguintes eram bloqueados (falha de 30/11–01/12/2026).
+ */
+export function conversaDeClienteIdentificado(c: ConversaDoNumero): boolean {
+  return c.vinculo === 'confirmado' || c.tipo === 'cadastrado' || !!c.contrato || !!c.consulta || (!!c.etapa && c.etapa !== 'inicial');
+}
+
+/** Pendências (já reconciliadas) do destinatário e se o número dele pertence a um cliente identificado. */
+export async function pendenciasDoDestinatario(db: Db, d: Destinatario, configPorOwner: Map<string, ConfigEncaminhamento>, _base: string, agora: Date, opcoes: { comExcluidas?: boolean } = {}): Promise<{ itens: PendenciaFernando[]; excluidas: PendenciaExcluida[]; deCliente: boolean }> {
+  // As duas leituras ao mesmo tempo; a do número só traz as conversas com os mesmos 8 dígitos finais (antes lia o
+  // telefone de todas as conversas).
+  const [rows, doNumero] = await Promise.all([
+    db.from('casos').select('id,owner_id,dados').not('dados->>encaminhamentos', 'is', null),
+    db.from('casos').select('telefone:dados->>telefone,vinculo:dados->agenteAna->vinculoProjuris->>status,tipo:dados->>tipoClienteAgenda,contrato:dados->>contrato,consulta:dados->>consultaAgendada,etapa').like('dados->>telefone', `%${d.numero.slice(-8)}`),
+  ]);
+  // Qualquer leitura indisponível: nada é montado nem reservado; a próxima execução tenta de novo.
+  if (rows.error || doNumero.error) throw new Error('Conversas indisponíveis.');
   const casos = (rows.data ?? []) as unknown as { id: string; owner_id: string; dados: Conversa }[];
-  const contatos = await db.from('casos').select('telefone:dados->>telefone');
-  const telefones = contatos.error ? casos.map(c => c.dados.telefone ?? '') : ((contatos.data ?? []) as unknown as { telefone: string | null }[]).map(c => c.telefone ?? '');
-  const conversas = casos.filter(c => d.owners.has(c.owner_id) || d.padrao && !configPorOwner.has(c.owner_id)).map(c => ({ id: c.id, conversa: c.dados }));
-  return { itens: pendenciasFernando(conversas, agora), excluidas: pendenciasExcluidas(conversas, agora), deCliente: telefones.some(t => mesmoTelefone(t, d.numero)) };
+  const deCliente = ((doNumero.data ?? []) as unknown as ConversaDoNumero[]).some(c => mesmoTelefone(c.telefone, d.numero) && conversaDeClienteIdentificado(c));
+  // A conversa do próprio destinatário (ele escreveu ao escritório) nunca entra na lista dele.
+  const conversas = casos
+    .filter(c => (d.owners.has(c.owner_id) || d.padrao && !configPorOwner.has(c.owner_id)) && !mesmoTelefone(c.dados.telefone, d.numero))
+    .map(c => ({ id: c.id, conversa: c.dados }));
+  return { itens: pendenciasFernando(conversas, agora), excluidas: opcoes.comExcluidas === false ? [] : pendenciasExcluidas(conversas, agora), deCliente };
 }
 
 type Reconciliar = (inicioMinimo: string) => Promise<{ completa: boolean; ok: boolean; naoVerificadas: number; falha?: string | undefined }>;
@@ -122,9 +143,11 @@ async function conferirNoUltramsg(alvo: { numero: string; texto: string; desdeMs
 }
 
 export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps: { enviar?: (numero: string, texto: string, referencia?: string) => Promise<ResultadoEnvio>; base?: string; reconciliar?: Reconciliar; conferir?: Conferir; limiteVerificacaoMs?: number } = {}) {
-  const ws = await db.from('office_workspace').select('owner_id,dados');
+  // Só a configuração da secretaria e as instruções (antes: a área de trabalho inteira de cada conta, a cada minuto).
+  const ws = await db.from('office_workspace').select('owner_id,secretaria:dados->secretaria,instrucoesOperacionais:dados->instrucoesOperacionais');
   if (ws.error) throw new Error('Configuração indisponível.');
-  const { lista, configPorOwner } = destinatariosRelatorio((ws.data ?? []) as { owner_id: string; dados: unknown }[], agora);
+  const linhas = (ws.data ?? []) as unknown as { owner_id: string; dados?: unknown; secretaria?: unknown; instrucoesOperacionais?: unknown }[];
+  const { lista, configPorOwner } = destinatariosRelatorio(linhas.map(w => ({ owner_id: w.owner_id, dados: w.dados ?? { secretaria: w.secretaria, instrucoesOperacionais: w.instrucoesOperacionais } })), agora);
   const devidos = lista.flatMap(d => { const h = horarioRelatorioDevido(d.horarios, agora); return h ? [{ d, ...h, id: idRelatorio(d.numero, h.dia, h.horario) }] : []; });
   const resultado = { devidos: devidos.length, enviados: 0, falhas: 0, incertos: 0, pendentes: 0, aguardandoVerificacao: 0, conferidos: 0 };
   if (!devidos.length) return resultado;
@@ -156,39 +179,43 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
     const verificacao: VerificacaoRelatorio = rec.completa
       ? { completa: true, naoVerificadas: rec.naoVerificadas, ...(rec.ok ? {} : { falha: rec.falha ?? 'falhas durante a verificação' }) }
       : { completa: false, naoVerificadas: rec.naoVerificadas, falha: rec.falha ?? 'verificação não concluída a tempo' };
-    if (!rec.completa || !rec.ok) await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado', p_resumo: `Verificação da fila antes do relatório das ${horario}: ${verificacao.falha}`, p_status: 'erro', p_erro: 'Lista do advogado pode estar incompleta; o relatório avisa.' });
+    // Lista e texto montados ANTES da reserva (correção de 01/12/2026): a chamada do agendador pode ser cortada em
+    // poucos segundos; antes, a reserva vinha primeiro e cada corte no meio da montagem gastava uma das 5 tentativas
+    // (a conferência concluía "não saiu"), até o horário desistir. Corte aqui não deixa rastro: a próxima execução
+    // monta de novo. Falha de leitura também não reserva nada (nunca um relatório vazio por falha).
+    let itens: PendenciaFernando[], deCliente: boolean;
+    try {
+      ({ itens, deCliente } = await pendenciasDoDestinatario(db, d, configPorOwner, base, agora, { comExcluidas: false }));
+    } catch (erro) {
+      resultado.falhas++;
+      await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado', p_resumo: `Relatório das ${horario} para ${d.responsavel}: lista não montada; nova tentativa na próxima execução`, p_status: 'erro', p_erro: ((erro as Error)?.message ?? 'Falha ao montar o relatório.').slice(0, 160) });
+      continue;
+    }
+    const pendentes = itens.length;
+    const situacao = !verificacao.completa ? 'incompleta' as const : verificacao.falha || verificacao.naoVerificadas ? 'com_falhas' as const : 'completa' as const;
+    const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
+    const inicioTexto = texto.slice(0, 40);
     const tentativas = (registro?.tentativas ?? 0) + 1;
-    const reserva: EstadoRelatorioAdvogado = { estado: 'enviando', tentativas, reservadoEm: registro?.reservadoEm ?? agora.toISOString(), ultimaTentativa: agora.toISOString() };
+    // A reserva já leva o cabeçalho (sem dado de cliente): se a execução cair durante o envio, a conferência no
+    // provedor sabe o que procurar. Cliente identificado com o mesmo número: registro "bloqueado", nada sai.
+    const reserva: EstadoRelatorioAdvogado = deCliente
+      ? { estado: 'bloqueado', definitiva: true, tentativas, reservadoEm: registro?.reservadoEm ?? agora.toISOString(), ultimaTentativa: agora.toISOString(), verificacao: situacao, erro: 'O número configurado pertence a um cliente identificado.' }
+      : { estado: 'enviando', tentativas, reservadoEm: registro?.reservadoEm ?? agora.toISOString(), ultimaTentativa: agora.toISOString(), inicioTexto, verificacao: situacao, pendentes };
     // Reserva atômica: inserção (primeira vez) ou atualização condicional (nova tentativa da mesma falha).
     const reservado = plano === 'reservar'
       ? !(await db.from('ana_monitoramento').insert({ id, estado: reserva as unknown as Json, verificado_em: agora.toISOString() })).error
       : !!(await db.from('ana_monitoramento').update({ estado: reserva as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', 'falhou').eq('estado->>tentativas', String(registro?.tentativas ?? 0)).select('id')).data?.length;
     if (!reservado) continue;
-    let final: EstadoRelatorioAdvogado;
-    let pendentes = 0;
-    try {
-      // Estados reais lidos imediatamente antes do envio (a reserva já está gravada).
-      const { itens, deCliente } = await pendenciasDoDestinatario(db, d, configPorOwner, base, agora);
-      pendentes = itens.length;
-      const situacao = !verificacao.completa ? 'incompleta' as const : verificacao.falha || verificacao.naoVerificadas ? 'com_falhas' as const : 'completa' as const;
-      if (deCliente) {
-        final = { ...reserva, estado: 'bloqueado', definitiva: true, verificacao: situacao, erro: 'O número configurado pertence a um contato de cliente.' };
-      } else {
-        const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
-        const inicioTexto = texto.slice(0, 40);
-        // Grava o cabeçalho antes da chamada: se a execução cair no meio, a conferência no provedor sabe o que procurar.
-        const marcado = await db.from('ana_monitoramento').update({ estado: { ...reserva, inicioTexto } as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id).eq('estado->>estado', 'enviando').select('id');
-        const r = !marcado.data?.length ? { ok: false, erro: 'Registro do relatório indisponível antes do envio (temporário).' } as ResultadoEnvio
-          : await enviar(d.numero, texto, id).catch((): ResultadoEnvio => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
-        const tipo = r.ok ? undefined : classificarFalha(r);
-        final = r.ok ? { ...reserva, inicioTexto, estado: 'enviado', verificacao: situacao, enviadoEm: agora.toISOString(), pendentes, ...(r.idExterno ? { idExterno: r.idExterno } : {}) }
-          : { ...reserva, inicioTexto, estado: tipo === 'ambigua' ? 'incerto' : 'falhou', ...(tipo === 'permanente' ? { definitiva: true } : {}), verificacao: situacao, pendentes, erro: (r.erro ?? 'Envio recusado.').slice(0, 160) };
-      }
-    } catch (erro) {
-      // Lista não montada: nada é enviado (próxima tentativa); nunca um relatório vazio por falha.
-      final = { ...reserva, estado: 'falhou', erro: ((erro as Error)?.message ?? 'Falha ao montar o relatório.').slice(0, 160) };
+    let final: EstadoRelatorioAdvogado = reserva;
+    if (!deCliente) {
+      const r = await enviar(d.numero, texto, id).catch((): ResultadoEnvio => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
+      const tipo = r.ok ? undefined : classificarFalha(r);
+      final = r.ok ? { ...reserva, estado: 'enviado', enviadoEm: agora.toISOString(), ...(r.idExterno ? { idExterno: r.idExterno } : {}) }
+        : { ...reserva, estado: tipo === 'ambigua' ? 'incerto' : 'falhou', ...(tipo === 'permanente' ? { definitiva: true } : {}), erro: (r.erro ?? 'Envio recusado.').slice(0, 160) };
+      await db.from('ana_monitoramento').update({ estado: final as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id);
     }
-    await db.from('ana_monitoramento').update({ estado: final as unknown as Json, verificado_em: agora.toISOString() }).eq('id', id);
+    // Auditoria depois do envio (o envio vem primeiro quando a chamada é curta).
+    if (!rec.completa || !rec.ok) await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'relatorioAdvogado', p_resumo: `Verificação da fila antes do relatório das ${horario}: ${verificacao.falha}`, p_status: 'erro', p_erro: 'Lista do advogado pode estar incompleta; o relatório avisa.' });
     const ok = final.estado === 'enviado';
     const semMais = final.estado === 'falhou' && (final.definitiva || final.tentativas >= MAX_TENTATIVAS_RELATORIO);
     await db.rpc('registrar_audit_log', {

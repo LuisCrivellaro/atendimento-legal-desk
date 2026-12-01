@@ -259,7 +259,7 @@ function bancoRelatorio(casos: { id: string; owner_id: string; dados: Conversa }
   const base = {
     from(tabela: string) {
       const q = {
-        select: () => q, eq: () => q, not: () => q,
+        select: () => q, eq: () => q, not: () => q, like: () => q,
         then: (ok: (v: unknown) => unknown) => Promise.resolve(tabela === 'office_workspace' ? { data: [], error: null } : { data: casos, error: null }).then(ok),
         maybeSingle: async () => ({ data: null, error: null }),
       };
