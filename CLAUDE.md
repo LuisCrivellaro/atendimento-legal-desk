@@ -128,20 +128,6 @@ Valem daqui em diante:
 - Status em 30/11/2026: testado localmente (64 testes novos, suíte completa verde), **não publicado**, não testado
   contra o ProJuris nem o WhatsApp reais.
 
-## Comunicado de segurança: golpe pelo WhatsApp (02/12/2026)
-
-Registro em `docs/COMUNICADO_GOLPE_2026-12-02.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui
-em diante:
-- Uma campanha só (`golpe-2026-12`), iniciada no painel de Integrações por sênior/admin depois de montar a lista (só
-  leitura do WhatsApp). Depois de iniciada não é montada nem reiniciada de novo.
-- Ninguém recebe duas vezes: histórico da conversa conferido antes, reserva por contato com chave primária, envio
-  incerto só repetido depois de provar no UltraMsg que não saiu.
-- O eco do comunicado (painel ou celular) não pausa a Anne e não conta como resposta da equipe.
-- Conversas atingidas antes desta versão (comunicado gravado como resposta da equipe pelo celular): "Conferir" e
-  "Corrigir" no mesmo painel. Reclassifica a mensagem e retoma a Anne só onde a pausa veio apenas do comunicado
-  (`correcao-pausa.ts`); na dúvida, fica com a equipe.
-- Status em 02/12/2026: testado localmente, **não publicado**.
-
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

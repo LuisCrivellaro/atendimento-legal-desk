@@ -117,18 +117,6 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
         return (await import('../lembrete-consulta.server')).enviarLembretesConsulta(db, agora) as unknown as Promise<Record<string, unknown>>;
       },
     },
-    // Comunicado de segurança (02/12/2026): só faz algo com a campanha iniciada no painel; poucos contatos por
-    // execução, no ritmo escolhido, 8h–20h. Em paralelo para não atrasar confirmações nem o relatório.
-    {
-      nome: 'comunicado', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => {
-        const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
-        if (cfg.error) throw new Error('Configuração do canal indisponível.');
-        return (await import('../comunicado/comunicado.server')).executarComunicado(db, agora, {
-          canalAtivo: cfg.data?.canal_ativo === 'ultramsg', whatsappDesconectado: anterior?.whatsapp?.estado === 'desconectado',
-          limiteMs: segundoPlano ? 10000 : 4000, relogio,
-        });
-      },
-    },
     { nome: 'manutencao', limiteMs: 6000, executar: async () => (await import('../confirmacao-consulta.server')).manterTarefasConfirmacao(db, agora, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
     // Fila do Fernando (sem enviar nada): a verificação avança um pouco a cada execução, com progresso salvo, para o
     // relatório do horário encontrar a lista já verificada.

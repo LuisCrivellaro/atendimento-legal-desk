@@ -13,8 +13,6 @@ import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, espera
 import type { Conversa } from '@/lib/mock-data';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
-import { AUTOR_COMUNICADO, CHAVE_AUTOMACAO_COMUNICADO, ehTextoComunicado } from '@/lib/atendimento/comunicado/comunicado';
-import { AUTOR_CELULAR, AVISO_RESPOSTA_CELULAR } from '@/lib/atendimento/comunicado/correcao-pausa';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
@@ -155,33 +153,15 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
     return Response.json({ ok: true, sistema: true });
   }
   const agora = new Date(timestampWhatsApp(data.timestamp));
-  // Mesmo texto e autor que a correção do comunicado (`comunicado/correcao-pausa.ts`) usa para reconhecer esta pausa.
-  const aviso = AVISO_RESPOSTA_CELULAR;
+  const aviso = 'Equipe respondeu pelo celular do escritório; Ana pausada nesta conversa. Use "Retomar Ana" para devolver.';
   await atualizarConversa(admin, conversaId, c => c.mensagens.some(m => m.id === msgId) ? c : {
     ...c,
-    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || '[arquivo enviado pelo celular do escritório]', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: AUTOR_CELULAR, status: 'enviada' }],
+    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || '[arquivo enviado pelo celular do escritório]', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: 'Equipe · celular do escritório', status: 'enviada' }],
     agenteAna: { ...c.agenteAna, humano: true, controleHumanoEm: new Date().toISOString(), proximoPasso: aviso },
     timeline: [...(c.timeline ?? []), { data: agora.toISOString(), evento: aviso }],
   });
   await auditar('respostaManualWhatsApp', 'Resposta pelo celular do escritório; Ana pausada na conversa', 'sucesso');
   return Response.json({ ok: true, pausada: true });
-}
-
-/**
- * Eco do comunicado de segurança: grava na conversa (se houver) como mensagem automática do escritório, com o id do
- * WhatsApp para os recibos, sem mexer no controle da Anne. Automática (`automacaoKey`): não conta como resposta da
- * equipe na fila do Fernando nem como intervenção humana. Contato sem conversa: nada é aberto.
- */
-async function registrarEcoComunicado(admin: Admin, contato: { conversa_id: string | null; contato_externo: string; status: string } | undefined, data: { id: string; body?: string; timestamp?: string | number | undefined }) {
-  if (!contato || contato.status !== 'liberado' || !contato.conversa_id) return Response.json({ ok: true, ignorado: true, comunicado: true });
-  const msgId = `ultramsg:${contato.contato_externo}:${data.id}`;
-  const agora = new Date(timestampWhatsApp(data.timestamp));
-  const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
-  await atualizarConversa(admin, contato.conversa_id, c => c.mensagens.some(m => m.id === msgId || m.idWhatsApp === data.id || (m.canal === 'ultramsg' && m.idExterno === data.id)) ? c : {
-    ...c,
-    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: data.body ?? '', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, idWhatsApp: data.id, autor: AUTOR_COMUNICADO, automacaoKey: CHAVE_AUTOMACAO_COMUNICADO, status: 'enviada' }],
-  });
-  return Response.json({ ok: true, comunicado: true });
 }
 
 /** Recibo de entrega/leitura de mensagem do escritório: uma leitura e, só se o status avançar, uma gravação. */
@@ -313,9 +293,6 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });
         }
         let contato = lidos.c;
-        // Comunicado de segurança (pelo envio do painel ou à mão pelo celular): é aviso do escritório, não resposta da
-        // equipe; nunca pausa a Anne. Antes, cada envio virava "equipe respondeu pelo celular" e pausava a conversa.
-        if (manual && ehTextoComunicado(data.body)) return registrarEcoComunicado(supabaseAdmin, contato, data);
         if (manual) return registrarRespostaManual(supabaseAdmin, contato, data, auditar);
 
         // Celular próprio do escritório: com a entrada aberta, quem escrever ganha conversa; bloqueados nunca.
