@@ -167,6 +167,30 @@ describe('webhook do WhatsApp do escritório', () => {
     expect(mocks.conversa.mensagens.map(m => m['id'])).toEqual(['ultramsg:5511942074361:s1', 'ultramsg:5511942074361:s2', 'ultramsg:5511942074361:s3']);
   });
 
+  it('comunicado de segurança (painel ou celular) entra como aviso automático e não pausa a Anne — 02/12/2026', async () => {
+    preparar();
+    mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }];
+    mocks.conversa = { mensagens: [], timeline: [], agenteAna: {} };
+    const corpo = '⚠️ **COMUNICADO IMPORTANTE**\n\nOlá! Tudo bem? 😊\n\nIdentificamos pessoas se passando pela Dra. Carolina Santos por meio do WhatsApp.';
+    const r = await enviar({ event_type: 'message_create', data: { id: 'com1', from: '5511900000000@c.us', to: '5511999600306@c.us', fromMe: true, body: corpo } });
+    expect(await r.json()).toMatchObject({ comunicado: true });
+    expect(mocks.conversa.agenteAna).not.toMatchObject({ humano: true });
+    expect(mocks.conversa.mensagens).toHaveLength(1);
+    expect(mocks.conversa.mensagens[0]).toMatchObject({ id: 'ultramsg:5511999600306:com1', de: 'escritorio', idWhatsApp: 'com1', automacaoKey: 'comunicado:golpe-2026-12', status: 'enviada' });
+    // Webhook repetido não duplica.
+    await enviar({ event_type: 'message_create', data: { id: 'com1', from: '5511900000000@c.us', to: '5511999600306@c.us', fromMe: true, body: corpo } });
+    expect(mocks.conversa.mensagens).toHaveLength(1);
+    expect(mocks.ana).not.toHaveBeenCalled();
+  });
+
+  it('comunicado para contato sem conversa no Manager: nada é aberto', async () => {
+    preparar();
+    const r = await enviar({ event_type: 'message_create', data: { id: 'com2', from: '5511900000000@c.us', to: '5511988887777@c.us', fromMe: true, body: 'Identificamos pessoas se passando pela Dra. Carolina Santos por meio do WhatsApp.' } });
+    expect(await r.json()).toMatchObject({ ignorado: true });
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.abrir).not.toHaveBeenCalled();
+  });
+
   it('mensagem do escritório para número fora do Manager é ignorada sem registro', async () => {
     preparar();
     const r = await enviar({ event_type: 'message_create', data: { id: 'eu3', from: '5511900000000@c.us', to: '5511988887777@c.us', fromMe: true, body: 'Oi!' } });

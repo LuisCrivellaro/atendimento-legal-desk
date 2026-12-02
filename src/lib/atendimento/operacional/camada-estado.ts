@@ -39,6 +39,7 @@ export interface EstadoCamada {
 
 export const ROTULO_PARTE: Record<string, string> = {
   confirmacoes: 'Confirmações 40 min antes', lembretes: 'Lembrete das 08h', 'relatorio-fernando': 'Relatório do Fernando', manutencao: 'Recibos e remarcações', 'fila-fernando': 'Verificação da fila do Fernando', whatsapp: 'Conexão do WhatsApp',
+  comunicado: 'Comunicado de segurança',
 };
 
 /** Intervalo esperado entre execuções: 1 min com o job dedicado; 5 min só com o monitor. */

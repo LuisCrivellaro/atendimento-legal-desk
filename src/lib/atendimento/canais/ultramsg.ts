@@ -102,6 +102,60 @@ export async function enviarTextoTesteAutorizado(numero: string, texto: string, 
   return enviarSemLista(d, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' });
 }
 
+/**
+ * Comunicado de segurança (`comunicado/`, 02/12/2026): a Dra. autorizou o envio a todos os contatos do WhatsApp
+ * oficial, então não passa pela lista de números liberados do atendimento. Só contato individual com número
+ * plausível; grupo, canal e lista de transmissão nunca. Quem chama reserva o envio antes (uma vez por contato).
+ */
+export async function enviarTextoComunicado(numero: string, texto: string, referenceId: string, env: Record<string, string | undefined> = process.env): Promise<ResultadoEnvio> {
+  if (/@(?:g\.us|broadcast|newsletter|lid)$/.test(numero)) return { ok: false, erro: 'Destino não é um contato individual.' };
+  const d = numeroWhatsApp(numero);
+  if (d.length < 10 || d.length > 15) return { ok: false, erro: 'Número inválido.' };
+  return enviarSemLista(d, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' }, referenceId);
+}
+
+/**
+ * Últimas mensagens de uma conversa (GET /chats/messages, só leitura), para saber se o comunicado já saiu antes.
+ * Resposta 200 que não é lista (o provedor devolve um objeto de erro quando não há conversa) vem como `semConversa`.
+ */
+export async function lerHistoricoChatUltramsg(numero: string, limite = 100, env: Record<string, string | undefined> = process.env): Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string; semConversa?: boolean }> {
+  const inst = env['ULTRAMSG_INSTANCE_ID']?.trim(), token = env['ULTRAMSG_TOKEN']?.trim();
+  if (!inst || !token) return { ok: false, erro: 'WhatsApp não configurado.' };
+  const d = numeroWhatsApp(numero);
+  try {
+    const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(inst)}/chats/messages?${new URLSearchParams({ token, chatId: `${d}@c.us`, limit: String(limite) }).toString()}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!r.ok) return { ok: false, erro: `UltraMsg não devolveu a conversa (HTTP ${r.status}).` };
+    const corpo: unknown = await r.json().catch(() => undefined);
+    if (Array.isArray(corpo)) return { ok: true, corpo };
+    return { ok: false, erro: 'UltraMsg não devolveu a conversa (sem lista).', semConversa: !!corpo && typeof corpo === 'object' && 'error' in corpo };
+  } catch {
+    return { ok: false, erro: 'Falha de comunicação com o UltraMsg.' };
+  }
+}
+
+/**
+ * Conversas (GET /chats), agenda do celular (GET /contacts) e o próprio número (GET /instance/me), só leitura, para
+ * montar a lista do comunicado. Conversas e agenda são obrigatórias; o próprio número é opcional.
+ */
+export async function lerChatsEContatosUltramsg(env: Record<string, string | undefined> = process.env): Promise<{ chats: unknown[]; contatos: unknown[]; proprio?: string | undefined }> {
+  const inst = env['ULTRAMSG_INSTANCE_ID']?.trim(), token = env['ULTRAMSG_TOKEN']?.trim();
+  if (!inst || !token) throw new Error('WhatsApp não configurado.');
+  const base = `https://api.ultramsg.com/${encodeURIComponent(inst)}`;
+  const ler = async (caminho: string, nome: string) => {
+    const r = await fetch(`${base}/${caminho}?${new URLSearchParams({ token }).toString()}`, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`UltraMsg não devolveu ${nome} (HTTP ${r.status}).`);
+    const corpo: unknown = await r.json().catch(() => undefined);
+    if (!Array.isArray(corpo)) throw new Error(`UltraMsg devolveu ${nome} em formato não confirmado.`);
+    return corpo;
+  };
+  const [chats, contatos, eu] = await Promise.all([
+    ler('chats', 'as conversas'), ler('contacts', 'a agenda'),
+    fetch(`${base}/instance/me?${new URLSearchParams({ token }).toString()}`, { signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : undefined)).catch(() => undefined),
+  ]);
+  const id = (eu as { id?: unknown } | undefined)?.id;
+  return { chats, contatos, ...(typeof id === 'string' && id ? { proprio: numeroWhatsApp(id) } : {}) };
+}
+
 /** Lista recente de mensagens do provedor (conferência antes de nova tentativa) e estado da instância. */
 export async function lerMensagensRecentesUltramsg(env: Record<string, string | undefined> = process.env): Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string }> {
   const inst = env['ULTRAMSG_INSTANCE_ID']?.trim(), token = env['ULTRAMSG_TOKEN']?.trim();
