@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { AlertTriangle, ChevronRight, ListChecks, Pause, Play, RefreshCw, Send } from 'lucide-react';
+import { AlertTriangle, ChevronRight, ListChecks, Pause, Play, RefreshCw, Send, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { iniciarComunicado, lerComunicado, pausarComunicado, prepararComunicado, type PainelComunicado } from '@/lib/atendimento/comunicado/comunicado.functions';
+import { corrigirPausasComunicado, iniciarComunicado, lerComunicado, pausarComunicado, prepararComunicado, type CorrecaoPausas, type PainelComunicado } from '@/lib/atendimento/comunicado/comunicado.functions';
 import { EstadoServico, type EstadoServicoTipo } from './blocos';
 import { fmt, hora, semPermissaoAutomacoes } from './integracoes-estado';
 
@@ -29,6 +29,71 @@ const duracao = (total: number, porMinuto: 1 | 2) => {
   const min = Math.ceil(total / porMinuto);
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
 };
+
+/**
+ * Conversas atingidas pelo comunicado enviado antes desta versão: o eco virava "resposta da equipe pelo celular" e
+ * pausava a Anne. Conferir só lê; corrigir reclassifica as mensagens e retoma a Anne onde a pausa veio só dele.
+ */
+function CorrecaoConversas() {
+  const corrigir = useServerFn(corrigirPausasComunicado);
+  const [previa, setPrevia] = useState<CorrecaoPausas | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  const executar = useMutation({
+    mutationFn: (aplicar: boolean) => corrigir({ data: { aplicar } }),
+    onSuccess: r => {
+      setConfirmar(false);
+      setPrevia(r);
+      if (r.aplicado) {
+        if (r.falhas) toast.error(`${r.corrigidas} conversas corrigidas; ${r.falhas} não puderam ser gravadas agora. Confira de novo.`);
+        else toast.success(`${r.corrigidas} conversas corrigidas. Anne retomada em ${r.retomar}.`);
+      }
+    },
+    onError: e => { setConfirmar(false); toast.error((e as Error).message || 'Não foi possível conferir as conversas.'); },
+  });
+  const p = previa;
+  const mantidas = p ? Object.entries(p.mantidas) : [];
+  return (
+    <section aria-labelledby="correcao-comunicado-titulo" className="space-y-3 border-t pt-4">
+      <div>
+        <h3 id="correcao-comunicado-titulo" className="text-sm font-semibold">Conversas pausadas por envios anteriores do comunicado</h3>
+        <p className="mt-1 max-w-prose text-xs text-muted-foreground">Comunicados que saíram pelo número oficial antes desta versão ficaram registrados como resposta da equipe pelo celular e pausaram a Anne. A correção passa essas mensagens para aviso automático e retoma a Anne só onde a pausa veio apenas do comunicado. Na dúvida, a conversa continua com a equipe.</p>
+      </div>
+      {p && (
+        <div role="status" className="space-y-2">
+          {p.conversas ? (
+            <>
+              <p className="tabular-nums">
+                {p.aplicado ? `Corrigido: ${p.corrigidas} de ${p.conversas} conversas` : `${p.conversas} conversas com o comunicado registrado como resposta da equipe`} · Anne {p.aplicado ? 'retomada' : 'volta'} em {p.retomar}
+                {p.clienteDepois ? ` · ${p.clienteDepois} com mensagem do cliente depois do comunicado (confira no Atendimento)` : ''}
+              </p>
+              {!!mantidas.length && <p className="text-xs text-muted-foreground">Continuam com a equipe: {mantidas.map(([m, n]) => `${n} (${m})`).join(' · ')}</p>}
+              <details className="group">
+                <summary className={resumoClasse}><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />Ver conversas{p.conversas > p.itens.length ? ` (primeiras ${p.itens.length})` : ''}</summary>
+                <ul className="space-y-0.5 pt-2 text-xs">{p.itens.map((x, i) => <li key={`${x.telefone}-${i}`} className="tabular-nums">{x.nome} · {x.telefone} · {x.retomar ? 'Anne volta' : `continua com a equipe (${x.motivo})`}{x.clienteDepois ? ' · cliente escreveu depois' : ''}</li>)}</ul>
+              </details>
+            </>
+          ) : <p className="text-muted-foreground">Nenhuma conversa com o comunicado registrado como resposta da equipe nos últimos 7 dias.</p>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={executar.isPending} onClick={() => executar.mutate(false)}><RefreshCw className={executar.isPending && !confirmar ? 'animate-spin' : ''} />{p ? 'Conferir de novo' : 'Conferir conversas'}</Button>
+        {p && !p.aplicado && p.conversas > 0 && <Button disabled={executar.isPending} onClick={() => setConfirmar(true)}><Wrench />Corrigir {p.conversas} conversas</Button>}
+      </div>
+      <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Corrigir {p?.conversas ?? 0} conversas?</AlertDialogTitle>
+            <AlertDialogDescription>O comunicado deixa de contar como resposta da equipe nessas conversas, inclusive na fila do Fernando. A Anne volta a atender em {p?.retomar ?? 0} delas; as outras continuam com a equipe. Nenhuma mensagem é enviada.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={executar.isPending}>Voltar</AlertDialogCancel>
+            <AlertDialogAction disabled={executar.isPending} onClick={e => { e.preventDefault(); executar.mutate(true); }}>{executar.isPending ? 'Corrigindo…' : 'Corrigir'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}
 
 /**
  * Comunicado de segurança (golpe pelo WhatsApp), pedido de 02/12/2026. Sênior/admin. Três momentos: montar a lista
@@ -192,6 +257,7 @@ export function ComunicadoSegurancaPanel() {
               <ul className="space-y-0.5 pt-2 text-xs">{c.historico.map(h => <li key={`${h.em}-${h.evento}`} className="tabular-nums">{fmt(h.em)} · {h.evento}{h.por ? ` (${h.por})` : ''}</li>)}</ul>
             </details>
           )}
+          {d && <CorrecaoConversas />}
         </div>
         {d && (
           <figure className="min-w-0">

@@ -66,6 +66,34 @@ Integrações → "Comunicado de segurança: golpe pelo WhatsApp" (advogada sên
 - Contato sem conversa no Manager: nada é aberto no envio. Se ele responder, entra pelo fluxo normal de entrada.
 - Respostas ao comunicado seguem o fluxo normal da Anne e da fila do Fernando.
 
+## Correção das conversas atingidas antes desta versão
+
+Em 02/12/2026 o comunicado também foi enviado por outro caminho, pelo número oficial, com o sistema publicado
+anterior. Cada envio voltou ao webhook como "equipe respondeu pelo celular": a Anne foi pausada na conversa e o
+comunicado ficou gravado como resposta da equipe. Por ser um texto longo, ele contava como resposta efetiva e podia dar
+como "respondida" uma pendência da fila do Fernando (comprovado em teste).
+
+No mesmo painel, "Conversas pausadas por envios anteriores do comunicado":
+
+- **Conferir conversas** (só leitura): procura no banco as conversas alteradas nos últimos 7 dias cujo histórico tem a
+  frase do comunicado e mostra quantas têm o comunicado como resposta da equipe, em quantas a Anne volta e quantas têm
+  mensagem do cliente depois do comunicado (para a equipe conferir no Atendimento).
+- **Corrigir N conversas** (com confirmação; nenhuma mensagem é enviada):
+  1. o comunicado passa para aviso automático do escritório em todas elas. Deixa de contar como resposta da equipe,
+     e as pendências do Fernando voltam a aguardar;
+  2. a Anne é retomada só quando a pausa veio apenas do comunicado: Anne pausada pelo eco do celular, sem bloqueio,
+     falha nem modo definido pela equipe, sem mensagem da equipe depois do comunicado e sem mensagem da equipe sem
+     data. Se a equipe ou uma importação já tinha pausado a conversa antes, a Anne só volta se depois disso ela
+     tiver respondido ou o modo Automático tiver sido escolhido. Na dúvida, a conversa continua com a equipe.
+- Pode rodar de novo: o que já foi corrigido não aparece mais.
+
+Regra em `src/lib/atendimento/comunicado/correcao-pausa.ts` (pura), testes em
+`src/test/comunicado-correcao-pausa.test.ts`. Conferido na demonstração local com conversas simuladas: retoma quando
+só a Anne e o cliente tinham falado; mantém com a equipe quando a equipe tinha escrito antes.
+
+Melhor momento para rodar: depois de publicar esta versão e de parar o outro envio, para nenhuma conversa ser
+pausada de novo depois da correção.
+
 ## Privacidade
 
 O estado da campanha guarda os números (só no servidor, tabela restrita ao service role). O painel recebe apenas
@@ -82,7 +110,9 @@ contagens e, nos erros, os 4 últimos dígitos.
 - `src/lib/atendimento/operacional/camada.server.ts`: parte `comunicado`.
 - `src/routes/api/public/atendimento/whatsapp.ts`: eco do comunicado sem pausar a Anne.
 - `src/components/office/comunicado-seguranca.tsx`: painel em Integrações.
-- Testes: `src/test/comunicado-golpe.test.ts` (21) e `src/test/whatsapp-entrada.test.ts` (2 novos).
+- `src/lib/atendimento/comunicado/correcao-pausa.ts`: correção das conversas atingidas antes desta versão.
+- Testes: `src/test/comunicado-golpe.test.ts` (21), `src/test/comunicado-correcao-pausa.test.ts` (10) e
+  `src/test/whatsapp-entrada.test.ts` (2 novos).
 
 ## Situação
 

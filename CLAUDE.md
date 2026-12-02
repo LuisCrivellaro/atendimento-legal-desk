@@ -137,6 +137,9 @@ em diante:
 - Ninguém recebe duas vezes: histórico da conversa conferido antes, reserva por contato com chave primária, envio
   incerto só repetido depois de provar no UltraMsg que não saiu.
 - O eco do comunicado (painel ou celular) não pausa a Anne e não conta como resposta da equipe.
+- Conversas atingidas antes desta versão (comunicado gravado como resposta da equipe pelo celular): "Conferir" e
+  "Corrigir" no mesmo painel. Reclassifica a mensagem e retoma a Anne só onde a pausa veio apenas do comunicado
+  (`correcao-pausa.ts`); na dúvida, fica com a equipe.
 - Status em 02/12/2026: testado localmente, **não publicado**.
 
 ## Identidade visual (obrigatória)

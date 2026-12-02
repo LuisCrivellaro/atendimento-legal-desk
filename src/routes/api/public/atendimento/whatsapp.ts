@@ -14,6 +14,7 @@ import type { Conversa } from '@/lib/mock-data';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { AUTOR_COMUNICADO, CHAVE_AUTOMACAO_COMUNICADO, ehTextoComunicado } from '@/lib/atendimento/comunicado/comunicado';
+import { AUTOR_CELULAR, AVISO_RESPOSTA_CELULAR } from '@/lib/atendimento/comunicado/correcao-pausa';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
@@ -154,10 +155,11 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
     return Response.json({ ok: true, sistema: true });
   }
   const agora = new Date(timestampWhatsApp(data.timestamp));
-  const aviso = 'Equipe respondeu pelo celular do escritório; Ana pausada nesta conversa. Use "Retomar Ana" para devolver.';
+  // Mesmo texto e autor que a correção do comunicado (`comunicado/correcao-pausa.ts`) usa para reconhecer esta pausa.
+  const aviso = AVISO_RESPOSTA_CELULAR;
   await atualizarConversa(admin, conversaId, c => c.mensagens.some(m => m.id === msgId) ? c : {
     ...c,
-    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || '[arquivo enviado pelo celular do escritório]', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: 'Equipe · celular do escritório', status: 'enviada' }],
+    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || '[arquivo enviado pelo celular do escritório]', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: AUTOR_CELULAR, status: 'enviada' }],
     agenteAna: { ...c.agenteAna, humano: true, controleHumanoEm: new Date().toISOString(), proximoPasso: aviso },
     timeline: [...(c.timeline ?? []), { data: agora.toISOString(), evento: aviso }],
   });

@@ -135,4 +135,63 @@ export const pausarComunicado = createServerFn({ method: 'POST' })
     throw new Error('O envio está avançando agora; tente de novo em alguns segundos.');
   });
 
+/**
+ * Conversas atingidas pelo comunicado enviado antes do reconhecimento no webhook (`correcao-pausa.ts`): conferir
+ * (`aplicar: false`, só leitura) ou corrigir. Procura no banco só conversas alteradas nos últimos 7 dias cujo
+ * histórico tem a frase do comunicado; lê os dados em lotes pequenos. Idempotente: pode rodar de novo.
+ */
+export const corrigirPausasComunicado = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ aplicar: z.boolean() }))
+  .handler(async ({ data, context }) => {
+    const autor = await exigirGestor(context.supabase, context.userId);
+    const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+    const { analisarConversa, corrigirConversa, ROTULO_MANTIDA } = await import('./correcao-pausa');
+    const { conversasPorIds, emLotes } = await import('../conversas-lote.server');
+    const { atualizarConversa } = await import('../ana.server');
+    const { final4 } = await import('./comunicado');
+    const agora = new Date();
+    const desde = new Date(agora.getTime() - 7 * 86400000).toISOString();
+    const lerIds = async (comTexto: boolean) => {
+      const ids: string[] = [];
+      for (let de = 0; de < 50000; de += 1000) {
+        let q = db.from('casos').select('id').gte('updated_at', desde);
+        if (comTexto) q = q.ilike('dados->>mensagens', '%se passando pela Dra%');
+        const r = await q.order('id').range(de, de + 999);
+        if (r.error) throw new Error('Não foi possível procurar as conversas.');
+        ids.push(...(r.data ?? []).map(x => x.id));
+        if ((r.data ?? []).length < 1000) break;
+      }
+      return ids;
+    };
+    // Filtro pelo texto no banco; se o banco recusar o filtro, lê as alteradas no período (mais lento, mesmo resultado).
+    const ids = await lerIds(true).catch(() => lerIds(false));
+    const itens: { nome: string; telefone: string; retomar: boolean; motivo: string | null; clienteDepois: boolean; mensagens: number }[] = [];
+    let mensagens = 0, retomar = 0, clienteDepois = 0, corrigidas = 0, falhas = 0;
+    const mantidas: Record<string, number> = {};
+    for (const lote of emLotes(ids, 25)) {
+      const rows = await conversasPorIds<{ id: string; nome: string | null; dados: import('../../mock-data').Conversa }>(db, lote, 'id,nome,dados');
+      for (const r of rows) {
+        const a = r.dados && Array.isArray(r.dados.mensagens) ? analisarConversa(r.dados) : undefined;
+        if (!a) continue;
+        mensagens += a.mensagens;
+        if (a.retomar) retomar++; else if (a.motivo) mantidas[ROTULO_MANTIDA[a.motivo]] = (mantidas[ROTULO_MANTIDA[a.motivo]] ?? 0) + 1;
+        if (a.clienteDepois) clienteDepois++;
+        itens.push({ nome: ((r.nome || r.dados.nome) ?? '').trim().split(/\s+/)[0]?.slice(0, 30) || 'Contato', telefone: final4(String(r.dados.telefone ?? '')), retomar: a.retomar, motivo: a.motivo ? ROTULO_MANTIDA[a.motivo] : null, clienteDepois: a.clienteDepois, mensagens: a.mensagens });
+        if (data.aplicar) {
+          try { await atualizarConversa(db, r.id, c => corrigirConversa(c, agora)); corrigidas++; } catch { falhas++; }
+        }
+      }
+    }
+    if (data.aplicar) {
+      await db.rpc('registrar_audit_log', { p_ator: autor.slice(0, 80), p_perfil: 'gestor', p_acao: 'comunicadoGolpe', p_resumo: `Correção das conversas atingidas pelo comunicado: ${corrigidas} corrigidas (${mensagens} mensagens reclassificadas, Anne retomada em ${retomar})${falhas ? `, ${falhas} falharam` : ''}`, p_status: falhas ? 'erro' : 'sucesso' });
+    }
+    return {
+      conversas: itens.length, mensagens, retomar, clienteDepois, mantidas, aplicado: data.aplicar, corrigidas, falhas,
+      // Quem a Anne volta a atender primeiro; a lista mostra no máximo 60.
+      itens: itens.sort((x, y) => Number(y.retomar) - Number(x.retomar)).slice(0, 60),
+    };
+  });
+
 export type PainelComunicado = Awaited<ReturnType<typeof lerComunicado>>;
+export type CorrecaoPausas = Awaited<ReturnType<typeof corrigirPausasComunicado>>;
