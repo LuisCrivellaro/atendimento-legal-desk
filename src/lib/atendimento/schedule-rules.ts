@@ -1,5 +1,7 @@
-import Holidays from 'date-holidays';
 import type { TipoCliente } from './intake-rules';
+import { feriadoNacional, feriadosNacionais } from './feriados-nacionais';
+
+export { feriadoNacional };
 
 export const DURACAO_REUNIAO = 30;
 /** Retorno de cliente da casa (D2, 25/11/2026): o transcript fala em 15–20 min; mantido em 30 até decisão da Dra. */
@@ -12,11 +14,7 @@ function partes(iso: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
   return { data: `${p['year']}-${p['month']}-${p['day']}`, minutos: Number(p['hour']) * 60 + Number(p['minute']), segundos: Number(p['second']) };
 }
-/** Feriados nacionais brasileiros; bloqueios locais extras são datas YYYY-MM-DD. */
-export function feriadoNacional(data: string) {
-  const holidays = new Holidays('BR');
-  return holidays.getHolidays(Number(data.slice(0, 4))).some(h => h.type === 'public' && h.date.slice(0, 10) === data);
-}
+/** Feriados nacionais brasileiros em `feriados-nacionais.ts`; bloqueios locais extras são datas YYYY-MM-DD. */
 export function horarioPermitido(iso: string, tipo: TipoCliente, bloqueios: string[] = []) {
   const p = partes(iso);
   if (!p || bloqueios.includes(p.data) || feriadoNacional(p.data)) return false;
@@ -30,16 +28,12 @@ export function gerarHorarios(ocupados: { start: string; end: string }[], now: D
   if (!p) return [];
   const day = new Date(`${p.data}T12:00:00Z`);
   const slots: string[] = [];
-  const holidays = new Holidays('BR');
-  const anos = new Map<number, Set<string>>();
   for (let i = 0; i < dias && slots.length < quantidade; i++) {
     day.setUTCDate(day.getUTCDate() + 1);
     const weekday = day.getUTCDay();
     if (tipo === 'cadastrado' ? weekday !== 5 : weekday < 1 || weekday > 4) continue;
     const data = day.toISOString().slice(0, 10);
-    const year = day.getUTCFullYear();
-    if (!anos.has(year)) anos.set(year, new Set(holidays.getHolidays(year).filter(h => h.type === 'public').map(h => h.date.slice(0, 10))));
-    if (anos.get(year)?.has(data) || bloqueios.includes(data)) continue;
+    if (feriadosNacionais(day.getUTCFullYear()).has(data) || bloqueios.includes(data)) continue;
     for (let minutes = tipo === 'cadastrado' ? 810 : 540; minutes <= 1050 && slots.length < quantidade; minutes += 30) {
       if (minutes + DURACAO_REUNIAO > 750 && minutes < 810) continue; // almoço 12h30–13h30
       const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

@@ -9,6 +9,9 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Ao passar o mouse (ou focar) num link, o código e os dados da tela começam a carregar; o clique encontra quase
+    // tudo pronto. Os dados ficam no React Query, que decide quando estão velhos (por isso o staleTime 0 aqui).
+    defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     // Transição suave só quando a tela muda (não ao trocar de conversa, filtro ou aba na mesma tela).
     // Transição só ao trocar de tela com o app já aberto e visível. No primeiro carregamento (sem tela anterior) e em

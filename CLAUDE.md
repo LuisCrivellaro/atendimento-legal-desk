@@ -64,6 +64,18 @@ Pesquisa em React Bits, Uiverse, Spell, MicroKit e 21st.dev e implementação se
   21st.dev a licença é por componente.
 - Status em 01/12/2026: testado localmente e commitado, **não publicado**.
 
+## Desempenho (02/12/2026)
+
+Registro em `docs/DESEMPENHO_2026-12-02.md` (causas, medidas antes/depois e o que ficou para decisão). Valem daqui em
+diante:
+- Código que roda no navegador não importa o `date-holidays` (1,4 MB): feriado nacional vem de
+  `src/lib/atendimento/feriados-nacionais.ts`, conferido ano a ano contra a biblioteca no teste.
+- Aprovação jurídica (`material_status`) só do caso aberto (`useAprovacaoMaterial` em `src/hooks/use-office.ts`);
+  nunca uma consulta por caso da lista.
+- O portão das telas confere a sessão no servidor de login uma vez por aba; trocas de tela usam a sessão local.
+- Biblioteca pesada usada só numa parte da tela (gráficos, PDF, DOCX) carrega à parte (`lazy`/`import()`).
+- Status em 02/12/2026: testado localmente, **não publicado**.
+
 ## Automações críticas da Anne (27–29/11/2026)
 
 Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `docs/AUTOMATIONS_ARCHITECTURE.md` e

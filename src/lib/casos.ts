@@ -4,9 +4,16 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { ordenarConversas } from './atendimento/conversation-order';
 import { mesclarTarefasRetorno } from './atendimento/ana-contexto';
 
-// Casos e checklist do usuário logado (RLS garante que cada um vê só os seus).
+// Casos e checklist do usuário logado (RLS garante que cada um vê só os seus). As duas leituras correm ao mesmo
+// tempo: antes o checklist só começava depois da última página de conversas.
 export async function listarCasos(): Promise<Conversa[]> {
-  const casos: Pick<Database['public']['Tables']['casos']['Row'],'id'|'dados'|'etapa'|'nome'|'last_message_at'>[] = []; const itens: Pick<Database['public']['Tables']['checklist_itens']['Row'],'id'|'caso_id'|'nome'|'recebido'|'ordem'>[] = [];
+  const [casos, itens] = await Promise.all([lerTodosCasos(), lerTodosItens()]);
+  const porCaso = agruparItens(itens);
+  return [...new Map(casos.map(c => [c.id, c])).values()].map((c) => linhaParaConversa(c, porCaso.get(c.id) ?? [])).sort(ordenarConversas);
+}
+
+async function lerTodosCasos() {
+  const casos: Pick<Database['public']['Tables']['casos']['Row'],'id'|'dados'|'etapa'|'nome'|'last_message_at'>[] = [];
   // Cursor estável: movimentos no topo não deslocam os limites das páginas antigas.
   let cursor: { id: string; timestamp: string | null } | undefined;
   let semData = false;
@@ -28,12 +35,16 @@ export async function listarCasos(): Promise<Conversa[]> {
       semData = true; cursor = undefined;
     } else if (last) cursor = { id: last.id, timestamp: last.last_message_at };
   }
+  return casos;
+}
+
+async function lerTodosItens() {
+  const itens: Pick<Database['public']['Tables']['checklist_itens']['Row'],'id'|'caso_id'|'nome'|'recebido'|'ordem'>[] = [];
   for (let offset = 0; ; offset += 500) {
     const r = await supabase.from('checklist_itens').select('id,caso_id,nome,recebido,ordem').order('ordem').order('id').range(offset, offset + 499);
     if (r.error) throw r.error; itens.push(...r.data); if (r.data.length < 500) break;
   }
-  const porCaso = agruparItens(itens);
-  return [...new Map(casos.map(c => [c.id, c])).values()].map((c) => linhaParaConversa(c, porCaso.get(c.id) ?? [])).sort(ordenarConversas);
+  return itens;
 }
 
 /**

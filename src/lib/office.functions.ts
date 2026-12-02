@@ -4,22 +4,35 @@ import { z } from 'zod';
 import { canViewOffice } from '@/lib/approval-rules';
 import { mensagensRecentes } from '@/lib/atendimento/sincronizacao';
 import { reviewReady, revisionHash, REVIEW_CATEGORIES, type OfficeState } from '@/lib/office';
+import type { Conversa } from './mock-data';
+
+/** Chaves de `casos.dados` que o painel lê (veja o map de officeDashboard). */
+const CAMPOS_PAINEL = ['tarefasRetorno', 'avisosEquipe', 'mensagens', 'consultaAgendada', 'retornoAgendado', 'etapaPipeline', 'atendimento'] as const;
+/** Monta o pedaço do `dados` lido por caminho JSON; chave ausente vem como null do banco e volta a ser ausente. */
+function dadosDoPainel(linha: Record<string, unknown>) {
+  const dados: Record<string, unknown> = {};
+  for (const k of CAMPOS_PAINEL) if (linha[k] != null) dados[k] = linha[k];
+  return dados as Partial<Pick<Conversa, typeof CAMPOS_PAINEL[number]>>;
+}
+
 export const officeDashboard = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const roles=await context.supabase.from('user_roles').select('role').eq('user_id',context.userId);
  if(roles.error)throw new Error('Não foi possível conferir o acesso ao painel.');
  const entireOffice=canViewOffice((roles.data??[]).map(r=>r.role));
  const client=entireOffice?(await import('@/integrations/supabase/client.server')).supabaseAdmin:context.supabase;
+ // Só as chaves do JSON que o painel usa (antes vinha o `dados` inteiro de cada caso e de cada área de trabalho:
+ // treinamento, agenda de contatos, histórico da Anne etc.), para o painel que todas as telas atualizam a cada minuto.
  const [cases,workspaces,profiles,checklist]=await Promise.all([
-  client.from('casos').select('id,owner_id,nome,etapa,dados,updated_at').order('updated_at',{ascending:false}),
-  client.from('office_workspace').select('owner_id,dados,updated_at'),
+  client.from('casos').select('id,owner_id,nome,etapa,updated_at,tarefasRetorno:dados->tarefasRetorno,avisosEquipe:dados->avisosEquipe,mensagens:dados->mensagens,consultaAgendada:dados->consultaAgendada,retornoAgendado:dados->retornoAgendado,etapaPipeline:dados->etapaPipeline,atendimento:dados->atendimento').order('updated_at',{ascending:false}),
+  client.from('office_workspace').select('owner_id,casos:dados->casos,updated_at'),
   client.from('profiles').select('id,nome'),
   client.from('checklist_itens').select('caso_id,nome,recebido')
  ]);
   if(cases.error||workspaces.error||profiles.error||checklist.error)throw new Error('Não foi possível atualizar o painel.');
   const statuses=await Promise.all((cases.data??[]).map(c=>client.rpc('material_status',{p_case:c.id})));
   return {entireOffice,updatedAt:new Date().toISOString(),cases:(cases.data??[]).map((c,i)=>{
-   const ws=workspaces.data?.find(w=>w.owner_id===c.owner_id);const work=(ws?.dados as unknown as OfficeState)?.casos?.[c.id]??{};
-   const data=c.dados as unknown as import('./mock-data').Conversa;
+   const ws=workspaces.data?.find(w=>w.owner_id===c.owner_id);const work=(ws?.casos as unknown as OfficeState['casos']|null)?.[c.id]??{};
+   const data=dadosDoPainel(c as unknown as Record<string,unknown>);
    const status=statuses[i]?.data as {checklist?:boolean}|null;
    return {tarefasRetorno:data.tarefasRetorno??[],avisosEquipe:data.avisosEquipe??[],mensagens:mensagensRecentes(data.mensagens??[]),movements:work.movements??[],consultaAgendada:data.consultaAgendada,retornoAgendado:data.retornoAgendado,id:c.id,nome:c.nome,responsavel:profiles.data?.find(p=>p.id===c.owner_id)?.nome||'Equipe',mine:c.owner_id===context.userId,etapa:c.etapa,pipeline:data.etapaPipeline??0,fase:work.fase??'',area:work.area??'',atendimento:data.atendimento??'',checklistApproved:Boolean(status?.checklist),pendencias:[...(work.pendencias??[]),...(checklist.data??[]).filter(i=>i.caso_id===c.id&&!i.recebido).map(i=>`Documento: ${i.nome}`)],prazos:(work.movements??[]).filter(m=>!m.concluido&&m.prazo).map(m=>({data:m.prazo??'',texto:m.texto,fatal:m.fatal??false})),updatedAt:ws&&ws.updated_at>c.updated_at?ws.updated_at:c.updated_at};
   })};

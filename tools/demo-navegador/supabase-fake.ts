@@ -78,8 +78,16 @@ class Query implements PromiseLike<any> {
   private mode: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select';
   private payload: any;
   private one?: 'single' | 'maybe';
+  /** Colunas lidas por caminho JSON (`apelido:coluna->chave`), como o painel faz; as demais colunas vêm inteiras. */
+  private caminhos: [string, string, string][] = [];
   constructor(private table: string) { db[table] ??= []; }
-  select() { return this; }
+  select(cols?: string) {
+    for (const item of String(cols ?? '').split(',')) {
+      const m = /^\s*(\w+):(\w+)->(\w+)\s*$/.exec(item);
+      if (m) this.caminhos.push([m[1]!, m[2]!, m[3]!]);
+    }
+    return this;
+  }
   eq(c: string, v: any) { this.filters.push((r) => r[c] === v); return this; }
   neq(c: string, v: any) { this.filters.push((r) => r[c] !== v); return this; }
   in(c: string, v: any[]) { this.filters.push((r) => v.includes(r[c])); return this; }
@@ -108,6 +116,7 @@ class Query implements PromiseLike<any> {
       out.forEach((p) => { const key = p.id ? 'id' : p.owner_id ? 'owner_id' : 'caso_id'; const ex = t.find((r) => r[key] === p[key]); ex ? Object.assign(ex, structuredClone(p)) : t.push(structuredClone(p)); });
     } else if (this.mode === 'delete') { out = t.filter(match); db[this.table] = t.filter((r) => !match(r)); }
     else out = t.filter(match).map((r) => structuredClone(r));
+    if (this.mode === 'select') for (const r of out) for (const [apelido, col, chave] of this.caminhos) r[apelido] = r[col]?.[chave] ?? null;
     if (this.mode !== 'select') persist();
     if (this.sort) { const [c, asc] = this.sort; out.sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1)); }
     if (this.one) {

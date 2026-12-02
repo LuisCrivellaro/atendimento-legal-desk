@@ -19,12 +19,25 @@ import { QuickSearch } from '@/components/quick-search';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import logoManagerAdv from '@/assets/brand/manager-adv-logo.png';
 
+/** Usuário cuja sessão já foi conferida no servidor de login nesta aba. */
+let usuarioConferido: string | undefined;
+
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
+  // A sessão é conferida no servidor de login uma vez (ao abrir o sistema ou ao trocar de usuário); nas trocas de
+  // tela seguintes basta a sessão local, que o Supabase renova sozinho. Antes, cada clique no menu esperava essa ida
+  // ao servidor. Os dados continuam protegidos pelo RLS e pela conferência do token nas funções do servidor; ao
+  // sair, o onAuthStateChange do __root invalida o roteador e esta checagem manda para o login.
   beforeLoad: async ({ location }) => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth", search: { redirect: location.href } });
-    return { user: data.user };
+    const { data: { session } } = await supabase.auth.getSession();
+    let user = session?.user ?? null;
+    if (user && usuarioConferido !== user.id) {
+      const { data } = await supabase.auth.getUser();
+      user = data.user;
+      usuarioConferido = user?.id;
+    }
+    if (!user) throw redirect({ to: "/auth", search: { redirect: location.href } });
+    return { user };
   },
   component: Layout,
 });

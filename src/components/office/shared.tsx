@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { TextoCopiavel } from '@/components/ui/copiar';
-import { useOffice } from '@/hooks/use-office';
+import { useAprovacaoMaterial, useOffice } from '@/hooks/use-office';
 import { PIPELINE, type Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { SkeletonPagina } from '@/components/skeletons';
@@ -58,11 +58,14 @@ export function SeletorCaso({casos,atual,onChange}:{casos:Conversa[];atual:Conve
 type OfficePageProps={title:string;descricao?:ReactNode;acoes?:ReactNode;semCaso?:false;fio?:boolean|'texto';children:(office:Office,c:Conversa)=>ReactNode}|{title:string;descricao?:ReactNode;acoes?:ReactNode;semCaso:true;fio?:undefined;children:(office:Office)=>ReactNode};
 export function OfficePage(props:OfficePageProps) {
   const {title}=props;
-  const office=useOffice();
+  const dados=useOffice();
   const requested=useRouterState({select:s=>new URLSearchParams(s.location.searchStr).get('caseId')});
   const [id,setId]=useState(requested??'');
   useEffect(()=>{if(requested)setId(requested);},[requested]);
-  const c=office.cases.find(c=>c.id===(id||requested))??office.cases[0];
+  const c=dados.cases.find(c=>c.id===(id||requested))??dados.cases[0];
+  // Aprovação jurídica só do caso aberto (antes: uma consulta por caso do escritório a cada minuto).
+  const approvals=useAprovacaoMaterial(props.semCaso===true?undefined:c?.id);
+  const office={...dados,approvals};
   const etapa=c?Math.min(Math.max(Math.trunc(c.etapaPipeline)||0,0),PIPELINE.length-1):0;
   return (
     <div className={paginaClasse}>
