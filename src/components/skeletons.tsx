@@ -41,9 +41,29 @@ export function SkeletonPagina({ rotulo = "Carregando…", indicadores = 4, clas
           </div>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Bloco className="h-48" />
-        <Bloco className="h-48" />
+      {/* Dois blocos no formato de `Bloco` (cabeçalho de 48px e linhas), na grade principal + lateral das telas largas. */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <SkeletonCartao linhas={4} />
+        <SkeletonCartao linhas={3} />
+      </div>
+    </div>
+  );
+}
+
+/** Um bloco de conteúdo: faixa de título e algumas linhas. */
+function SkeletonCartao({ linhas }: { linhas: number }) {
+  return (
+    <div aria-hidden="true" className="superficie overflow-hidden">
+      <div className="flex h-12 items-center border-b px-4">
+        <Bloco className="h-3.5 w-40" />
+      </div>
+      <div className="divide-y">
+        {Array.from({ length: linhas }, (_, i) => (
+          <div key={i} className="space-y-2 px-4 py-3">
+            <Bloco className="h-3.5 w-1/2" />
+            <Bloco className="h-3 w-3/4" />
+          </div>
+        ))}
       </div>
     </div>
   );

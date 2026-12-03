@@ -75,7 +75,7 @@ export function AppSidebar({
           className="flex min-w-0 items-center gap-2.5 rounded-md outline-none ring-sidebar-ring focus-visible:ring-2"
         >
           <img src={logoManagerAdv} alt="" width={25} height={30} className="brand-logo h-[30px]" />
-          <span translate="no" className="brand-lockup brand-lockup-escuro truncate text-[15px] group-data-[collapsible=icon]:hidden">
+          <span translate="no" className="brand-lockup brand-lockup-escuro truncate text-md group-data-[collapsible=icon]:hidden">
             MANAGER ADV
           </span>
         </Link>

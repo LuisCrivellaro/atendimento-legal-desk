@@ -209,31 +209,47 @@ export type EstadoServicoTipo =
   | 'carregando'
   | 'nao-verificado';
 
-const ESTADOS: Record<EstadoServicoTipo, { rotulo: string; icone: typeof CheckCircle2; classe: string; gira?: boolean }> = {
-  operacional: { rotulo: 'Operacional', icone: CheckCircle2, classe: 'text-success-soft-foreground' },
-  atencao: { rotulo: 'Requer atenção', icone: AlertTriangle, classe: 'text-pending-foreground [&>svg]:text-warning-600' },
-  falha: { rotulo: 'Com falha', icone: XCircle, classe: 'text-destructive-soft-foreground' },
-  desconectado: { rotulo: 'Desconectado', icone: Unplug, classe: 'text-graphite-700 [&>svg]:text-graphite-500' },
-  sincronizando: { rotulo: 'Sincronizando', icone: RefreshCw, classe: 'text-info-soft-foreground', gira: true },
-  desativado: { rotulo: 'Desativado', icone: PowerOff, classe: 'text-graphite-700 [&>svg]:text-graphite-500' },
-  simulado: { rotulo: 'Simulado', icone: FlaskConical, classe: 'text-info-soft-foreground' },
-  carregando: { rotulo: 'Carregando', icone: Loader2, classe: 'text-muted-foreground', gira: true },
-  'nao-verificado': { rotulo: 'Não verificado', icone: CircleDashed, classe: 'text-graphite-700 [&>svg]:text-graphite-500' },
+const ESTADOS: Record<EstadoServicoTipo, { rotulo: string; icone: typeof CheckCircle2; classe: string; pilula: string; gira?: boolean }> = {
+  operacional: { rotulo: 'Operacional', icone: CheckCircle2, classe: 'text-success-soft-foreground', pilula: 'border-success-border bg-success-soft' },
+  atencao: { rotulo: 'Requer atenção', icone: AlertTriangle, classe: 'text-pending-foreground [&>svg]:text-warning-600', pilula: 'border-pending-border bg-pending' },
+  falha: { rotulo: 'Com falha', icone: XCircle, classe: 'text-destructive-soft-foreground', pilula: 'border-destructive-border bg-destructive-soft' },
+  desconectado: { rotulo: 'Desconectado', icone: Unplug, classe: 'text-graphite-700 [&>svg]:text-graphite-500', pilula: 'border-border bg-muted' },
+  sincronizando: { rotulo: 'Sincronizando', icone: RefreshCw, classe: 'text-info-soft-foreground', pilula: 'border-info-border bg-info-soft', gira: true },
+  desativado: { rotulo: 'Desativado', icone: PowerOff, classe: 'text-graphite-700 [&>svg]:text-graphite-500', pilula: 'border-border bg-muted' },
+  simulado: { rotulo: 'Simulado', icone: FlaskConical, classe: 'text-info-soft-foreground', pilula: 'border-info-border bg-info-soft' },
+  carregando: { rotulo: 'Carregando', icone: Loader2, classe: 'text-muted-foreground', pilula: 'border-border bg-surface-subtle', gira: true },
+  'nao-verificado': { rotulo: 'Não verificado', icone: CircleDashed, classe: 'text-graphite-700 [&>svg]:text-graphite-500', pilula: 'border-border bg-muted' },
 };
 
+/**
+ * `variante="pilula"` (redesenho de 03/12/2026): o mesmo estado dentro de uma pílula com fundo suave, para cabeçalhos de
+ * cartão e listas de integrações. Referência: pílula de estado de Zain-Muhammad no Uiverse
+ * (https://uiverse.io/Zain-Muhammad/plastic-gecko-7, MIT), reescrita como `<span>` com o texto sempre visível; nada pulsa
+ * nos estados estáveis, e só "Sincronizando"/"Carregando" giram o ícone (parado com movimento reduzido).
+ */
 export function EstadoServico({
   estado,
   rotulo,
+  variante = 'texto',
   className,
 }: {
   estado: EstadoServicoTipo;
   rotulo?: ReactNode;
+  variante?: 'texto' | 'pilula';
   className?: string;
 }) {
-  const e = ESTADOS[estado] ?? { rotulo: 'Desconhecido', icone: CircleOff, classe: 'text-muted-foreground' };
+  const e = ESTADOS[estado] ?? { rotulo: 'Desconhecido', icone: CircleOff, classe: 'text-muted-foreground', pilula: 'border-border bg-muted' };
   const Icone = e.icone;
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5 text-xs font-medium', e.classe, className)}>
+    <span
+      className={cn(
+        'inline-flex min-w-0 items-center gap-1.5 text-xs font-medium',
+        variante === 'pilula' && 'h-6 rounded-full border px-2 text-2xs',
+        e.classe,
+        variante === 'pilula' && e.pilula,
+        className,
+      )}
+    >
       <Icone aria-hidden className={cn('size-3.5 shrink-0', e.gira && 'animate-spin motion-reduce:animate-none')} />
       <span className="min-w-0 truncate">{rotulo ?? e.rotulo}</span>
     </span>

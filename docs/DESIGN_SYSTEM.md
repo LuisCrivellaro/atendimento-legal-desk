@@ -76,10 +76,11 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 - Espaçamento em múltiplos de 4px (escala do Tailwind). Página: `px-4 py-5`, `md:px-6`, `lg:px-8 lg:py-6`
   (`paginaClasse` em `shared.tsx`), largura máxima `--page-max` = 1560px.
 - Entre seções: 24px (`mb-6`). Título de seção → conteúdo: 12px (`mb-3`). Grupos de campos: 12–16px.
-- Raio: `--radius` 8px. `rounded-md` (6px) em botões, campos, etiquetas; `rounded-lg` (8px) em superfícies,
-  diálogos, menus, avisos. Nada acima de 12px.
+- Raio: `--radius` 10px desde 03/12/2026 (era 8px). `rounded-md` (8px) em botões, campos, etiquetas;
+  `rounded-lg` (10px) em superfícies, diálogos, menus, avisos. Nada acima de 12px.
 - Sombras (matiz grafite, com deslocamento): `shadow-xs` botões e campos; `shadow-md` tooltip; `shadow-lg` menus e
-  popovers; `shadow-xl` diálogos. Superfícies de página ficam sem sombra (só borda).
+  popovers; `shadow-xl` diálogos. Superfícies de página (`.superficie`, `Card`) têm borda + `shadow-card`
+  (1px de deslocamento, 5% de opacidade), só para separar o bloco do fundo `graphite-25`.
 - Camadas: `--z-sticky` 20 (barra do caso), `--z-header` 30, `--z-progress` 35, `--z-overlay` 50 (diálogos,
   menus), `--z-toast` 60.
 - Quebras: padrão do Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536) + `3xl` 1920.
@@ -88,8 +89,8 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 
 | Peça | Medida |
 |---|---|
-| Cabeçalho | 56px (`--header-h`), branco, borda inferior de 1px; logo 32px + "MANAGER ADV" 16px; busca rápida como campo; avatar com iniciais, nome e papel; Sair |
-| Menu lateral | 232px aberto, 56px recolhido (`SIDEBAR_WIDTH`/`SIDEBAR_WIDTH_ICON`). Itens de 32px. Recolhido: ícones centralizados, tooltip com nome e contador, ponto colorido no canto do ícone |
+| Cabeçalho | Desde 03/12/2026 (estrutura do Studio Admin): 48px (`--header-h`) só na coluna do conteúdo, branco, borda inferior de 1px, fixo no topo. Botão do menu (Ctrl/⌘+B), divisória, trilha da página (`TrilhaPagina`, lida de `navegacao.ts`: grupo em cinza, página em destaque, link de volta nas fichas) e a busca rápida à direita (campo de 240–288px; só ícone no celular). A barra de carregamento fica na borda de baixo do cabeçalho |
+| Menu lateral | Altura total, petróleo. Topo de 48px com a logo CS (30px) e "MANAGER ADV" em 15px; recolhido, só a logo. Rodapé com a pessoa conectada (iniciais, nome e papel) abrindo um menu com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair". 232px aberto, 56px recolhido (`SIDEBAR_WIDTH`/`SIDEBAR_WIDTH_ICON`). Itens de 32px; o grupo "Fluxo do caso" mantém o fio entre os itens. Recolhido: ícones centralizados, tooltip com nome e contador, ponto colorido no canto do ícone |
 | Atendimento | Abaixo de 1536px de largura o menu abre recolhido ao entrar na tela; quem abrir o menu mantém aberto; ao sair, volta como estava (`RecolherMenuNoAtendimento` em `route.tsx`) |
 | Atendimento: colunas | Lista e painel do cliente com largura por `--lista-w`/`--painel-w` e `clamp` (a conversa nunca fica abaixo de 420px). Padrão 280/320px, 296/340 a partir de 1440px, 320/360 a partir de 1920px. Alça `AlcaLargura` (`ui/resizable.tsx`): arrastar, setas (16px, 64px com Shift), Home/End, Enter ou duplo clique volta ao padrão; a escolha fica no navegador |
 | Atendimento: avisos | `CentroAvisos` abre recolhido numa linha de 36px ("Precisa de atenção · N" + o aviso mais importante); aberto, até 36vh com rolagem própria. Avisos com `data-critico` ficam sempre visíveis (critério em `REDESIGN_QA.md`) |
@@ -105,7 +106,8 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | `Input`, `Textarea`, `SelectTrigger` | 36px, fundo branco, borda `input`, foco = borda turquesa + anel suave |
 | `Badge` | 20px, 12px, suave. Variantes: `default` (info), `secondary` (neutro), `destructive`, `warning`, `success`, `outline` |
 | `Alert` | Fundo suave + borda inteira + ícone. Variantes: `default`, `info`, `warning`, `success`, `destructive` |
-| `Card` | Borda, sem sombra, raio 8px, padding 16px (só use quando o bloco é realmente uma unidade) |
+| `Card` | Borda + `shadow-card`, raio 10px, padding 16px (só use quando o bloco é realmente uma unidade) |
+| `Switch` | 20×36px; o botão mostra ✓ ligado e ✕ desligado (o estado não depende só da cor). Trilho desligado em `input` (contraste ≥ 3:1) |
 | `Table` | Cabeçalho 36px em `surface-subtle`, células `px-3 py-2`, texto 13px |
 | `Tooltip` | Grafite 900, texto 12px, `shadow-md` |
 | `Dialog`/`AlertDialog`/`Sheet` | Fundo `overlay`, superfície branca, `shadow-xl`, título em EB Garamond 20px |
@@ -118,6 +120,22 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 - `.faixa-indicadores` com filhos `.indicador` > `.indicador-valor` + `.indicador-rotulo`: indicadores lado a lado
   com divisórias finas, em vez de um cartão por número.
 - `section-title`: título de seção em 15px (sem faixa nem régua).
+
+## Blocos do redesenho de 03/12/2026 (`office/shared.tsx`)
+
+| Componente | Padrão |
+|---|---|
+| `Bloco` | Seção com `.superficie`, `CabecalhoBloco` e o conteúdo sem margem interna (lista com linhas `px-4 py-2.5`, tabela de ponta a ponta, formulário com `p-4`). `aria-labelledby` no título. Um nível só |
+| `CabecalhoBloco` | Faixa de 48px com borda embaixo: ícone opcional em `primary`, título de seção de 15px (`nivel` 2 ou 3), uma linha de descrição opcional e as ações à direita (abas, contagem, botões) |
+| `ChipsFiltro` | Filtros ativos de uma tabela como chips de 28px com botão "Remover filtro …" de 24px e "Limpar filtros". Vai logo abaixo da barra da tabela, dentro do mesmo bloco; some quando não há filtro |
+| Barra da tabela | Dentro do bloco, acima da tabela: busca (256px), filtros (192–208px), contagem "N de M" à direita com `role="status"`. Sem resultado: "Nenhum … encontrado." + "Limpar filtros" quando houver filtro |
+| `EstadoServico variante="pilula"` | O mesmo estado real em pílula de 24px com fundo suave (`success-soft`, `pending`, `destructive-soft`, `info-soft`, `muted`). Para cabeçalhos de cartão e listas de integrações |
+| Grade principal + lateral | `xl:grid-cols-[minmax(0,1fr)_20rem]`: trabalho à esquerda, resumo/estado à direita; uma coluna abaixo de 1280px, com o resumo depois do conteúdo principal |
+
+Painel (`dashboard.tsx` + `assessor.tsx`): "O que fazer hoje" primeiro; "Hoje no escritório" à direita com os seis
+números do dia em lista (zero em cinza, prazo fatal pendente em vermelho), cada linha levando à tela onde se
+resolve; "Agenda" num bloco só com abas (Prazos fatais, Audiências e perícias, Retornos de sexta, Agenda de prazos),
+abrindo na primeira aba com itens; "Carteira de casos" com os três números no título, os gráficos e a tabela.
 
 ## Padrões de bloco (refinamento de 01/12/2026)
 
