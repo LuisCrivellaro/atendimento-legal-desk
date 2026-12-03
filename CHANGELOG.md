@@ -3,6 +3,33 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 03/12/2026: cor institucional Teal Ocean
+
+A cor institucional mudou do turquesa (`#00C9CB`, ação em `#017F80`) para a paleta Teal Ocean. Só cor: layout,
+tamanhos, tipografia, animações e funcionalidades ficaram iguais. Testado localmente, **não publicado**. Escala,
+contrastes e papéis de cada tom em `docs/IDENTIDADE_VISUAL.md`.
+
+| Onde | Antes | Depois |
+|---|---|---|
+| Botões principais, links, foco, checkbox, interruptor, progresso, aba ativa (`--primary`, `--ring`, `--brand-strong`) | `#017F80` | `#0B6B6E` |
+| Hover do botão principal (`--primary-hover`) | `#066768` | `#062C30` |
+| Menu lateral, painel do login, cor da barra do navegador (`--sidebar`, `--petrol`, `theme-color`) | `#082B2B` | `#062C30` |
+| Destaque sobre o menu escuro (`--brand`, `--sidebar-primary`, `--sidebar-ring`) | `#00C9CB` | `#2ED4C7` |
+| Gráficos (`--chart-1`) e barra de carregamento do cabeçalho | `#06A7A9` / `#00C9CB` | `#0FA3A8` |
+| Bolha enviada na conversa, hover do botão secundário (`--turquoise-100`) | `#DCF5F5` | `#D9FAF6` |
+| Alça de largura no hover (`--turquoise-300`) | `#72E3E4` | `#82ECE4` |
+| Fundos suaves, hover de menus, informação (`--turquoise-50`) | `#EEFAFA` | `#EEFDFB` |
+| Seleção de texto, borda de informação (`--turquoise-200`) | `#BAEDEC` | `#B1F3ED` |
+| Texto de informação, avatar da pessoa conectada (`--turquoise-800`) | `#066768` | `#0A5559` |
+| Texto sobre fundos claros, `--chart-5` (`--turquoise-900`) | `#014A4B` | `#084044` |
+| Tons do menu (texto, rótulos, hover, item ativo, bordas, linha do fluxo) | matiz do `#082B2B` | mesma luminosidade no matiz do `#062C30` |
+| Tinta das sombras | `rgb(8 43 43)` | `rgb(6 44 48)` |
+
+Sem mudança: logo CS, verde de sucesso, vermelho de erro, âmbar de alerta, contadores do menu, azul dos tiques do
+WhatsApp, neutros grafite, papel de parede da conversa e as petições Visual Law/DOCX (continuam no aqua `#00ACA7`; só
+mudam se a Dra. pedir). Capturas antes e depois em `docs/research/capturas/antes-teal-ocean-1366/` e
+`docs/research/capturas/depois-teal-ocean-1366/`.
+
 ## 03/12/2026: redesenho do front-end com base no Studio Admin
 
 Feito na branch `feat/manager-adv-complete-redesign` e levado à `main` em 03/12/2026 para aparecer no Lovable; ainda

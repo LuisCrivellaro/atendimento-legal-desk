@@ -16,8 +16,9 @@ Lovable). Pilha: TanStack Start/Router 1.170, React 19, Tailwind 4, shadcn/Radix
    menos acessível por causa de visual. Matriz de preservação: `FUNCTIONAL_INVENTORY.md`.
 2. Visual não muda regra de negócio, permissão, gate jurídico, integração, Anne/agentes de IA, WhatsApp, backend ou
    banco. Textos oficiais (biblioteca de mensagens, petições) não mudam.
-3. Identidade (`IDENTIDADE_VISUAL.md`): nome sempre MANAGER ADV; logo "CS" intocada; turquesa `#00C9CB` como
-   identidade e `#017F80` para ação/foco; neutros grafite; alerta em âmbar suave (o amarelo `#FFE600` foi aposentado).
+3. Identidade (`IDENTIDADE_VISUAL.md`): nome sempre MANAGER ADV; logo "CS" intocada; paleta Teal Ocean desde
+   03/12/2026 (`#0B6B6E` para ação/foco, `#062C30` no hover e no menu, `#2ED4C7` sobre fundo escuro; antes era o
+   turquesa `#00C9CB` com `#017F80`); neutros grafite; alerta em âmbar suave (o amarelo `#FFE600` foi aposentado).
 4. Toda cor, tamanho, sombra e raio vem dos tokens de `src/styles.css`. Faltou um? Crie o token e documente em
    `DESIGN_SYSTEM.md`.
 5. Não publicar em produção nem fazer commit sem autorização da Dra.

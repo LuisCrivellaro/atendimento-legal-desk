@@ -12,20 +12,23 @@ Regra geral: **nenhuma cor, tamanho ou sombra solta em componente**. Se faltar u
 
 - Ferramenta de trabalho, não site: densidade equilibrada, proporção calma, nada decorativo que roube atenção.
 - Um nível de superfície por bloco. Nada de cartão dentro de cartão nem faixa colorida em todo título.
-- Cor com função: turquesa para ação e foco; âmbar para atenção; vermelho para erro e prazo crítico; verde para
-  concluído. Grandes áreas ficam em branco/grafite claro.
+- Cor com função: teal (paleta Teal Ocean, desde 03/12/2026) para ação e foco; âmbar para atenção; vermelho para erro
+  e prazo crítico; verde para concluído. Grandes áreas ficam em branco/grafite claro.
 - Sem faixa lateral colorida em caixa arredondada (o "risco" de 3–4px na borda esquerda). Avisos usam fundo suave,
   borda inteira discreta e ícone.
 - Tudo funciona a 100% de zoom em 1280 × 720 e acima, sem escala global.
 
 ## Cores
 
+Paleta institucional Teal Ocean desde 03/12/2026 (antes, turquesa `#00C9CB` com ação em `#017F80`). Escala completa,
+tons derivados e contrastes em `IDENTIDADE_VISUAL.md`.
+
 | Token (classe Tailwind) | Valor | Uso |
 |---|---|---|
-| `brand` | `#00C9CB` | Logo, realces sobre fundo escuro, gráficos. Nunca texto sobre branco (2,1:1) |
-| `primary` / `ring` | `#017F80` (turquesa 700) | Botão principal, links, foco, indicador ativo (4,8:1) |
-| `primary-hover` | `#066768` | Hover do botão principal |
-| `turquoise-50…950` | escala | `secondary`/`accent` = 50, bolha enviada = 100 |
+| `brand` | `#2ED4C7` (turquesa 500) | Realces sobre fundo escuro (ícone do item ativo do menu). Nunca texto sobre branco (1,9:1) |
+| `primary` / `ring` / `brand-strong` | `#0B6B6E` (turquesa 700) | Botão principal, links, foco, checkbox, interruptor, progresso, indicador ativo (6,3:1) |
+| `primary-hover` | `#062C30` (turquesa 950) | Hover do botão principal (texto branco 14,9:1) |
+| `turquoise-50…950` | escala | `secondary`/`accent`/`info-soft` = 50 `#EEFDFB`, bolha enviada e hover do secundário = 100 `#D9FAF6`, seleção = 200 `#B1F3ED`, gráfico e barra de carregamento = 600 `#0FA3A8` |
 | `graphite-25…900` | escala | Neutros. Texto `graphite-900`, secundário `muted-foreground` = 600 (5,9:1) |
 | `background` | `graphite-50` | Fundo das páginas |
 | `card` / `popover` | branco | Superfícies |
@@ -42,16 +45,17 @@ Regra geral: **nenhuma cor, tamanho ou sombra solta em componente**. Se faltar u
 | Alerta, pendência | `pending-strong` `#E9A23B` (só indicador ao lado de texto); `warning-600` `#B7791F` quando o indicador está sozinho (3,6:1) | `pending` `#FDEFC9` / `pending-foreground` `#6B4500` / `pending-border` `#F0C873` | 7,4:1 |
 | Erro, prazo crítico | `destructive` | `destructive-soft` `#FDECEB` / `destructive-soft-foreground` `#A3261E` / `destructive-border` | 6,4:1 |
 | Sucesso | `success` | `success-soft` `#E8F5EC` / `success-soft-foreground` `#1E6B37` / `success-border` | 5,8:1 |
-| Informação | `primary` | `info-soft` (turquesa 50) / `info-soft-foreground` (turquesa 800) / `info-border` | 6,3:1 |
+| Informação | `primary` | `info-soft` (turquesa 50) / `info-soft-foreground` (turquesa 800) / `info-border` | 8,2:1 |
 
 O amarelo `#FFE600` saiu do sistema (pedido da Dra. em 27/11/2026). Quem usava `bg-pending text-pending-foreground`
 passou automaticamente para o âmbar suave. Escala completa: `warning-50, 100, 200, 300, 500, 600, 700, 800, 900`.
 
-Menu lateral (fundo petróleo `#082B2B`): `sidebar-muted` (rótulos), `sidebar-line` (linha do fluxo),
-`sidebar-active` (item ativo), `sidebar-badge`/`sidebar-badge-foreground` (contador âmbar translúcido, 6,7:1) e
-`sidebar-badge-critical`/`-foreground` (prazo fatal, 6,9:1).
+Menu lateral (fundo teal profundo `#062C30`): `sidebar-muted` (rótulos, 6,6:1), `sidebar-line` (linha do fluxo),
+`sidebar-active` (item ativo), `sidebar-badge`/`sidebar-badge-foreground` (contador âmbar translúcido, 6,6:1) e
+`sidebar-badge-critical`/`-foreground` (prazo fatal, 7,0:1).
 
-Gráficos: `chart-1` turquesa 600, `chart-2` verde, `chart-3` âmbar 500, `chart-4` vermelho, `chart-5` turquesa 900.
+Gráficos: `chart-1` turquesa 600 (`#0FA3A8`), `chart-2` verde, `chart-3` âmbar 500, `chart-4` vermelho, `chart-5`
+turquesa 900 (`#084044`).
 
 Conversa do Atendimento: `--chat-wallpaper` (fundo creme sob o papel de parede), `--chat-read` (azul dos tiques de
 "lida", convenção do WhatsApp) e `avatar-ink` (texto sobre avatares de iniciais e ícones de arquivo).
@@ -90,7 +94,7 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | Peça | Medida |
 |---|---|
 | Cabeçalho | Desde 03/12/2026 (estrutura do Studio Admin): 48px (`--header-h`) só na coluna do conteúdo, branco, borda inferior de 1px, fixo no topo. Botão do menu (Ctrl/⌘+B), divisória, trilha da página (`TrilhaPagina`, lida de `navegacao.ts`: grupo em cinza, página em destaque, link de volta nas fichas) e a busca rápida à direita (campo de 240px a partir de 1024px e 288px a partir de 1280px, com a dica Ctrl/⌘+K só a partir de 1280px; abaixo de 1024px, só o ícone, para a trilha e a busca caberem com o menu aberto). A barra de carregamento fica na borda de baixo do cabeçalho |
-| Menu lateral | Altura total, petróleo. Topo de 48px com a logo CS (30px) e "MANAGER ADV" em 15px; recolhido, só a logo. Rodapé com a pessoa conectada (iniciais, nome e papel) abrindo um menu com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair". 232px aberto, 56px recolhido (`SIDEBAR_WIDTH`/`SIDEBAR_WIDTH_ICON`). Itens de 32px; o grupo "Fluxo do caso" mantém o fio entre os itens. Recolhido: ícones centralizados, tooltip com nome e contador, ponto colorido no canto do ícone |
+| Menu lateral | Altura total, teal profundo. Topo de 48px com a logo CS (30px) e "MANAGER ADV" em 15px; recolhido, só a logo. Rodapé com a pessoa conectada (iniciais, nome e papel) abrindo um menu com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair". 232px aberto, 56px recolhido (`SIDEBAR_WIDTH`/`SIDEBAR_WIDTH_ICON`). Itens de 32px; o grupo "Fluxo do caso" mantém o fio entre os itens. Recolhido: ícones centralizados, tooltip com nome e contador, ponto colorido no canto do ícone |
 | Atendimento | Abaixo de 1536px de largura o menu abre recolhido ao entrar na tela; quem abrir o menu mantém aberto; ao sair, volta como estava (`RecolherMenuNoAtendimento` em `route.tsx`) |
 | Atendimento: colunas | Lista e painel do cliente com largura por `--lista-w`/`--painel-w` e `clamp` (a conversa nunca fica abaixo de 420px). Desde 03/12/2026: padrão 320/320px, 344/340 a partir de 1440px, 360/360 a partir de 1920px; abaixo de 1200px, 248/284px. As três barras do topo (lista, conversa e painel) têm 56px (`h-14`) e ficam alinhadas. Alça `AlcaLargura` (`ui/resizable.tsx`): arrastar, setas (16px, 64px com Shift), Home/End, Enter ou duplo clique volta ao padrão; a escolha fica no navegador |
 | Atendimento: lista | Busca, filtros e, logo abaixo, o alerta de automações críticas (sempre à vista). Filtros ativos viram etiquetas removíveis uma a uma. A lista continua única (sem separar Aguardando/Fernando/Todos) |
@@ -104,7 +108,7 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | Componente | Padrão |
 |---|---|
 | `Button` | 36px (`default`), 32px (`sm`, texto 13px), 40px (`lg`), `icon` 36px, `icon-sm` 32px. Raio 6px. Foco com anel de 2px. `outline` com borda `border-strong` e fundo branco. O principal desativado fica cinza (`graphite-200` / texto `graphite-600`), não turquesa a 50%: antes parecia um botão disponível de outra cor. Quando uma ação principal está travada, a tela diz o motivo ao lado (texto curto ou `ListaRequisitos`) |
-| `Input`, `Textarea`, `SelectTrigger` | 36px, fundo branco, borda `input`, foco = borda turquesa + anel suave |
+| `Input`, `Textarea`, `SelectTrigger` | 36px, fundo branco, borda `input`, foco = borda `primary` (teal escuro) + anel suave |
 | `Badge` | 20px, 12px, suave. Variantes: `default` (info), `secondary` (neutro), `destructive`, `warning`, `success`, `outline` |
 | `Alert` | Fundo suave + borda inteira + ícone. Variantes: `default`, `info`, `warning`, `success`, `destructive` |
 | `Card` | Borda + `shadow-card`, raio 10px, padding 16px (só use quando o bloco é realmente uma unidade) |
@@ -137,7 +141,7 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | Abas no celular | Listas de abas com muitas abas quebram linha em vez de rolar (Treinamento, Configurações), para nenhuma ficar fora da tela |
 | Configurações | Três seções (Perfil e segurança, Integrações, Log de auditoria) em menu lateral a partir de 1024px e abas abaixo disso; os painéis ficam montados, então consultas e formulários se comportam como antes |
 | Linha do tempo por dia | Contencioso (andamentos e ficha do processo) e Protocolo (registro de operações): itens agrupados por dia, do mais recente ao mais antigo, com dia da semana e "hoje / ontem / há N dias" até 6 dias; hora em `<time>` |
-| Login | Duas colunas a partir de 1024px: painel petróleo com a logo CS oficial (proporção intacta, `self-start`) e MANAGER ADV; formulário à direita. Uma coluna no celular e no tablet, com a marca numa faixa no topo |
+| Login | Duas colunas a partir de 1024px: painel teal profundo com a logo CS oficial (proporção intacta, `self-start`) e MANAGER ADV; formulário à direita. Uma coluna no celular e no tablet, com a marca numa faixa no topo |
 
 Painel (`dashboard.tsx` + `assessor.tsx`): "O que fazer hoje" primeiro; "Hoje no escritório" à direita com os seis
 números do dia em lista (zero em cinza, prazo fatal pendente em vermelho), cada linha levando à tela onde se
@@ -181,12 +185,12 @@ por botão mostra "Alterações não salvas" e pede confirmação ao sair sem sa
 | `TabsList` com indicador (`ui/tabs.tsx`) | Todas as abas em pílula | O fundo da aba ativa desliza (200ms); `indicador={false}` para abas com outro desenho |
 | `TempoDecorrido` (`office/blocos.tsx`) | Botões de IA em andamento | "Gerando minuta · 12 s"; nunca promete prazo |
 | Ir para a última mensagem (Atendimento) | Área das mensagens | Botão redondo de 40px no canto, aparece ao subir mais de 240px; conta só mensagens do cliente que chegaram depois |
-| Soltar arquivos (Produção, 1 Start) | Seção "1 Start — originais" | Moldura tracejada turquesa ao arrastar; usa o mesmo envio e as mesmas validações |
+| Soltar arquivos (Produção, 1 Start) | Seção "1 Start — originais" | Moldura tracejada em `primary` ao arrastar; usa o mesmo envio e as mesmas validações |
 
 ### Padrões por tela (01/12/2026)
 
 - **Atendimento** (bloco do Atendimento em `styles.css`): `.attendance-painel` / `.attendance-painel-abas` (abas do
-  painel do cliente numa linha, largura pelo texto; aba ativa sublinhada em `primary`, 4,8:1); `.attendance-aba-extra`
+  painel do cliente numa linha, largura pelo texto; aba ativa sublinhada em `primary`, 6,3:1); `.attendance-aba-extra`
   (parte do rótulo que some com o painel abaixo de 380px, como "e histórico"; o nome inteiro fica na dica e no leitor de
   tela); `.attendance-atalhos` (atalhos na tela sem conversa, com o componente `Kbd`); `.attendance-sugestoes` (chips com esmaecimento na
   borda e "Todas as mensagens" fixo); `.zap-opcoes` (o "⋯" das mensagens aparece com o mouse ou o foco, sempre no toque).

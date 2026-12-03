@@ -127,12 +127,12 @@
   /* 15px: títulos de seção e blocos (docs/DESIGN_SYSTEM.md, "Tipografia"). */
   --text-md: 0.9375rem;
   --text-md--line-height: 1.375rem;
-  /* Sombras com o matiz grafite da marca, curtas e com deslocamento (sem halo colorido). */
-  --shadow-xs: 0 1px 2px rgb(8 43 43 / 6%);
-  --shadow-sm: 0 1px 3px rgb(8 43 43 / 8%), 0 1px 2px -1px rgb(8 43 43 / 6%);
-  --shadow-md: 0 4px 12px -2px rgb(8 43 43 / 10%), 0 2px 4px -2px rgb(8 43 43 / 6%);
-  --shadow-lg: 0 12px 32px -8px rgb(8 43 43 / 18%), 0 4px 8px -4px rgb(8 43 43 / 8%);
-  --shadow-xl: 0 24px 48px -12px rgb(8 43 43 / 24%);
+  /* Sombras tingidas com o teal profundo (#062C30), curtas e com deslocamento (sem halo colorido). */
+  --shadow-xs: 0 1px 2px rgb(6 44 48 / 6%);
+  --shadow-sm: 0 1px 3px rgb(6 44 48 / 8%), 0 1px 2px -1px rgb(6 44 48 / 6%);
+  --shadow-md: 0 4px 12px -2px rgb(6 44 48 / 10%), 0 2px 4px -2px rgb(6 44 48 / 6%);
+  --shadow-lg: 0 12px 32px -8px rgb(6 44 48 / 18%), 0 4px 8px -4px rgb(6 44 48 / 8%);
+  --shadow-xl: 0 24px 48px -12px rgb(6 44 48 / 24%);
   /* Monitores ultralargos. */
   --breakpoint-3xl: 120rem;
   --font-serif: "EB Garamond", Georgia, serif;
@@ -168,23 +168,25 @@
   --document-ink: #000000;
   --document-paper: #FFFFFF;
   /*
-   * Identidade MANAGER ADV (27/11/2026). Única fonte das cores da plataforma: componentes usam os tokens
-   * semânticos abaixo, nunca HEX solto. Regras e contrastes em docs/research/DESIGN_SYSTEM.md.
-   * Turquesa da logo = #00C9CB (mediana dos pixels da logo oficial). Escala no mesmo matiz (OKLCH 196°).
-   * #00C9CB tem só 2,1:1 com branco: serve para a logo, superfícies escuras, realces e gráficos,
-   * nunca para texto ou indicador único sobre fundo claro (aí usar --brand-strong / --primary).
+   * Identidade MANAGER ADV. Única fonte das cores da plataforma: componentes usam os tokens semânticos abaixo, nunca
+   * HEX solto. Regras e contrastes em docs/IDENTIDADE_VISUAL.md.
+   * Paleta Teal Ocean (03/12/2026, substituiu a escala do turquesa #00C9CB/#017F80). O nome "turquoise" da escala
+   * ficou para não mexer nos componentes. Seis tons dados: 100 #D9FAF6, 300 #82ECE4, 500 #2ED4C7, 600 #0FA3A8,
+   * 700 #0B6B6E e 950 #062C30. Os passos 50, 200, 400, 800 e 900 são interpolados em OKLCH entre os vizinhos dados.
+   * 500 (#2ED4C7) tem só 1,9:1 com branco: serve para superfícies escuras (menu) e realces, nunca para texto ou
+   * indicador único sobre fundo claro (aí usar --brand-strong / --primary, 6,3:1).
    */
-  --turquoise-50: #EEFAFA;
-  --turquoise-100: #DCF5F5;
-  --turquoise-200: #BAEDEC;
-  --turquoise-300: #72E3E4;
-  --turquoise-400: #3ED6D7;
-  --turquoise-500: #00C9CB;
-  --turquoise-600: #06A7A9;
-  --turquoise-700: #017F80;
-  --turquoise-800: #066768;
-  --turquoise-900: #014A4B;
-  --turquoise-950: #082B2B;
+  --turquoise-50: #EEFDFB;
+  --turquoise-100: #D9FAF6;
+  --turquoise-200: #B1F3ED;
+  --turquoise-300: #82ECE4;
+  --turquoise-400: #5FE0D6;
+  --turquoise-500: #2ED4C7;
+  --turquoise-600: #0FA3A8;
+  --turquoise-700: #0B6B6E;
+  --turquoise-800: #0A5559;
+  --turquoise-900: #084044;
+  --turquoise-950: #062C30;
   /* Neutros grafite com um toque do matiz da marca (croma mínimo). */
   --graphite-25: #F7FBFB;
   --graphite-50: #F1F7F7;
@@ -198,11 +200,12 @@
   --graphite-800: #2A3232;
   --graphite-900: #192020;
 
+  /* Turquesa (accent) para superfícies escuras: ícone do item ativo do menu, anel de foco no menu. */
   --brand: var(--turquoise-500);
   --brand-pale: var(--turquoise-50);
-  /* Turquesa legível sobre branco (4,8:1): texto de destaque, indicadores e foco. */
+  /* Teal escuro legível sobre branco (6,3:1): texto de destaque, indicadores e foco. */
   --brand-strong: var(--turquoise-700);
-  /* Tinta turquesa profunda: painel do login (nome histórico do token mantido). */
+  /* Teal profundo: painel do login (nome histórico do token mantido). */
   --petrol: var(--turquoise-950);
   /* 10px: cartões, painéis e diálogos (rounded-lg); botões e campos 8px (rounded-md); etiquetas 6px (rounded-sm). */
   --radius: 0.625rem;
@@ -213,9 +216,9 @@
   --card-foreground: var(--graphite-900);
   --popover: #FFFFFF;
   --popover-foreground: var(--graphite-900);
-  /* Turquesa de ação: mesmo matiz da logo, fechado para texto branco legível (4,8:1). */
+  /* Teal escuro de ação (6,3:1 com texto branco); no hover, o teal profundo (14,9:1). */
   --primary: var(--turquoise-700);
-  --primary-hover: var(--turquoise-800);
+  --primary-hover: var(--turquoise-950);
   --primary-foreground: #FFFFFF;
   --secondary: var(--turquoise-50);
   --secondary-foreground: var(--turquoise-900);
@@ -268,34 +271,38 @@
   /* Borda de campo com 3,6:1 sobre branco, para o campo ser identificável. */
   --input: #7D8989;
   --ring: var(--turquoise-700);
-  --shadow-soft: 0 1px 2px rgb(8 43 43 / 5%), 0 8px 24px -12px rgb(8 43 43 / 18%);
+  --shadow-soft: 0 1px 2px rgb(6 44 48 / 5%), 0 8px 24px -12px rgb(6 44 48 / 18%);
   --chart-1: var(--turquoise-600);
   --chart-2: oklch(0.53 0.13 145);
   --chart-3: var(--warning-500);
   --chart-4: oklch(0.52 0.19 27);
   --chart-5: var(--turquoise-900);
+  /*
+   * Menu lateral sobre o teal profundo. Os tons abaixo mantêm a luminosidade e o croma dos anteriores, no matiz do
+   * #062C30 (OKLCH 205°): texto 12,3:1, hover com texto branco 12,6:1.
+   */
   --sidebar: var(--turquoise-950);
-  --sidebar-foreground: #D9ECEC;
+  --sidebar-foreground: #DBEDF0;
   --sidebar-primary: var(--turquoise-500);
   --sidebar-primary-foreground: var(--turquoise-950);
-  --sidebar-accent: #143737;
+  --sidebar-accent: #15383C;
   --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #2A4242;
+  --sidebar-border: #2B4346;
   --sidebar-ring: var(--turquoise-500);
-  /* Menu lateral: rótulos e ícones inativos (6,6:1), linha do fluxo e fundo do item ativo. */
-  --sidebar-muted: #92B2B2;
-  --sidebar-line: #325454;
-  --sidebar-active: #134343;
-  /* Contadores do menu: translúcidos sobre o petróleo, texto claro (6,7:1 e 6,9:1). Discretos, sem bloco amarelo. */
+  /* Menu lateral: rótulos e ícones inativos (6,6:1), linha do fluxo e fundo do item ativo (branco 10,7:1). */
+  --sidebar-muted: #93B3B7;
+  --sidebar-line: #335559;
+  --sidebar-active: #154449;
+  /* Contadores do menu: translúcidos sobre o teal profundo, texto claro (6,6:1 e 7,0:1). Discretos, sem bloco amarelo. */
   --sidebar-badge: rgb(233 162 59 / 20%);
   --sidebar-badge-foreground: var(--warning-300);
   --sidebar-badge-critical: rgb(229 83 75 / 24%);
   --sidebar-badge-critical-foreground: #FFB4AC;
-  /* Iniciais da pessoa conectada no rodapé do menu (6,5:1). */
+  /* Iniciais da pessoa conectada no rodapé do menu (8,2:1). */
   --sidebar-avatar: var(--turquoise-800);
   --sidebar-avatar-foreground: var(--turquoise-50);
   /* Superfícies (cartões, tabelas, blocos): sombra de 1px com deslocamento, quase imperceptível, só para assentar. */
-  --shadow-card: 0 1px 2px rgb(8 43 43 / 5%);
+  --shadow-card: 0 1px 2px rgb(6 44 48 / 5%);
   /* Avatares de iniciais (contatos sem foto): tons sóbrios, texto branco legível. */
   --avatar-1: #2A7F62;
   --avatar-2: #6B5CA5;
@@ -523,7 +530,7 @@
   --zap-out: var(--turquoise-100); --zap-in: var(--card); --zap-meta: var(--graphite-600);
   --zap-pill: var(--graphite-600); --zap-icon: var(--graphite-500); --zap-read: var(--chat-read); --zap-placeholder: var(--graphite-100);
 }
-.zap-bubble { border-radius: var(--radius-md); box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); color: var(--graphite-900); }
+.zap-bubble { border-radius: var(--radius-md); box-shadow: 0 1px 0.5px rgb(6 44 48 / 13%); color: var(--graphite-900); }
 .zap-in { background: var(--zap-in); }
 .zap-out { background: var(--zap-out); }
 /* Opções da mensagem: com mouse aparecem ao passar sobre o balão (como no WhatsApp Web); no toque ficam sempre à vista. */
@@ -536,7 +543,7 @@
 .zap-tail::before { content: ""; position: absolute; top: 0; width: 8px; height: 13px; }
 .zap-tail.zap-in::before { left: -8px; background: var(--zap-in); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .zap-tail.zap-out::before { right: -8px; background: var(--zap-out); clip-path: polygon(0 0, 100% 0, 0 100%); }
-.zap-pill { display: inline-block; border-radius: var(--radius-md); background: var(--card); color: var(--zap-pill); font-size: var(--text-2xs); font-weight: 500; line-height: 1rem; padding: 4px 12px; box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); }
+.zap-pill { display: inline-block; border-radius: var(--radius-md); background: var(--card); color: var(--zap-pill); font-size: var(--text-2xs); font-weight: 500; line-height: 1rem; padding: 4px 12px; box-shadow: 0 1px 0.5px rgb(6 44 48 / 13%); }
 
 /* ── Movimento (docs/research/MOTION_GUIDELINES.md) ─────────────────────────────────────────────
    Curto e funcional: confirma ações, explica mudanças de estado e mantém a continuidade. */
@@ -561,9 +568,10 @@
 
 .conteudo-transicao { view-transition-name: conteudo; }
 
-/* Barra fina de carregamento durante a navegação (aparece só se a espera passar de 150 ms). */
+/* Barra fina de carregamento durante a navegação (aparece só se a espera passar de 150 ms). Teal intermediário sobre o
+   cabeçalho branco (3,1:1); o turquesa --brand ficaria em 1,9:1. */
 .barra-navegacao { position: absolute; left: 0; right: 0; bottom: -1px; z-index: var(--z-progress); height: 2px; overflow: hidden; pointer-events: none; opacity: 0; animation: aparecer-barra var(--motion-quick) linear 150ms forwards; }
-.barra-navegacao::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--brand); animation: correr-barra 1.1s var(--ease-in-out) infinite; }
+.barra-navegacao::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--turquoise-600); animation: correr-barra 1.1s var(--ease-in-out) infinite; }
 @keyframes aparecer-barra { to { opacity: 1; } }
 @keyframes correr-barra { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 

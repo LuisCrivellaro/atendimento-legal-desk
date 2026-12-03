@@ -168,11 +168,15 @@ Clientes que perguntavam pelo processo ficavam sem resposta, inclusive no Híbri
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
 - O nome da plataforma é sempre **MANAGER ADV**; a logo "CS" (`src/assets/brand/`) é só o símbolo e não pode ser
   redesenhada, recolorida nem distorcida.
-- Turquesa da logo `#00C9CB` como identidade; `#017F80` para ação, texto de destaque e foco; neutros grafite.
+- Paleta Teal Ocean desde 03/12/2026 (substituiu o turquesa `#00C9CB`/`#017F80`): `#0B6B6E` para ação, texto de
+  destaque e foco; `#062C30` no hover do primário, no menu e no login; `#0FA3A8` em gráficos e carregamento; `#2ED4C7`
+  como destaque sobre o menu escuro; `#82ECE4` e `#D9FAF6` em realces e fundos suaves; neutros grafite. Escala
+  `--turquoise-*` (nome mantido) e contrastes em `docs/IDENTIDADE_VISUAL.md`. A logo CS continua com o turquesa dela.
 - Todas as cores vêm dos tokens de `src/styles.css`. Nada de HEX solto em componente: crie o token e documente.
 - Sucesso e erro continuam com as cores atuais. O alerta passou do amarelo `#FFE600` para âmbar suave (pedido da
   Dra. em 27/11/2026); tokens `pending`, `pending-foreground`, `pending-border`, `pending-strong` e `warning-*`.
-- Petições (Visual Law/DOCX) mantêm o timbre e o aqua do escritório, salvo pedido da Dra.
+- Petições (Visual Law/DOCX) mantêm o timbre e o aqua do escritório (`#00ACA7`), salvo pedido da Dra.; a troca para o
+  Teal Ocean não as incluiu.
 
 ## Skills de design
 

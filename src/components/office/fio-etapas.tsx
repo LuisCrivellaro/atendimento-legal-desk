@@ -6,8 +6,9 @@ import { cn } from '@/lib/utils';
  * Só mostra a etapa já gravada no caso; não avança nada. Quando a etapa gravada muda com a tela aberta, o trecho
  * preenchido cresce até o novo nó (transform scaleX, --motion-focal, --ease-out). Com movimento reduzido, a regra
  * global de styles.css deixa a troca instantânea. Quem usa deve passar `key` com o id do caso para que trocar de caso
- * não pareça um avanço. O rótulo usa a cor do texto: --brand-strong sobre --background fica em 4,46:1, abaixo de 4,5:1
- * para texto de 12px. O contorno das etapas futuras usa --input (3:1), porque --border some sobre o fundo.
+ * não pareça um avanço. O rótulo usa a cor do texto (com o turquesa anterior, --brand-strong sobre --background ficava
+ * abaixo de 4,5:1; com o Teal Ocean fica em 6:1, mas o rótulo continua na cor do texto). O contorno das etapas futuras
+ * usa --input (3:1), porque --border some sobre o fundo.
  */
 export function FioEtapas({ etapa, className }: { etapa: number; className?: string }) {
   const total = PIPELINE.length;

@@ -95,7 +95,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Manager ADV" },
       { name: "description", content: "Sistema interno de operação jurídica do escritório CS Lawyers | Advocacia." },
-      { name: "theme-color", content: "#082B2B" },
+      { name: "theme-color", content: "#062C30" }, // = --turquoise-950 (menu lateral)
       // Sistema interno: não deve aparecer em mecanismos de busca.
       { name: "robots", content: "noindex, nofollow" },
       { name: "application-name", content: "Manager ADV" },
