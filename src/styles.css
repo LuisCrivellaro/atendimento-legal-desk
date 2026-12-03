@@ -116,6 +116,9 @@
   --color-sidebar-badge-foreground: var(--sidebar-badge-foreground);
   --color-sidebar-badge-critical: var(--sidebar-badge-critical);
   --color-sidebar-badge-critical-foreground: var(--sidebar-badge-critical-foreground);
+  --color-sidebar-avatar: var(--sidebar-avatar);
+  --color-sidebar-avatar-foreground: var(--sidebar-avatar-foreground);
+  --shadow-card: var(--shadow-card);
   /* Escala de texto: 12px é o mínimo (horários e metadados); 13px secundário; 14px leitura. */
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1rem;
@@ -147,8 +150,11 @@
 }
 
 :root {
-  /* Estrutura (redesenho de 27/11/2026, docs/DESIGN_SYSTEM.md): cabeçalho 56px; menu 232px aberto e 56px recolhido. */
-  --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
+  /*
+   * Estrutura (redesenho Studio Admin de 03/12/2026, docs/DESIGN_SYSTEM.md): menu de altura total, 232px aberto e 56px
+   * recolhido; cabeçalho de 48px dentro da coluna do conteúdo (a marca e a pessoa conectada ficam no menu).
+   */
+  --header-h: calc(3rem + env(safe-area-inset-top, 0px));
   --page-max: 1560px;
   /* Camadas: conteúdo fixo < cabeçalho < barra de navegação < sobreposições (diálogos, menus) < avisos. */
   --z-sticky: 20;
@@ -198,9 +204,10 @@
   --brand-strong: var(--turquoise-700);
   /* Tinta turquesa profunda: painel do login (nome histórico do token mantido). */
   --petrol: var(--turquoise-950);
-  /* 8px: painéis e diálogos (rounded-lg); botões e campos ficam com 6px (rounded-md). */
-  --radius: 0.5rem;
-  --background: var(--graphite-50);
+  /* 10px: cartões, painéis e diálogos (rounded-lg); botões e campos 8px (rounded-md); etiquetas 6px (rounded-sm). */
+  --radius: 0.625rem;
+  /* Fundo da área de trabalho quase branco: as superfícies brancas se separam pela borda fina e por uma sombra curta. */
+  --background: var(--graphite-25);
   --foreground: var(--graphite-900);
   --card: #FFFFFF;
   --card-foreground: var(--graphite-900);
@@ -284,6 +291,11 @@
   --sidebar-badge-foreground: var(--warning-300);
   --sidebar-badge-critical: rgb(229 83 75 / 24%);
   --sidebar-badge-critical-foreground: #FFB4AC;
+  /* Iniciais da pessoa conectada no rodapé do menu (6,5:1). */
+  --sidebar-avatar: var(--turquoise-800);
+  --sidebar-avatar-foreground: var(--turquoise-50);
+  /* Superfícies (cartões, tabelas, blocos): sombra de 1px com deslocamento, quase imperceptível, só para assentar. */
+  --shadow-card: 0 1px 2px rgb(8 43 43 / 5%);
   /* Avatares de iniciais (contatos sem foto): tons sóbrios, texto branco legível. */
   --avatar-1: #2A7F62;
   --avatar-2: #6B5CA5;
@@ -413,7 +425,8 @@
 .legal-copy td { padding:6pt; border-bottom:0.5pt solid var(--document-rule); }
 
 .office-header { height:var(--header-h); padding-top:env(safe-area-inset-top, 0px); }
-.office-content { padding-top:var(--header-h); }
+/* Marca sobre o menu petróleo: o nome em branco ao lado da logo. */
+.brand-lockup-escuro { color: var(--sidebar-accent-foreground); }
 /*
  * Atendimento: lista | conversa | painel do cliente. Lista e painel têm largura ajustável pela alça (AlcaLargura,
  * guardada no navegador e aplicada em --lista-w / --painel-w); sem escolha guardada valem os padrões abaixo. O clamp
@@ -544,7 +557,7 @@
 .conteudo-transicao { view-transition-name: conteudo; }
 
 /* Barra fina de carregamento durante a navegação (aparece só se a espera passar de 150 ms). */
-.barra-navegacao { position: fixed; left: 0; right: 0; top: var(--header-h); z-index: var(--z-progress); height: 2px; overflow: hidden; pointer-events: none; opacity: 0; animation: aparecer-barra var(--motion-quick) linear 150ms forwards; }
+.barra-navegacao { position: absolute; left: 0; right: 0; bottom: -1px; z-index: var(--z-progress); height: 2px; overflow: hidden; pointer-events: none; opacity: 0; animation: aparecer-barra var(--motion-quick) linear 150ms forwards; }
 .barra-navegacao::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--brand); animation: correr-barra 1.1s var(--ease-in-out) infinite; }
 @keyframes aparecer-barra { to { opacity: 1; } }
 @keyframes correr-barra { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
@@ -569,7 +582,7 @@
    Classes compartilhadas pelas telas que montam tabelas e indicadores com HTML próprio. */
 @layer components {
   /* Superfície de bloco: branco, borda leve, raio de 8px, sem sombra. Um nível só: nada de superfície dentro de superfície. */
-  .superficie { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+  .superficie { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 
   /* Tabela de dados: cabeçalho de 36px fixo na rolagem, linhas de ~36px, texto de 13px, números alinhados. */
   .tabela-dados { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-xs); line-height: var(--text-xs--line-height); }

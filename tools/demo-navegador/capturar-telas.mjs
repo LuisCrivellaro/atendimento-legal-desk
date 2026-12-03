@@ -18,7 +18,8 @@ const sufixo = sufixoArg ? sufixoArg.slice(9) : "";
 mkdirSync(saida, { recursive: true });
 const tamanhos = tamanhosArg.split(",").map((t) => t.split("x").map(Number));
 const rotas = rotasArg.split(",");
-const BASE = "http://localhost:8090";
+// DEMO_URL aponta para outra cópia da demonstração (ex.: a branch do redesenho em http://localhost:8091); só localhost.
+const BASE = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(process.env.DEMO_URL ?? "") ? process.env.DEMO_URL : "http://localhost:8090";
 const PORTA = 9333 + Math.floor(Math.random() * 200);
 // Perfil próprio por execução (várias capturas podem rodar ao mesmo tempo).
 const perfil = join(process.env.TEMP || ".", `manager-adv-captura-perfil-${PORTA}`);

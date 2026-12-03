@@ -10,13 +10,11 @@ import { useCasosRealtime } from "@/hooks/use-casos-realtime";
 import { localDay } from "@/lib/dashboard";
 import { setAuditUser } from "@/services/integracoes";
 import { useOfficeNotifications } from "@/hooks/use-office-notifications";
-import { LogOut, ChevronDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
-import { Button } from "@/components/ui/button";
 import { QuickSearch } from '@/components/quick-search';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { TrilhaPagina } from '@/components/trilha-pagina';
 import logoManagerAdv from '@/assets/brand/manager-adv-logo.png';
 
 /** Usuário cuja sessão já foi conferida no servidor de login nesta aba. */
@@ -86,24 +84,35 @@ function Layout() {
   const papelPrincipal = roleLabel[['advogada_senior','advogado_junior','admin','atendente','operacoes'].find(r=>perfil?.roleIds.includes(r as typeof perfil.roleIds[number]))??''];
   const iniciais = (perfil?.nome ?? '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
 
+  const podeContencioso = !!perfil?.roleIds.some((r) => r === "advogada_senior" || r === "admin");
+
+  // Estrutura no padrão do Studio Admin (dashboard/layout.tsx, MIT): menu de altura total à esquerda e, na coluna do
+  // conteúdo, um cabeçalho fixo de 48px com o botão do menu, a trilha da página e a busca rápida. A marca e a pessoa
+  // conectada ficam no próprio menu (topo e rodapé), como no modelo.
   return (
     <SidebarProvider>
       <RecolherMenuNoAtendimento />
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:ring-2 focus:ring-ring">Pular para o conteúdo</a>
-      <header className="fixed inset-x-0 top-0 z-30 office-header border-b bg-card">
-        <div className="flex h-full items-center gap-2 px-3 lg:gap-4 lg:px-4">
-          <SidebarTrigger className="size-8 shrink-0 text-muted-foreground hover:text-foreground" />
-          <div className="flex min-w-0 shrink-0 items-center gap-2 md:pr-2"><img src={logoManagerAdv} alt="" width={27} height={32} className="brand-logo h-8" /><p translate="no" className="brand-lockup text-[15px] sm:text-base">MANAGER ADV</p></div>
-          <QuickSearch podeContencioso={!!perfil?.roleIds.some((r) => r === "advogada_senior" || r === "admin")} />
-          <div className="ml-auto flex min-w-0 items-center gap-1 text-sm md:gap-2">
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" className="h-10 min-w-0 gap-2 px-1.5 text-left"><span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-turquoise-100 text-2xs font-semibold text-turquoise-800">{iniciais}</span><span className="block max-w-20 leading-tight max-sm:sr-only md:max-w-48"><span className="block truncate text-xs font-medium">{perfil?.nome}</span><span className="hidden truncate text-2xs text-muted-foreground sm:block">{papelPrincipal}</span></span><ChevronDown className="size-3 shrink-0 text-muted-foreground"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Perfis de acesso</DropdownMenuLabel><DropdownMenuSeparator/>{perfil?.roles.map(r=><DropdownMenuLabel key={r} className="text-xs font-normal">{r}</DropdownMenuLabel>)}</DropdownMenuContent></DropdownMenu>
-            <Button variant="ghost" size="sm" className="shrink-0 px-2 text-muted-foreground hover:text-foreground" aria-label="Sair" onClick={sair}><LogOut /><span className="hidden md:inline">Sair</span></Button>
+      <AppSidebar
+        badges={badges}
+        podeContencioso={podeContencioso}
+        perfil={perfil ? { nome: perfil.nome, email: user.email ?? undefined, papel: papelPrincipal, papeis: perfil.roles, iniciais } : undefined}
+        onSair={sair}
+      />
+      <div className="office-coluna flex min-h-svh min-w-0 flex-1 flex-col">
+        <header className="office-header sticky top-0 z-30 border-b bg-card">
+          <div className="flex h-full items-center gap-2 px-3 md:px-4">
+            <SidebarTrigger className="size-8 shrink-0 text-muted-foreground hover:text-foreground" />
+            <span aria-hidden className="mx-1 hidden h-4 w-px bg-border md:block" />
+            {/* Celular: o menu fica fechado, então a marca aparece aqui. */}
+            <span className="md:hidden"><img src={logoManagerAdv} alt="" width={20} height={24} className="brand-logo h-6" /></span>
+            <TrilhaPagina />
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <QuickSearch podeContencioso={podeContencioso} />
+            </div>
           </div>
-        </div>
-      </header>
-      <div className="flex min-h-screen w-full office-content">
-        <AppSidebar badges={badges} podeContencioso={!!perfil?.roleIds.some((r) => r === "advogada_senior" || r === "admin")} />
-        {navegando && <div className="barra-navegacao" role="progressbar" aria-label="Carregando a tela" />}
+          {navegando && <div className="barra-navegacao" role="progressbar" aria-label="Carregando a tela" />}
+        </header>
         <main id="conteudo" tabIndex={-1} className="conteudo-transicao min-w-0 flex-1 outline-none"><Outlet /></main>
       </div>
     </SidebarProvider>

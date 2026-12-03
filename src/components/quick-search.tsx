@@ -48,8 +48,11 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
         setAtalhos(true);
       }
     };
+    // O menu da pessoa (rodapé do menu lateral) também abre a lista de atalhos.
+    const abrirAtalhos = () => setAtalhos(true);
     window.addEventListener('keydown', aoTeclar);
-    return () => window.removeEventListener('keydown', aoTeclar);
+    window.addEventListener('manager:atalhos', abrirAtalhos);
+    return () => { window.removeEventListener('keydown', aoTeclar); window.removeEventListener('manager:atalhos', abrirAtalhos); };
   }, [noAtendimento]);
 
   const fechar = () => { setOpen(false); setTerm(''); };
@@ -61,7 +64,7 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        className="size-9 shrink-0 justify-center border-border bg-surface-subtle px-0 font-normal text-muted-foreground shadow-none hover:bg-card md:h-9 md:w-auto md:min-w-0 md:max-w-96 md:flex-1 md:justify-start md:px-3"
+        className="size-8 shrink-0 justify-center border-border bg-surface-subtle px-0 font-normal text-muted-foreground shadow-none hover:border-border-strong hover:bg-card hover:text-foreground md:h-8 md:w-60 md:justify-start md:px-2.5 lg:w-72"
         aria-label="Abrir busca rápida"
         aria-keyshortcuts={noAtendimento ? undefined : 'Control+K Meta+K'}
       >
