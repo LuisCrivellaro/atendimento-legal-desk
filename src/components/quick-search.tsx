@@ -64,13 +64,15 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        className="size-8 shrink-0 justify-center border-border bg-surface-subtle px-0 font-normal text-muted-foreground shadow-none hover:border-border-strong hover:bg-card hover:text-foreground md:h-8 md:w-60 md:justify-start md:px-2.5 lg:w-72"
+        // Campo com texto só a partir de 1024px: entre 768 e 1023px, com o menu aberto, a trilha e um campo de 240px não
+        // cabiam juntos e a página rolava na horizontal (Andamentos processuais a 768px). Abaixo disso, só o ícone.
+        className="size-8 shrink-0 justify-center border-border bg-surface-subtle px-0 font-normal text-muted-foreground shadow-none hover:border-border-strong hover:bg-card hover:text-foreground lg:h-8 lg:w-60 lg:justify-start lg:px-2.5 xl:w-72"
         aria-label="Abrir busca rápida"
         aria-keyshortcuts={noAtendimento ? undefined : 'Control+K Meta+K'}
       >
         <Search />
-        <span className="hidden min-w-0 flex-1 truncate text-left md:inline">Buscar cliente, CPF, processo…</span>
-        {!noAtendimento && <span aria-hidden className="ml-2 hidden items-center gap-0.5 lg:inline-flex"><Kbd>{mod}</Kbd><Kbd>K</Kbd></span>}
+        <span className="hidden min-w-0 flex-1 truncate text-left lg:inline">Buscar cliente, CPF, processo…</span>
+        {!noAtendimento && <span aria-hidden className="ml-2 hidden items-center gap-0.5 xl:inline-flex"><Kbd>{mod}</Kbd><Kbd>K</Kbd></span>}
       </Button>
       <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : fechar())}>
         <DialogContent className="top-[12vh] max-w-2xl translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2">
