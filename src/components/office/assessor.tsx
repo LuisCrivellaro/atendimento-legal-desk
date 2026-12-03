@@ -142,7 +142,7 @@ function ResumoHoje({ a, className }: { a: DadosAssessor; className?: string }) 
   return (
     <section aria-labelledby="painel-resumo" className={cn('superficie min-w-0 overflow-hidden', className)}>
       <CabecalhoBloco id="painel-resumo" icone={CalendarClock} titulo="Hoje no escritório" />
-      <ul className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1">
+      <ul className="grid sm:grid-cols-2 xl:grid-cols-1">
         {itens.map((i) => {
           const alerta = !!i.risco && i.valor > 0;
           return (

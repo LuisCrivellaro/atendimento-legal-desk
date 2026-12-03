@@ -169,6 +169,34 @@ Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique
 | Auditoria: resolver pendência | ✅ com "Desfazer" no aviso |
 | Abas | ✅ mesmas abas; o fundo da ativa desliza (desligado no painel do cliente do Atendimento) |
 
+## Redesenho com base no Studio Admin (03/12/2026, `REDESENHO_STUDIO_ADMIN_2026-12-03.md`)
+
+### Estrutura global
+
+| Item | Depois |
+|---|---|
+| Logo + "MANAGER ADV" | ⚠️ saiu do cabeçalho e foi para o topo do menu lateral (link para o Painel); no celular, com o menu fechado, a logo aparece no cabeçalho |
+| Menu da pessoa (nome, papel, lista de perfis) e "Sair" | ⚠️ no rodapé do menu lateral, num menu único com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair"; recolhido, fica o avatar com as iniciais |
+| Busca rápida e paleta Ctrl/⌘+K | ✅ mesmo componente, no cabeçalho do conteúdo (240–288px; só ícone no celular) |
+| Menu lateral: páginas, grupos, regra do Contencioso, badges, linha do fluxo, recolher (botão e Ctrl/⌘+B), recolher no Atendimento abaixo de 1536px | ✅ sem mudança de conteúdo nem de regra; menu agora de altura total |
+| Barra de carregamento de navegação | ✅ na borda de baixo do cabeçalho |
+| (novo) Trilha da página no cabeçalho | ✅ grupo e página, lidos de `navegacao.ts`; na ficha do processo, link de volta para Processos |
+| "Pular para o conteúdo", notificações, toasts, confirmações | ✅ sem mudança |
+
+### Painel (`/`)
+
+| Item | Depois |
+|---|---|
+| Saudação, data, "Escritório inteiro"/"Meus casos", hora da atualização e atualizar | ✅ |
+| "O que fazer hoje" (Urgente / Para hoje, "Ver todas", links) | ✅ primeiro bloco da tela; vazio agora diz o que aparece ali |
+| 6 indicadores do dia | ⚠️ viraram a lista "Hoje no escritório" à direita (duas colunas abaixo de 1280px); mesmos números, cada linha leva à tela onde se resolve (Andamentos, Protocolo, Auditoria, Atendimento) |
+| Colunas prazos fatais / audiências e perícias / retornos de sexta | ⚠️ abas do bloco "Agenda" (com a contagem de cada uma); abre na primeira aba com itens |
+| Agenda de prazos (12 primeiros) | ⚠️ quarta aba do bloco "Agenda", com aviso "Mostrando os 12 prazos mais próximos de N" quando houver mais |
+| 3 indicadores (casos, vencidos/hoje, checklists aprovadas) | ⚠️ ao lado do título "Carteira de casos" (checklists como "x de N") |
+| 4 gráficos | ✅ mesmos dados; sem animação com movimento reduzido |
+| Filtros (busca, status, responsável, prioridade) | ✅ dentro do bloco da tabela, com contagem "N de M casos", chips removíveis e "Limpar filtros" |
+| Tabela ordenável com pendências expansíveis e link para Produção | ✅ |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google
