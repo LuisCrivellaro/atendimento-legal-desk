@@ -5,7 +5,8 @@ indicado.
 
 ## 03/12/2026: redesenho do front-end com base no Studio Admin
 
-Branch `feat/manager-adv-complete-redesign`. Não publicado e não juntado à `main`. Registro completo em
+Feito na branch `feat/manager-adv-complete-redesign` e levado à `main` em 03/12/2026 para aparecer no Lovable; ainda
+não publicado (o site no ar só muda com Publish/Update). Registro completo em
 `docs/REDESENHO_STUDIO_ADMIN_2026-12-03.md`; matriz de preservação em `docs/FUNCTIONAL_INVENTORY.md`.
 
 ### Estrutura

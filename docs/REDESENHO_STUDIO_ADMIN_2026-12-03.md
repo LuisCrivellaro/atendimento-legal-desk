@@ -2,7 +2,8 @@
 
 Branch `feat/manager-adv-complete-redesign`, a partir de `fd2f2d2`. Quarta rodada visual do MANAGER ADV, pedida no
 "Prompt master" de reformulação completa do front-end: usar o Studio Admin como base estrutural, sem trocar de
-framework e sem perder nenhuma página, função, informação ou ação. Não foi publicado nem juntado à `main`.
+framework e sem perder nenhuma página, função, informação ou ação. Levado à `main` em 03/12/2026, a pedido da equipe,
+para aparecer no Lovable; ainda não publicado (o site no ar só muda com Publish/Update).
 
 ## Limites que valeram em toda a rodada
 

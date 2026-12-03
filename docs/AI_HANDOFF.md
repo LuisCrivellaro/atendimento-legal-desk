@@ -104,7 +104,7 @@ Quarta rodada visual, na branch `feat/manager-adv-complete-redesign` (base `fd2f
   (`office/projuris-cadastro.tsx`), para o foco voltar a quem abriu.
 - Trilha do cabeçalho (`components/trilha-pagina.tsx`) lê `navegacao.ts`; página nova entra só lá.
 - As decisões de apresentação que esperam a Dra. estão no fim do registro da rodada.
-- Status em 03/12/2026: commitado na branch, **não publicado** e não juntado à `main`.
+- Status em 03/12/2026: na `main` (levado a pedido da equipe para aparecer no Lovable), **não publicado**.
 
 ## Automações críticas da Anne (27–29/11/2026)
 

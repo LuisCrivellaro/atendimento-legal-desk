@@ -87,8 +87,8 @@ Quarta rodada visual (branch `feat/manager-adv-complete-redesign`): registro em
   em cabeçalho com `EstadoServico variante="pilula"`; situação e requisitos numa lateral de 20rem a partir de 1280px.
 - Ficha aberta de uma lista vai em gaveta à direita (`gavetaClasse` + `useFocoDeRetorno`); gaveta anima em 150–200ms.
 - No Atendimento a lista continua única; o alerta de automações críticas fica abaixo da busca, sempre à vista.
-- Status em 03/12/2026: commitado na branch, **não publicado** e não juntado à `main`; decisões de apresentação
-  pendentes da Dra. no fim do registro.
+- Status em 03/12/2026: na `main` (levado a pedido da equipe para aparecer no Lovable), **não publicado**; decisões
+  de apresentação pendentes da Dra. no fim do registro.
 
 ## Automações críticas da Anne (27–29/11/2026)
 
