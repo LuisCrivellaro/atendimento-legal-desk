@@ -94,7 +94,8 @@ export async function enviarTextoResponsavel(numero: string, texto: string, env:
 
 /**
  * Envio de TESTE pelo painel de automações: só o número de teste configurado pela administração
- * (`secretaria.testeAutomacoes.numero`) ou o WhatsApp do responsável; quem chama confere que não é contato de cliente.
+ * (`secretaria.testeAutomacoes.numero`) ou o WhatsApp do responsável; para o número de teste, quem chama confere que
+ * não é contato de cliente (o do responsável é da equipe).
  */
 export async function enviarTextoTesteAutorizado(numero: string, texto: string, env: Record<string, string | undefined> = process.env): Promise<ResultadoEnvio> {
   const d = numeroWhatsApp(numero);

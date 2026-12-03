@@ -141,7 +141,8 @@ const INTERVALO_TESTE_MS = 2 * 60000;
  * Envio de teste, marcado como TESTE no texto e no registro:
  * - relatório: o relatório real do momento (só leitura da fila) para o WhatsApp do responsável configurado;
  * - confirmação: o modelo oficial preenchido com um horário fictício para o número de teste da administração.
- * Nunca para número de contato de cliente; no máximo um teste de cada tipo a cada 2 minutos.
+ * O teste da confirmação nunca vai para número de contato de cliente; o do relatório vai para o WhatsApp do
+ * responsável (da equipe). No máximo um teste de cada tipo a cada 2 minutos.
  */
 export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -159,14 +160,13 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
     const workspaces = (ws.data ?? []) as { owner_id: string; dados: unknown }[];
     const { lerConfigSecretaria } = await import('../secretaria/config');
     const cfg = lerConfigSecretaria(((workspaces.find(w => w.owner_id === context.userId)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
-    const { mesmoTelefone } = await import('../../projuris/telefone');
-    const telefones = await db.from('casos').select('telefone:dados->>telefone');
-    const deCliente = (n: string) => ((telefones.data ?? []) as unknown as { telefone: string | null }[]).some(t => mesmoTelefone(t.telefone, n));
     let numero: string, texto: string;
     if (data.tipo === 'relatorio_fernando') {
+      // O WhatsApp do responsável é da equipe (03/12/2026): configurado por sênior/admin e ignorado pelo webhook. Uma
+      // conversa com esse número no Atendimento (o próprio Fernando escrevendo ao escritório) não faz dele cliente;
+      // antes, ela bloqueava o teste com "pertence a um contato de cliente".
       if (!cfg.encaminhamento.whatsapp) throw new Error('WhatsApp do responsável não configurado.');
       numero = cfg.encaminhamento.whatsapp;
-      if (deCliente(numero)) throw new Error('O WhatsApp do responsável pertence a um contato de cliente; teste não enviado.');
       const { destinatariosRelatorio, pendenciasDoDestinatario } = await import('../relatorio-advogado.server');
       const { linkFilaAdvogado, horaSP } = await import('../encaminhamento-advogado');
       const { textoRelatorioFernando } = await import('../relatorio-fernando');
@@ -181,7 +181,11 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
     } else {
       if (!cfg.testeAutomacoes.numero) throw new Error('Configure o número de teste em Automações do atendimento → Secretaria digital (modo de teste) para testar a confirmação.');
       numero = cfg.testeAutomacoes.numero.startsWith('55') ? cfg.testeAutomacoes.numero : `55${cfg.testeAutomacoes.numero}`;
-      if (deCliente(numero)) throw new Error('O número de teste pertence a um contato de cliente; teste não enviado.');
+      // A confirmação de teste simula uma mensagem a cliente: nunca para o número de alguém do Atendimento.
+      const { mesmoTelefone } = await import('../../projuris/telefone');
+      const telefones = await db.from('casos').select('telefone:dados->>telefone').like('dados->>telefone', `%${numero.slice(-8)}`);
+      if (telefones.error) throw new Error('Não foi possível conferir o número de teste.');
+      if (((telefones.data ?? []) as unknown as { telefone: string | null }[]).some(t => mesmoTelefone(t.telefone, numero))) throw new Error('O número de teste pertence a um contato de cliente; teste não enviado.');
       const { textoConfirmacao40 } = await import('../confirmacao-consulta');
       const { lerBiblioteca } = await import('../biblioteca/renderizar');
       const ficticio = new Date(Math.ceil((agora.getTime() + 40 * 60000) / (10 * 60000)) * 10 * 60000).toISOString();

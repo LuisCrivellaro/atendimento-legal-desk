@@ -56,7 +56,6 @@ export function FilaAdvogadoAuditoria() {
       {lista('Para conferir', data.ambiguas)}
       {lista('Antigas (mais de 30 dias) para conferir', data.antigas)}
       {lista('Não verificadas', data.naoVerificadas)}
-      {data.destinatarioDeCliente && <p className="text-xs font-medium text-destructive">O número do advogado pertence a um contato de cliente: o envio fica bloqueado.</p>}
       <details open={data.classificacao.excluidas.length > 0 && data.classificacao.excluidas.length <= 15}>
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Classificação das pendências abertas: {data.classificacao.incluidas.length} no relatório · {data.classificacao.excluidas.length} fora</summary>
         <div className="space-y-2 pt-1">
@@ -75,7 +74,7 @@ export function FilaAdvogadoAuditoria() {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void rodar()}>Verificar todas as conversas (não envia nada)</Button>
-        <Button size="sm" disabled={busy || !u || data.destinatarioDeCliente} onClick={() => void mandar()}>Enviar relatório corrigido</Button>
+        <Button size="sm" disabled={busy || !u} onClick={() => void mandar()}>Enviar relatório corrigido</Button>
       </div>
       <p className="text-xs text-muted-foreground">O envio só acontece de segunda a sexta, das 09:00 às 17:30, fora de feriado nacional, e exige verificação com menos de 20 minutos.</p>
     </section>

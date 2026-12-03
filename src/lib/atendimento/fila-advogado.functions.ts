@@ -40,7 +40,7 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   const { lista, configPorOwner } = destinatariosRelatorio((todos.data ?? []) as { owner_id: string; dados: unknown }[]);
   const destinatario = lista.find(d => d.numero === cfg.whatsapp) ?? lista[0];
   const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
-  const { itens, excluidas, deCliente } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], excluidas: [], deCliente: false };
+  const { itens, excluidas } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], excluidas: [] };
   const ult = estado.ultimaCompleta;
   const verificacao = ult
     ? { completa: true, naoVerificadas: ult.naoVerificadas, ...(ult.ok ? {} : { falha: ult.falha ?? 'falhas durante a verificação' }) }
@@ -48,7 +48,7 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   // Prévia no formato do relatório (horário devido agora ou, fora dele, o horário atual); nada é enviado.
   const horario = horarioRelatorioDevido(destinatario?.horarios ?? cfg.horarios, agora)?.horario ?? horaSP(agora);
   const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
-  return { estado, destinatario, itens, excluidas, deCliente, texto, verificacao };
+  return { estado, destinatario, itens, excluidas, texto, verificacao };
 }
 
 export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
@@ -82,7 +82,6 @@ export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
         };
       })(),
       destinatario: p.destinatario ? { responsavel: p.destinatario.responsavel, numero: p.destinatario.numero } : null,
-      destinatarioDeCliente: p.deCliente,
     };
   });
 
@@ -112,7 +111,6 @@ export const enviarRelatorioAdvogadoAgora = createServerFn({ method: 'POST' })
     const u = p.estado.ultimaCompleta;
     if (!u || agora.getTime() - Date.parse(u.concluidaEm) > 20 * 60000) throw new Error('Execute "Verificar todas as conversas" antes de enviar (a verificação precisa ter menos de 20 minutos).');
     if (!p.destinatario) throw new Error('Nenhum WhatsApp de advogado configurado.');
-    if (p.deCliente) throw new Error('O número configurado pertence a um contato de cliente; envio bloqueado.');
     const id = `relatorio-advogado-manual:${p.destinatario.numero}:${diaSP(agora)}T${horaSP(agora)}`;
     const reserva = await supabaseAdmin.from('ana_monitoramento').insert({ id, estado: { estado: 'enviando', por: autor, em: agora.toISOString() } as unknown as Json, verificado_em: agora.toISOString() });
     if (reserva.error) throw new Error('Um relatório acabou de ser enviado neste minuto; aguarde antes de enviar de novo.');

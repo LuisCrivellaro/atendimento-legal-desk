@@ -398,13 +398,21 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
-  it('destinatário exclusivo: número de cliente identificado é bloqueado; configuração própria troca o destino', async () => {
-    const cliente = casoPendente('a', '5511991737442');
-    const bloqueio = bancoFalso([{ ...cliente, dados: { ...cliente.dados, tipoClienteAgenda: 'cadastrado' } }]);
+  it('o número do responsável é da equipe: nem conversa "identificada" com o número dele bloqueia o relatório — 03/12/2026', async () => {
+    // O Fernando testou a Anne pelo próprio celular: a conversa dele ficou como cliente da casa, com consulta e etapa
+    // além da inicial. Antes isso bloqueava o relatório ("pertence a um cliente identificado"); agora ele recebe e a
+    // conversa dele nunca entra na própria lista.
+    const f = casoPendente('fernando', '5511991737442');
+    const fernando = { ...f, dados: { ...f.dados, tipoClienteAgenda: 'cadastrado', etapa: 'documentos', consultaAgendada: '2026-11-27T13:00:00Z', agenteAna: { ...f.dados.agenteAna, vinculoProjuris: { status: 'confirmado' } } } as unknown as Conversa };
+    const b = bancoFalso([fernando, casoPendente('b', '5511990000002')]);
+    const enviarF = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w11' }));
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar: enviarF, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 1 });
+    expect(enviarF.mock.calls.map(c => c[0])).toEqual(['5511991737442']);
+    expect(String(enviarF.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado' });
+  });
+  it('configuração própria troca o destino', async () => {
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true }));
-    await enviarRelatoriosAdvogado(bloqueio.db, NOVE, { enviar, reconciliar: VERIFICADA });
-    expect(enviar).not.toHaveBeenCalled();
-    expect(bloqueio.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'bloqueado', erro: 'O número configurado pertence a um cliente identificado.' });
     const proprio = bancoFalso([casoPendente('a')], [{ owner_id: 'owner', dados: { secretaria: { encaminhamento: { responsavel: 'Fernando', whatsapp: '5511988887777', horarios: ['09:00'] } } } }]);
     await enviarRelatoriosAdvogado(proprio.db, NOVE, { enviar, reconciliar: VERIFICADA });
     expect(enviar.mock.calls.map(c => c[0])).toEqual(['5511988887777', '5511991737442']);
