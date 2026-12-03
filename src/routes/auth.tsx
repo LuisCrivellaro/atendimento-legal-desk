@@ -81,33 +81,34 @@ function AuthPage() {
     if (r.error) toast.error("Não foi possível entrar. Tente novamente.");
   };
 
+  // Layout dividido do Studio Admin (tela de login "v2", https://github.com/arhamkhnz/next-shadcn-admin-dashboard, MIT),
+  // adaptado à identidade: painel da marca em petróleo à esquerda (logo CS oficial, sem alteração, + MANAGER ADV) e o
+  // formulário à direita; no celular e no tablet, uma coluna com a marca numa faixa no topo. Mesma lógica de entrada,
+  // cadastro, retorno e login social de antes; só a disposição mudou.
   return (
-    <div className="grid min-h-screen grid-rows-[auto_1fr] bg-card lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-1">
-      <aside className="relative flex flex-col justify-between overflow-hidden bg-petrol px-6 py-8 text-sidebar-foreground sm:px-10 lg:px-14 lg:py-14">
-        <div className="flex items-center gap-3">
-          <img
-            src={logoManagerAdv}
-            alt=""
-            width={47}
-            height={56}
-            className="brand-logo h-11 lg:h-14"
-          />
-          <p className="brand-lockup text-xl !text-white lg:hidden">MANAGER ADV</p>
+    <div className="grid min-h-svh grid-rows-[auto_1fr] bg-card lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-1">
+      <aside className="flex flex-col bg-petrol px-5 py-5 text-sidebar-foreground sm:px-8 lg:px-12 lg:py-12">
+        {/* Celular e tablet: faixa com a logo e o nome. */}
+        <div className="flex items-center gap-3 lg:hidden">
+          <img src={logoManagerAdv} alt="" width={34} height={40} className="brand-logo h-10" />
+          <p className="brand-lockup text-xl !text-white">MANAGER ADV</p>
         </div>
-        <div className="entrada-suave mt-10 hidden max-w-md lg:block">
-          <div className="mb-6 h-0.5 w-14 origin-left bg-brand animate-in zoom-in-0 duration-500" />
-          <p className="brand-lockup text-[2.5rem] !text-white">MANAGER ADV</p>
-          <p className="mt-5 text-[15px] leading-relaxed text-sidebar-foreground">
+        {/* Telas largas: a marca no centro do painel e a nota de uso interno no pé. */}
+        <div className="hidden flex-1 flex-col justify-center lg:flex">
+          {/* self-start: numa coluna flex a imagem esticaria na largura; assim a proporção oficial fica intacta. */}
+          <img src={logoManagerAdv} alt="" width={54} height={64} className="brand-logo h-16 self-start" />
+          <p className="brand-lockup mt-8 text-4xl !text-white">MANAGER ADV</p>
+          <p className="mt-4 max-w-sm text-md leading-relaxed text-sidebar-foreground">
             Do primeiro contato do cliente ao andamento do processo, com revisão da advogada em cada
             etapa.
           </p>
         </div>
-        <p className="mt-10 hidden text-xs text-sidebar-muted lg:block">
+        <p className="hidden text-xs text-sidebar-muted lg:block">
           Uso interno da equipe do escritório.
         </p>
       </aside>
-      <main className="flex items-start justify-center px-5 py-10 sm:items-center sm:py-16">
-        <div className="entrada-suave w-full max-w-sm">
+      <main className="flex flex-col px-5 py-10 sm:px-8 sm:py-16 lg:px-12">
+        <div className="entrada-suave mx-auto w-full max-w-sm sm:my-auto">
           <h1 className="mb-1 text-2xl font-semibold leading-tight">
             {modo === "entrar" ? "Entrar no Manager ADV" : "Criar conta da equipe"}
           </h1>
@@ -123,7 +124,7 @@ function AuthPage() {
             </p>
           ) : (
             <>
-              <form onSubmit={enviar} className="space-y-3.5">
+              <form onSubmit={enviar} className="space-y-4">
                 {modo === "cadastrar" && (
                   <div className="space-y-1.5">
                     <Label htmlFor="nome">Nome</Label>
@@ -187,7 +188,7 @@ function AuthPage() {
               </div>
               <button
                 type="button"
-                className="mt-4 w-full rounded-md text-center text-sm text-primary hover:underline"
+                className="mt-4 inline-flex min-h-9 w-full cursor-pointer items-center justify-center rounded-md text-center text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setModo(modo === "entrar" ? "cadastrar" : "entrar")}
               >
                 {modo === "entrar" ? "Não tem conta? Cadastre-se" : "Já tem conta? Entrar"}
@@ -195,6 +196,10 @@ function AuthPage() {
             </>
           )}
         </div>
+        {/* No celular e no tablet o painel da marca é só uma faixa: a nota de uso interno fica no pé do formulário. */}
+        <p className="mt-10 text-center text-xs text-muted-foreground lg:hidden">
+          Uso interno da equipe do escritório.
+        </p>
       </main>
     </div>
   );
