@@ -90,6 +90,22 @@ dependência nova; cada componente cita a referência no comentário do arquivo.
 - Status em 01/12/2026: testado localmente (tipos ok, 1639/1639, lint sem apontamento novo) e commitado; **não
   publicado**.
 
+## Redesenho com base no Studio Admin (03/12/2026)
+
+Quarta rodada visual, na branch `feat/manager-adv-complete-redesign` (base `fd2f2d2`). Registro em
+`REDESENHO_STUDIO_ADMIN_2026-12-03.md`, componentes e licenças em `COMPONENTES_UI_2026-12-03.md`, matriz em
+`FUNCTIONAL_INVENTORY.md` ("Redesenho com base no Studio Admin"), padrões em `DESIGN_SYSTEM.md` ("Blocos do redesenho de
+03/12/2026") e resumo em `../CHANGELOG.md`. Para continuar:
+
+- Blocos de tela com `Bloco`/`CabecalhoBloco` (`office/shared.tsx`); filtros ativos com `ChipsFiltro`; estado de serviço
+  em cabeçalho com `EstadoServico variante="pilula"` (`office/blocos.tsx`).
+- Trabalho à esquerda e situação/requisitos à direita: `xl:grid-cols-[minmax(0,1fr)_20rem]`.
+- Ficha aberta de uma lista vai em `Sheet` à direita com `gavetaClasse` e `useFocoDeRetorno`
+  (`office/projuris-cadastro.tsx`), para o foco voltar a quem abriu.
+- Trilha do cabeçalho (`components/trilha-pagina.tsx`) lê `navegacao.ts`; página nova entra só lá.
+- As decisões de apresentação que esperam a Dra. estão no fim do registro da rodada.
+- Status em 03/12/2026: commitado na branch, **não publicado** e não juntado à `main`.
+
 ## Automações críticas da Anne (27–29/11/2026)
 
 Correção pedida pela Dra.: relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes. Detalhes em

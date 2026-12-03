@@ -76,6 +76,20 @@ diante:
 - Biblioteca pesada usada só numa parte da tela (gráficos, PDF, DOCX) carrega à parte (`lazy`/`import()`).
 - Status em 02/12/2026: testado localmente, **não publicado**.
 
+## Redesenho com base no Studio Admin (03/12/2026)
+
+Quarta rodada visual (branch `feat/manager-adv-complete-redesign`): registro em
+`docs/REDESENHO_STUDIO_ADMIN_2026-12-03.md`, componentes e licenças em `docs/COMPONENTES_UI_2026-12-03.md`, resumo em
+`CHANGELOG.md`. Valem daqui em diante:
+- Estrutura: menu de altura total com a marca no topo e a pessoa conectada no rodapé; cabeçalho do conteúdo de 48px
+  com trilha (lida de `navegacao.ts`) e busca rápida.
+- Bloco de tela com `Bloco`/`CabecalhoBloco` (`office/shared.tsx`); filtros ativos em `ChipsFiltro`; estado de serviço
+  em cabeçalho com `EstadoServico variante="pilula"`; situação e requisitos numa lateral de 20rem a partir de 1280px.
+- Ficha aberta de uma lista vai em gaveta à direita (`gavetaClasse` + `useFocoDeRetorno`); gaveta anima em 150–200ms.
+- No Atendimento a lista continua única; o alerta de automações críticas fica abaixo da busca, sempre à vista.
+- Status em 03/12/2026: commitado na branch, **não publicado** e não juntado à `main`; decisões de apresentação
+  pendentes da Dra. no fim do registro.
+
 ## Automações críticas da Anne (27–29/11/2026)
 
 Relatório ao Fernando às 09h/16h e confirmação de consulta 40 min antes: `docs/AUTOMATIONS_ARCHITECTURE.md` e

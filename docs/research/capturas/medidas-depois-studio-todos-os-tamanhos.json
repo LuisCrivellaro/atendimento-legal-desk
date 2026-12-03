@@ -1,0 +1,782 @@
+[
+    {
+        "rota":  "/",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1169,
+        "alturaMain":  1121,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1797,
+        "alturaMain":  1749,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1080,
+        "alturaMain":  1032,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  1920,
+        "altura":  1080,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1920,
+        "alturaDocumento":  1895,
+        "alturaMain":  1847,
+        "h1":  "Integrações"
+    },
+    {
+        "rota":  "/",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  1201,
+        "alturaMain":  1153,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  1112,
+        "alturaMain":  1064,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  2108,
+        "alturaMain":  2060,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  1155,
+        "alturaMain":  1107,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  948,
+        "alturaMain":  900,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  900,
+        "alturaMain":  852,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  1440,
+        "altura":  900,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1440,
+        "alturaDocumento":  1915,
+        "alturaMain":  1867,
+        "h1":  "Integrações"
+    },
+    {
+        "rota":  "/",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  1201,
+        "alturaMain":  1153,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  1112,
+        "alturaMain":  1064,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  2108,
+        "alturaMain":  2060,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  1181,
+        "alturaMain":  1133,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  948,
+        "alturaMain":  900,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  1366,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1366,
+        "alturaDocumento":  1915,
+        "alturaMain":  1867,
+        "h1":  "Integrações"
+    },
+    {
+        "rota":  "/",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  1744,
+        "alturaMain":  1696,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  1503,
+        "alturaMain":  1455,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  2800,
+        "alturaMain":  2752,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  1568,
+        "alturaMain":  1520,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  1232,
+        "alturaMain":  1184,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  830,
+        "alturaMain":  782,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  768,
+        "alturaMain":  720,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  1024,
+        "altura":  768,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  1024,
+        "alturaDocumento":  2616,
+        "alturaMain":  2568,
+        "h1":  "Integrações"
+    },
+    {
+        "rota":  "/",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1982,
+        "alturaMain":  1934,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1690,
+        "alturaMain":  1642,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  5180,
+        "alturaMain":  5132,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1682,
+        "alturaMain":  1634,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1306,
+        "alturaMain":  1258,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1094,
+        "alturaMain":  1046,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  1024,
+        "alturaMain":  976,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  768,
+        "altura":  1024,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  768,
+        "alturaDocumento":  3134,
+        "alturaMain":  3086,
+        "h1":  "Integrações"
+    },
+    {
+        "rota":  "/",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  2646,
+        "alturaMain":  2598,
+        "h1":  "Painel de casos"
+    },
+    {
+        "rota":  "/atendimento",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  844,
+        "alturaMain":  796,
+        "h1":  "Atendimento"
+    },
+    {
+        "rota":  "/producao",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1930,
+        "alturaMain":  1882,
+        "h1":  "Produção"
+    },
+    {
+        "rota":  "/aprovacoes",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1060,
+        "alturaMain":  1012,
+        "h1":  "Aprovações"
+    },
+    {
+        "rota":  "/auditoria",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  5800,
+        "alturaMain":  5752,
+        "h1":  "Auditoria"
+    },
+    {
+        "rota":  "/protocolo",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1928,
+        "alturaMain":  1880,
+        "h1":  "Protocolo"
+    },
+    {
+        "rota":  "/andamentos",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1464,
+        "alturaMain":  1416,
+        "h1":  "Andamentos"
+    },
+    {
+        "rota":  "/clientes",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  844,
+        "alturaMain":  796,
+        "h1":  "Clientes"
+    },
+    {
+        "rota":  "/contencioso/processos",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  999,
+        "alturaMain":  951,
+        "h1":  "Processos"
+    },
+    {
+        "rota":  "/contencioso/andamentos",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1019,
+        "alturaMain":  971,
+        "h1":  "Andamentos processuais"
+    },
+    {
+        "rota":  "/treinamento",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  1094,
+        "alturaMain":  1046,
+        "h1":  "Treinamento de IA"
+    },
+    {
+        "rota":  "/configuracoes",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  945,
+        "alturaMain":  897,
+        "h1":  "Configurações"
+    },
+    {
+        "rota":  "/integracoes",
+        "largura":  390,
+        "altura":  844,
+        "rolagemHorizontal":  false,
+        "scrollWidth":  390,
+        "alturaDocumento":  3628,
+        "alturaMain":  3580,
+        "h1":  "Integrações"
+    }
+]

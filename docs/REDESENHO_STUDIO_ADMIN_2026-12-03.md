@@ -73,3 +73,85 @@ genérico) e qualquer componente que pedisse dependência nova.
 ## Componentes pesquisados
 
 Registro completo, com origem e licença, em `docs/COMPONENTES_UI_2026-12-03.md`.
+
+## Páginas
+
+A matriz item a item (o que ficou igual ✅ e o que mudou de lugar ⚠️) está em `docs/FUNCTIONAL_INVENTORY.md`, seção
+"Redesenho com base no Studio Admin". Resumo por tela:
+
+- **Painel**: "O que fazer hoje" abre a tela. Os seis números do dia viraram a lista "Hoje no escritório" à direita,
+  cada linha levando à tela onde se resolve. Prazos fatais, audiências e perícias, retornos de sexta e a agenda de
+  prazos ficaram num bloco "Agenda" com abas, que abre na primeira aba com itens. A tabela de casos tem a barra de
+  filtros dentro do bloco, a contagem "N de M" e etiquetas de filtro.
+- **Atendimento**: continua em três colunas e com lista única. As três barras do topo têm 56px e ficam alinhadas. O
+  alerta de automações críticas desceu para logo abaixo da busca, sempre à vista. Os filtros ativos viram etiquetas.
+  A lista ficou mais larga (320px a 1366). No painel do cliente, Contrato e Pasta ganharam rótulo.
+- **Produção**: alternância Caso/Quadro (o Quadro mostra as etapas 2 a 5 em raias) e a coluna "Próximo passo", com os
+  quatro passos até a auditoria e o motivo de cada trava.
+- **Aprovações**: resumo das minutas e pendências por advogado numa coluna lateral; busca e filtros dentro do bloco.
+- **Auditoria**: "Situação da auditoria" e "O que falta para a validação humana" sempre à vista; chave "Só pendentes".
+- **Protocolo**: situação com os quatro requisitos, rodapés de ação com "Falta preencher" e registro de operações por
+  dia.
+- **Andamentos**: lista em bloco com filtros no cabeçalho; registrar andamento e processos do cliente na lateral.
+- **Clientes**: lista num cartão só; o cadastro ProJuris e a ficha do cliente abrem em gaveta à direita, com a lista
+  à vista.
+- **Contencioso**: filtros e etiquetas dentro do cartão; linha do tempo agrupada por dia; ficha do processo em duas
+  colunas.
+- **Treinamento de IA**: abas numa linha com o estado de salvamento; blocos para orientações, testes, versões e
+  avisos operacionais.
+- **Configurações**: três seções (Perfil e segurança, Integrações, Log de auditoria) com menu lateral.
+- **Integrações**: contadores em pílula, tabela por grupo e um cartão por serviço.
+- **Login**: duas colunas, com o painel da marca à esquerda.
+
+## Testes e verificação (03/12/2026, na branch)
+
+| Verificação | Resultado |
+|---|---|
+| Typecheck (`tsc --noEmit`, projeto inteiro) | 0 erros |
+| Suíte completa (vitest) | 133 arquivos, 1644 testes, todos passando |
+| Lint (ESLint nos 47 arquivos de código alterados, regra de formatação desligada) | 2 erros e 18 avisos, todos em código que já estava assim na `main` (`importEffect` em `production.tsx` e um `let` em `atendimento.tsx`); nenhum apontamento novo |
+| Build de produção (Vite + TanStack Start, configuração de medição sem o `mcpPlugin`) | concluído sem erro |
+| Console e rede na demonstração, 13 telas navegadas pelo menu | nenhum erro de console; nenhuma requisição falhou |
+| Acessibilidade por script nas 13 telas (botões e abas sem nome, campos sem rótulo, imagens sem `alt`, texto abaixo de 12px) | nada encontrado (checkboxes e chaves rotulados pelo `<label>` em volta) |
+| Rolagem horizontal da página, 13 telas × 1920, 1440, 1366, 1024, 768 e 390 | nenhuma nas 78 combinações. A primeira rodada achou 21px a mais em Andamentos processuais a 768px: com o menu aberto, a trilha e o campo de busca de 240px não cabiam no cabeçalho. Corrigido: abaixo de 1024px a busca do cabeçalho mostra só o ícone (abre a mesma busca) |
+| Arquivos fora da interface | nenhum: o diff contra `fd2f2d2` toca só componentes, rotas de tela, estilos, documentação e a demonstração |
+
+Capturas de depois: `docs/research/capturas/depois-studio-1366x768/` (para comparar com `antes-studio-1366/`) e
+`depois-studio-390x844/`, em JPEG; as medidas dos seis tamanhos ficam em
+`docs/research/capturas/medidas-depois-studio-todos-os-tamanhos.json`. Todas com os dados fictícios da demonstração.
+
+Cada grupo de telas também foi conferido por quem o redesenhou: contagem de handlers, consultas e funções de servidor
+antes e depois (as diferenças são botões que mudaram de lugar, listados na matriz), testes do grupo e capturas a
+1920, 1366, 1024 e 390.
+
+## Decisões que ficam com a Dra.
+
+Nada disso muda regra ou texto aprovado; são escolhas de apresentação que podem ser desfeitas uma a uma.
+
+1. Menu lateral claro, como o do Studio Admin, em vez do petróleo atual (mantido o petróleo).
+2. Atendimento: alerta de automações abaixo da busca; lista mais larga; cabeçalho e compositor brancos em vez do cinza
+   do WhatsApp; etiquetas de filtro; "Ver mais" do Resumo da IA só quando o texto não cabe.
+3. Produção: Aprovar e Enviar à auditoria no cabeçalho do bloco da minuta; abaixo de 1280px, "Próximo passo" depois das
+   abas; o passo "Enviar à auditoria" conta como feito a partir da etapa 4.
+4. Auditoria: coluna lateral só a partir de 1536px (abaixo disso, os blocos de situação ficam acima do checklist).
+5. Protocolo: "Salvar dados" acima dos dois formulários, salvando Autuação e Registro juntos.
+6. Clientes: ficha do cliente em gaveta de 896px (para as dez etapas caberem sem rolar); "Todos os clientes" virou o
+   fechar da gaveta.
+7. Contencioso: as abas Processos / Andamentos processuais repetem o menu lateral (mantidas porque nada sai sem
+   autorização); "ProJuris API oficial" aparece em cada andamento e poderia aparecer uma vez só.
+8. Configurações em três abas em vez de uma página longa.
+9. Integrações: "Descrição original" da migração da agenda mostra duas linhas com "mostrar mais" (antes ficava fechada).
+10. Confirmação ao sair com alterações não salvas, agora também no Treinamento e no perfil.
+11. Login: saiu o traço animado decorativo; "Uso interno da equipe do escritório." aparece também no celular.
+12. Textos novos de interface para revisar: "Nenhuma conferência feita nesta sessão.", a descrição de Configurações,
+    os nomes das abas, "Ver o estado real em Integrações", "Orientações pessoais · Modelo Lovable AI", "Próximo passo",
+    "Resumo das minutas", "Pendências por advogado", "Situação da auditoria", "O que falta para a validação humana",
+    "Hoje no escritório".
+
+## O que não foi conferido
+
+- A lista "Meus clientes" (perfil que não é a advogada sênior) só passou pelo typecheck e pela revisão do código: o
+  usuário da demonstração é sênior.
+- Nenhuma tela foi aberta com dados reais nem no ambiente publicado; tudo foi visto na demonstração local.
+- A Auditoria não tem histórico de eventos no banco, então o padrão de registro de atividade foi aplicado ao registro de
+  operações do Protocolo, que tem.

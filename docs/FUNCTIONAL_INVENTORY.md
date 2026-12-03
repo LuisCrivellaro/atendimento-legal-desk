@@ -177,7 +177,7 @@ Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique
 |---|---|
 | Logo + "MANAGER ADV" | ⚠️ saiu do cabeçalho e foi para o topo do menu lateral (link para o Painel); no celular, com o menu fechado, a logo aparece no cabeçalho |
 | Menu da pessoa (nome, papel, lista de perfis) e "Sair" | ⚠️ no rodapé do menu lateral, num menu único com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair"; recolhido, fica o avatar com as iniciais |
-| Busca rápida e paleta Ctrl/⌘+K | ✅ mesmo componente, no cabeçalho do conteúdo (240–288px; só ícone no celular) |
+| Busca rápida e paleta Ctrl/⌘+K | ✅ mesmo componente, no cabeçalho do conteúdo (240–288px a partir de 1024px; abaixo disso, só o ícone, que abre a mesma busca) |
 | Menu lateral: páginas, grupos, regra do Contencioso, badges, linha do fluxo, recolher (botão e Ctrl/⌘+B), recolher no Atendimento abaixo de 1536px | ✅ sem mudança de conteúdo nem de regra; menu agora de altura total |
 | Barra de carregamento de navegação | ✅ na borda de baixo do cabeçalho |
 | (novo) Trilha da página no cabeçalho | ✅ grupo e página, lidos de `navegacao.ts`; na ficha do processo, link de volta para Processos |
