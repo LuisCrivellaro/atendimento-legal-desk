@@ -76,7 +76,7 @@ export function OfficePage(props:OfficePageProps) {
       :!c?<Empty text="Nenhum caso disponível." dica="Os casos aparecem aqui depois do primeiro atendimento ou do cadastro em Clientes."/>
       :<>
         {/* Barra do caso, fixa sob o cabeçalho: qual caso está aberto e em que etapa ele está. Uma linha em telas largas. */}
-        <div className="sticky top-[var(--header-h)] z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-2 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+        <div data-barra-caso className="sticky top-[var(--header-h)] z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-2 backdrop-blur-sm md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
               <SeletorCaso casos={office.cases} atual={c} onChange={setId}/>

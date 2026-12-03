@@ -1,4 +1,4 @@
-# Componentes pesquisados — redesenho de 03/12/2026
+# Componentes pesquisados no redesenho de 03/12/2026
 
 Terceira rodada de pesquisa em Uiverse, React Bits e 21st.dev, feita para o redesenho completo com base no Studio Admin
 (`docs/REDESENHO_STUDIO_ADMIN_2026-12-03.md`). Nada foi instalado, baixado ou executado: li as páginas e o código-fonte

@@ -71,7 +71,7 @@ export function AppSidebar({
         <Link
           to="/"
           onClick={fecharNoCelular}
-          aria-label="MANAGER ADV — ir para o Painel"
+          aria-label="MANAGER ADV, ir para o Painel"
           className="flex min-w-0 items-center gap-2.5 rounded-md outline-none ring-sidebar-ring focus-visible:ring-2"
         >
           <img src={logoManagerAdv} alt="" width={25} height={30} className="brand-logo h-[30px]" />

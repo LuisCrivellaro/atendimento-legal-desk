@@ -372,6 +372,11 @@
   ::selection { background: var(--turquoise-200); color: var(--graphite-900); }
   /* O cabeçalho fixo não cobre o elemento focado nem o destino de uma âncora. */
   html { scroll-padding-top: calc(var(--header-h) + 0.75rem); }
+  /* Nas telas com a barra fixa do caso (OfficePage), a reserva inclui a barra (até 2 linhas em telas estreitas). */
+  html:has([data-barra-caso]) { scroll-padding-top: calc(var(--header-h) + 4.5rem); }
+  /* Toque: sem a espera do toque duplo nos controles; rolagem de diálogos e gavetas não passa para a página. */
+  a, button, [role="button"], [role="tab"], input, select, textarea, label, summary { touch-action: manipulation; }
+  [role="dialog"], [role="alertdialog"] { overscroll-behavior: contain; }
   /* Superfícies do navegador no tom do sistema: cursor de texto, barras de rolagem e números alinhados em tabelas. */
   input, textarea, [contenteditable="true"] { caret-color: var(--primary); }
   * { scrollbar-width: thin; scrollbar-color: var(--graphite-300) transparent; }
