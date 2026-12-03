@@ -438,27 +438,28 @@
  * garante a conversa com pelo menos --conversa-min: quando falta espaço, a lista e o painel encolhem primeiro.
  */
 .attendance-workspace {
-  --lista-w: 280px; --lista-min: 248px; --painel-w: 320px; --painel-min: 300px; --conversa-min: 420px;
+  --lista-w: 320px; --lista-min: 248px; --painel-w: 320px; --painel-min: 300px; --conversa-min: 420px;
   display:grid; grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min))) minmax(0,1fr);
   height:calc(100svh - var(--header-h)); overflow:hidden;
 }
 .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min) - var(--painel-min))) minmax(0,1fr); }
 .attendance-conversation { display:grid; grid-template-columns:minmax(0,1fr); }
 .attendance-with-panel { grid-template-columns:minmax(0,1fr) clamp(var(--painel-min), var(--painel-w), calc(100% - var(--conversa-min))); }
-@media (min-width:1440px) { .attendance-workspace { --lista-w: 296px; --painel-w: 340px; } }
-@media (min-width:1920px) { .attendance-workspace { --lista-w: 320px; --painel-w: 360px; } }
+@media (min-width:1440px) { .attendance-workspace { --lista-w: 344px; --painel-w: 340px; } }
+@media (min-width:1920px) { .attendance-workspace { --lista-w: 360px; --painel-w: 360px; } }
 @media (max-width:1199px) {
   .attendance-workspace { --lista-w: 248px; --lista-min: 232px; --painel-w: 284px; --painel-min: 284px; --conversa-min: 400px; }
 }
 @media (max-width:767px) {
   .attendance-workspace, .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:minmax(0,1fr); grid-template-rows:210px minmax(0,1fr); }
   .attendance-list { border-bottom:1px solid var(--border); }
-  /* Celular: busca, filtros e Canal e Agente numa linha só (o título some; a lista tem 210px). */
-  .attendance-list-topo { flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 12px; }
+  /* Celular: busca, filtros e Canal e Agente numa linha só (o título some; a lista tem 210px). As etiquetas de filtro
+     ativo descem para a linha de baixo. */
+  .attendance-list-topo { flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:6px 12px; }
   .attendance-list h1 { display:none; }
-  .attendance-list-busca { order:1; flex:1 1 0; min-width:0; }
-  .attendance-list-titulo { order:2; flex:none; }
-  .attendance-list-topo > p { order:3; width:100%; }
+  .attendance-list-busca { order:1; flex:1 1 0; min-width:0; padding:0; }
+  .attendance-list-titulo { order:2; flex:none; height:auto; padding:0; border:0; }
+  .attendance-list-filtros { order:3; width:100%; padding:0; }
   /* Sem conversa aberta no celular: a lista ocupa a tela toda (a tela neutra só aparece no computador). */
   .attendance-sem-conversa, .attendance-sem-conversa:has(.attendance-with-panel) { grid-template-rows:minmax(0,1fr); }
   .attendance-sem-conversa .attendance-vazio { display:none; }
@@ -519,11 +520,10 @@
 /* Conversa no formato do WhatsApp, nas cores do MANAGER ADV (só dentro da conversa do Atendimento).
    Os tiques azuis de "lida" seguem a convenção do WhatsApp. */
 .attendance-chat {
-  --zap-out: var(--turquoise-100); --zap-in: var(--card); --zap-meta: var(--graphite-600); --zap-bar: var(--graphite-50);
-  --zap-send: var(--primary); --zap-send-hover: var(--primary-hover); --zap-send-disabled: var(--graphite-400);
+  --zap-out: var(--turquoise-100); --zap-in: var(--card); --zap-meta: var(--graphite-600);
   --zap-pill: var(--graphite-600); --zap-icon: var(--graphite-500); --zap-read: var(--chat-read); --zap-placeholder: var(--graphite-100);
 }
-.zap-bubble { border-radius: 8px; box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); color: var(--graphite-900); }
+.zap-bubble { border-radius: var(--radius-md); box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); color: var(--graphite-900); }
 .zap-in { background: var(--zap-in); }
 .zap-out { background: var(--zap-out); }
 /* Opções da mensagem: com mouse aparecem ao passar sobre o balão (como no WhatsApp Web); no toque ficam sempre à vista. */
@@ -536,7 +536,7 @@
 .zap-tail::before { content: ""; position: absolute; top: 0; width: 8px; height: 13px; }
 .zap-tail.zap-in::before { left: -8px; background: var(--zap-in); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .zap-tail.zap-out::before { right: -8px; background: var(--zap-out); clip-path: polygon(0 0, 100% 0, 0 100%); }
-.zap-pill { display: inline-block; border-radius: 7.5px; background: var(--card); color: var(--zap-pill); font-size: 12.5px; line-height: 1.35; padding: 5px 12px 6px; box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); }
+.zap-pill { display: inline-block; border-radius: var(--radius-md); background: var(--card); color: var(--zap-pill); font-size: var(--text-2xs); font-weight: 500; line-height: 1rem; padding: 4px 12px; box-shadow: 0 1px 0.5px rgb(8 43 43 / 13%); }
 
 /* ── Movimento (docs/research/MOTION_GUIDELINES.md) ─────────────────────────────────────────────
    Curto e funcional: confirma ações, explica mudanças de estado e mantém a continuidade. */
