@@ -38,9 +38,9 @@ export function useFocoDeRetorno() {
 }
 export type FocoDeRetorno = ReturnType<typeof useFocoDeRetorno>;
 
-/** Classes dos painéis laterais de Clientes: largura por tela, sem margem própria e animação de 150–200 ms. */
-export const gavetaClasse = (largura: string) =>
-  cn('flex w-full flex-col gap-0 p-0 data-[state=closed]:duration-150 data-[state=open]:duration-200', largura);
+/** Classes dos painéis laterais de Clientes: largura por tela e sem margem própria (a animação de 150–200 ms vem do
+ * próprio ui/sheet). */
+export const gavetaClasse = (largura: string) => cn('flex w-full flex-col gap-0 p-0', largura);
 
 const rotulo = (s: string) => s.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 function Valor({ valor }: { valor: unknown }) {

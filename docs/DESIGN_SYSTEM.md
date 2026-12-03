@@ -92,7 +92,8 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | Cabeçalho | Desde 03/12/2026 (estrutura do Studio Admin): 48px (`--header-h`) só na coluna do conteúdo, branco, borda inferior de 1px, fixo no topo. Botão do menu (Ctrl/⌘+B), divisória, trilha da página (`TrilhaPagina`, lida de `navegacao.ts`: grupo em cinza, página em destaque, link de volta nas fichas) e a busca rápida à direita (campo de 240–288px; só ícone no celular). A barra de carregamento fica na borda de baixo do cabeçalho |
 | Menu lateral | Altura total, petróleo. Topo de 48px com a logo CS (30px) e "MANAGER ADV" em 15px; recolhido, só a logo. Rodapé com a pessoa conectada (iniciais, nome e papel) abrindo um menu com perfis de acesso, "Meu perfil e configurações", "Atalhos de teclado" e "Sair". 232px aberto, 56px recolhido (`SIDEBAR_WIDTH`/`SIDEBAR_WIDTH_ICON`). Itens de 32px; o grupo "Fluxo do caso" mantém o fio entre os itens. Recolhido: ícones centralizados, tooltip com nome e contador, ponto colorido no canto do ícone |
 | Atendimento | Abaixo de 1536px de largura o menu abre recolhido ao entrar na tela; quem abrir o menu mantém aberto; ao sair, volta como estava (`RecolherMenuNoAtendimento` em `route.tsx`) |
-| Atendimento: colunas | Lista e painel do cliente com largura por `--lista-w`/`--painel-w` e `clamp` (a conversa nunca fica abaixo de 420px). Padrão 280/320px, 296/340 a partir de 1440px, 320/360 a partir de 1920px. Alça `AlcaLargura` (`ui/resizable.tsx`): arrastar, setas (16px, 64px com Shift), Home/End, Enter ou duplo clique volta ao padrão; a escolha fica no navegador |
+| Atendimento: colunas | Lista e painel do cliente com largura por `--lista-w`/`--painel-w` e `clamp` (a conversa nunca fica abaixo de 420px). Desde 03/12/2026: padrão 320/320px, 344/340 a partir de 1440px, 360/360 a partir de 1920px; abaixo de 1200px, 248/284px. As três barras do topo (lista, conversa e painel) têm 56px (`h-14`) e ficam alinhadas. Alça `AlcaLargura` (`ui/resizable.tsx`): arrastar, setas (16px, 64px com Shift), Home/End, Enter ou duplo clique volta ao padrão; a escolha fica no navegador |
+| Atendimento: lista | Busca, filtros e, logo abaixo, o alerta de automações críticas (sempre à vista). Filtros ativos viram etiquetas removíveis uma a uma. A lista continua única (sem separar Aguardando/Fernando/Todos) |
 | Atendimento: avisos | `CentroAvisos` abre recolhido numa linha de 36px ("Precisa de atenção · N" + o aviso mais importante); aberto, até 36vh com rolagem própria. Avisos com `data-critico` ficam sempre visíveis (critério em `REDESIGN_QA.md`) |
 | Atendimento: conversa | Cabeçalho de 56px em uma linha; abaixo de 640px de conversa, "Trato feito" e "Próxima" viram ícone com dica; abaixo de 400px o cabeçalho passa a 2 linhas. Compositor com chips de 28px em linha rolável e campo de 40 a 160px |
 | Página | `PageHeader` (título 24px, `descricao` opcional, ações à direita, sem régua) dentro de `paginaClasse`. `OfficePage` aceita `descricao` e `acoes` (ex.: Caso/Quadro da Produção) |
@@ -110,7 +111,8 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | `Switch` | 20×36px; o botão mostra ✓ ligado e ✕ desligado (o estado não depende só da cor). Trilho desligado em `input` (contraste ≥ 3:1) |
 | `Table` | Cabeçalho 36px em `surface-subtle`, células `px-3 py-2`, texto 13px |
 | `Tooltip` | Grafite 900, texto 12px, `shadow-md` |
-| `Dialog`/`AlertDialog`/`Sheet` | Fundo `overlay`, superfície branca, `shadow-xl`, título em EB Garamond 20px |
+| `Dialog`/`AlertDialog`/`Sheet` | Fundo `overlay`, superfície branca, `shadow-xl`, título em EB Garamond 20px. `Sheet` abre em 200ms e fecha em 150ms; o "Fechar" tem área de 32px |
+| Gaveta de ficha (`Sheet` à direita) | Fichas abertas a partir de uma lista (cadastro ProJuris 672px, ficha do cliente 896px): cabeçalho fixo com borda, só o corpo rola, a lista continua à vista com a linha aberta destacada e o foco volta a quem abriu (`useFocoDeRetorno`, `projuris-cadastro.tsx`). Fechar volta ao endereço da lista |
 | `Tabs` | Lista em `muted`, aba ativa branca com `shadow-xs` |
 
 ## Classes de página (`styles.css`, camada `components`)
@@ -130,7 +132,12 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | `ChipsFiltro` | Filtros ativos de uma tabela como chips de 28px com botão "Remover filtro …" de 24px e "Limpar filtros". Vai logo abaixo da barra da tabela, dentro do mesmo bloco; some quando não há filtro |
 | Barra da tabela | Dentro do bloco, acima da tabela: busca (256px), filtros (192–208px), contagem "N de M" à direita com `role="status"`. Sem resultado: "Nenhum … encontrado." + "Limpar filtros" quando houver filtro |
 | `EstadoServico variante="pilula"` | O mesmo estado real em pílula de 24px com fundo suave (`success-soft`, `pending`, `destructive-soft`, `info-soft`, `muted`). Para cabeçalhos de cartão e listas de integrações |
-| Grade principal + lateral | `xl:grid-cols-[minmax(0,1fr)_20rem]`: trabalho à esquerda, resumo/estado à direita; uma coluna abaixo de 1280px, com o resumo depois do conteúdo principal |
+| Grade principal + lateral | `xl:grid-cols-[minmax(0,1fr)_20rem]`: trabalho à esquerda, resumo/estado à direita; uma coluna abaixo de 1280px, com o resumo depois do conteúdo principal. Na Auditoria a coluna só aparece a partir de 1536px (o checklist tem quatro campos por linha); abaixo disso os blocos de situação ficam acima do checklist |
+| Coluna "situação e requisitos" | Na lateral das telas do fluxo: estado atual (resultado, contagens) e o que falta, com `ListaRequisitos` espelhando a regra. Produção: "Próximo passo" em etapas verticais (`EtapasVerticais`, local em `production.tsx`), cada passo com o motivo da trava e um link para a aba onde se resolve |
+| Abas no celular | Listas de abas com muitas abas quebram linha em vez de rolar (Treinamento, Configurações), para nenhuma ficar fora da tela |
+| Configurações | Três seções (Perfil e segurança, Integrações, Log de auditoria) em menu lateral a partir de 1024px e abas abaixo disso; os painéis ficam montados, então consultas e formulários se comportam como antes |
+| Linha do tempo por dia | Contencioso (andamentos e ficha do processo) e Protocolo (registro de operações): itens agrupados por dia, do mais recente ao mais antigo, com dia da semana e "hoje / ontem / há N dias" até 6 dias; hora em `<time>` |
+| Login | Duas colunas a partir de 1024px: painel petróleo com a logo CS oficial (proporção intacta, `self-start`) e MANAGER ADV; formulário à direita. Uma coluna no celular e no tablet, com a marca numa faixa no topo |
 
 Painel (`dashboard.tsx` + `assessor.tsx`): "O que fazer hoje" primeiro; "Hoje no escritório" à direita com os seis
 números do dia em lista (zero em cinza, prazo fatal pendente em vermelho), cada linha levando à tela onde se
@@ -159,9 +166,8 @@ texto equivalente para leitor de tela. Pendência que exige atenção usa a píl
 `Badge` é `<span>` (pode ficar dentro de botões e textos).
 
 `AvisoNaoSalvo` (`shared.tsx`) + `useAvisoSemSalvar` (`hooks/use-aviso-sem-salvar.ts`): toda tela com formulário salvo
-por botão mostra "Alterações não salvas" e pede confirmação ao sair sem salvar (Produção, Auditoria, Protocolo; o
-Treinamento e o perfil em Configurações têm indicador equivalente, feito antes deste componente; vale trocar por ele
-numa próxima rodada).
+por botão mostra "Alterações não salvas" e pede confirmação ao sair sem salvar (Produção, Auditoria, Protocolo e, desde
+03/12/2026, o Treinamento, nas orientações e no rascunho de instrução operacional, e o perfil em Configurações).
 
 ### Componentes de produtividade (01/12/2026, `COMPONENTES_UI_2026-12-01.md`)
 

@@ -70,7 +70,8 @@ export function SecaoRecolhivel({
             />
             <span className="section-title max-w-full shrink-0">{titulo}</span>
             {resumo && (
-              <span className="min-w-0 truncate text-xs text-muted-foreground" title={typeof resumo === 'string' ? resumo : undefined}>
+              // No celular o resumo quebra em até duas linhas (em 390px "Nenhuma instrução encerrada." virava "Nen…").
+              <span className="min-w-0 text-xs text-muted-foreground max-sm:line-clamp-2 sm:truncate" title={typeof resumo === 'string' ? resumo : undefined}>
                 {resumo}
               </span>
             )}

@@ -197,6 +197,55 @@ Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique
 | Filtros (busca, status, responsável, prioridade) | ✅ dentro do bloco da tabela, com contagem "N de M casos", chips removíveis e "Limpar filtros" |
 | Tabela ordenável com pendências expansíveis e link para Produção | ✅ |
 
+### Atendimento (`/atendimento`)
+
+| Item | Depois |
+|---|---|
+| Lista única de conversas, busca (Ctrl+K), filtros, Canal e Agente | ✅ a lista continua única; filtros ativos viram etiquetas removíveis uma a uma |
+| Alerta de automações críticas paradas ("Detalhes") | ⚠️ saiu de cima do título e ficou logo abaixo da busca e dos filtros, sempre à vista |
+| Largura da lista | ⚠️ 320px a 1366 (antes 280), 344 a 1440, 360 a 1920; a alça de largura continua |
+| Cabeçalho da conversa (modo, etapa, vídeo, mais ações, Trato feito, Próxima, painel) | ✅ mesmos controles; cabeçalho e compositor passaram do cinza do WhatsApp ao branco |
+| Próximo passo, Centro de avisos, mensagens, sugestões, compositor | ✅ sem mudança de conteúdo |
+| Painel do cliente (Cliente, Documentos, Consulta, ProJuris) | ✅ Contrato e Pasta ganharam rótulo; Resumo da IA mostra "Ver mais" só quando o texto não cabe (texto inteiro no DOM) |
+| Celular: painel do cliente em gaveta | ✅ igual |
+
+### Fluxo do caso
+
+| Item | Depois |
+|---|---|
+| Produção: seletor do caso, fio das etapas, área, fase, Salvar, Gerar minuta com IA, abas | ✅ |
+| Produção: (novo) Caso/Quadro | ✅ o Quadro mostra as etapas 2 a 5 em raias com contagem; só leitura, abre o caso |
+| Produção: (novo) "Próximo passo" | ✅ 4 passos com o motivo de cada trava (espelha a regra) e link para a aba; abaixo de 1280px fica depois das abas |
+| Produção: checklist, Aprovar checklist, 1 Start, Adicionar documentos, Pacote 3 Upload, minuta, Aprovar, Enviar à auditoria | ⚠️ mesmas ações; Aprovar e Enviar à auditoria passaram ao cabeçalho do bloco da minuta; "1 Start" virou bloco próprio |
+| Aprovações: notícias processuais, filtros, tabela, Examinar, diálogo, Salvar responsável e prazo | ✅ |
+| Aprovações: pendências por advogado | ⚠️ na coluna lateral ("Pendências por advogado"), com o mesmo filtro por clique; "Limpar filtros" agora nas etiquetas e no vazio, só com filtro ativo |
+| Auditoria: checklist de 16 itens, abas, Salvar revisão, Auditoria IA, Validação humana | ✅ ações numa linha com as abas; (novo) chave "Só pendentes" |
+| Auditoria: requisitos da validação humana e resultado | ⚠️ blocos "Situação da auditoria" e "O que falta para a validação humana", sempre à vista |
+| Protocolo: autuação, registro externo, pacote final, registro de operações | ⚠️ "Salvar dados" acima dos dois formulários (salva os dois juntos, com aviso de não salvo); registro de operações agrupado por dia |
+| Andamentos: indicadores, filtros, lista, Registrar andamento, Processos do cliente, aviso ao cliente | ⚠️ "Registrar andamento" e "Processos do cliente" na coluna lateral; diálogo do aviso com os mesmos textos e indicador "Gerando · tempo" |
+
+### Clientes e Contencioso
+
+| Item | Depois |
+|---|---|
+| Clientes: Integração ProJuris, Atualizar, Cadastrar cliente, sincronização ProJuris | ✅ estado da sincronização em pílula |
+| Carteira ProJuris: busca, Atualizar do ProJuris, tabela, paginação | ✅ num cartão só |
+| Cadastro ProJuris ("Ver dados"), edição de campos | ⚠️ abre numa gaveta à direita (672px) em vez de substituir a lista; `?clientId=` continua abrindo |
+| Meus clientes: busca, situação, origem, tabela, "n de total" | ✅ (novo) etiquetas de filtro e ordenação por Cliente e Casos |
+| Ficha do cliente local: dados, etapas, Casos e processos, Documentos (Baixar), Checklist, Histórico, Registrar histórico, Abrir produção | ⚠️ em gaveta de 896px; "Todos os clientes" virou o fechar da gaveta (X ou Esc), com a mesma navegação; (novo) copiar CPF e celular, contadores nas abas |
+| Contencioso: busca, filtros, período, ordenação, tabela/linha do tempo, paginação, sincronizações | ✅ dentro de um cartão; filtros continuam na URL; (novo) etiquetas de filtro e da ordem atual |
+| Andamentos processuais | ⚠️ linha do tempo agrupada por dia, com dia da semana e data relativa |
+| Ficha do processo: 9 campos, histórico, Sincronizar processo, filtros, "Sobre a fonte dos dados" | ⚠️ duas colunas a partir de 1280px; links dos clientes na descrição do título; carteira do Contencioso recolhida nesta tela (falhas continuam à vista) |
+
+### Escritório e login
+
+| Item | Depois |
+|---|---|
+| Treinamento: orientações, "Não pode dizer", testes, exemplos, versões, avisos operacionais, Salvar versão | ✅ mesmas ações em blocos; (novo) confirmação ao sair com alterações não salvas |
+| Configurações: perfil, segurança documental, integrações (n8n, credenciais, outros serviços), log de auditoria | ⚠️ em três abas (menu lateral a partir de 1024px) em vez de uma página longa; painéis montados; (novo) confirmação ao sair com o perfil não salvo |
+| Integrações: visão geral, automações críticas, monitoramento 24h, migração da agenda, acesso aos serviços | ✅ mesmas ações e estados reais; "Mostrar todos os eventos" usa o `Switch`; "Descrição original" mostra 2 linhas com "mostrar mais" (antes fechada, texto intacto) |
+| Login: entrar, cadastrar, voltar, Google, Lovable | ✅ lógica idêntica; layout em duas colunas; saiu o traço animado decorativo |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

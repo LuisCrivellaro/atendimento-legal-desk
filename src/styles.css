@@ -567,9 +567,12 @@
 @keyframes aparecer-barra { to { opacity: 1; } }
 @keyframes correr-barra { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 
-/* Skeleton com brilho suave (o componente ui/skeleton continua com o pulso padrão). */
-.skeleton-brilho { position: relative; overflow: hidden; background: var(--graphite-100); border-radius: var(--radius); }
-.skeleton-brilho::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); animation: brilho-skeleton 1.4s var(--ease-in-out) infinite; }
+/* Skeleton com brilho suave (o componente ui/skeleton continua com o pulso padrão). Na camada de componentes para que
+   utilitários como rounded-full mudem o formato sem precisar de "!". */
+@layer components {
+  .skeleton-brilho { position: relative; overflow: hidden; background: var(--graphite-100); border-radius: var(--radius); }
+  .skeleton-brilho::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); animation: brilho-skeleton 1.4s var(--ease-in-out) infinite; }
+}
 @keyframes brilho-skeleton { to { transform: translateX(100%); } }
 
 /* Entrada de um item novo (mensagem que acabou de chegar ou ser enviada, aviso novo). */
