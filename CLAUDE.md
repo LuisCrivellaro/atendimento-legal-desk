@@ -144,6 +144,25 @@ Valem daqui em diante:
 - Status em 30/11/2026: testado localmente (64 testes novos, suíte completa verde), **não publicado**, não testado
   contra o ProJuris nem o WhatsApp reais.
 
+## Correção da consulta processual (03/12/2026)
+
+Clientes que perguntavam pelo processo ficavam sem resposta, inclusive no Híbrido. Registro em
+`docs/ANNE_CONSULTA_PROCESSUAL_CORRECAO_2026-12-03.md`; regras técnicas no fim de `src/lib/atendimento/AGENTS.md` e de
+`src/lib/projuris/AGENTS.md`. Valem daqui em diante:
+- A chave `secretaria.consultaProcessual` é do escritório: vale a gravação mais recente entre todas as contas.
+- No Híbrido, pergunta clara de andamento é respondida; bloqueiam só a equipe atendendo (mensagem depois do pedido ou
+  dentro da janela de prioridade humana), Humano, Bloqueado, pausa, agente desligado e falha registrada. O Híbrido
+  não vira Automático para nenhum outro assunto.
+- Nenhum pedido de andamento termina em silêncio: chave desligada no Híbrido, rascunho do modelo, falha ou demora do
+  ProJuris (prazo total de 30 s) e pedido não tratado (recuperação no monitor de 5 min) vão ao Fernando com aviso
+  curto ao cliente.
+- Número estrangeiro só identifica com os dígitos idênticos; dúvida de identidade usa o CPF que a conversa já tem ou
+  pede uma vez; CPF que confere só cria vínculo pendente para a equipe confirmar.
+- Texto ao cliente só pelo modelo oficial ("Certo, {nome}. Sou membro da equipe da Dra Carolina…", 🔎, fechamento,
+  assinatura), cenários A–G.
+- Status em 03/12/2026: testado localmente (38 cenários novos, suíte completa verde, build ok), **não publicado**,
+  não testado contra o ProJuris nem o WhatsApp reais.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

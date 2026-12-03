@@ -28,12 +28,70 @@ export interface SelecaoProcesso {
 }
 export interface InformadoProcesso { codigo: number; andamento: number; data: string; em: string }
 export interface RegistroConsulta { em: string; mensagemId: string; resultado: string; motivo?: string | undefined; processos: number; destinos?: string[] | undefined }
+
+/**
+ * Estado rastreável de cada pedido (03/12/2026), do recebimento à resolução, sem dado pessoal (só ids, etapa e motivo
+ * em código). Finais: respondida, encaminhada, aguardando_cliente (lista ou CPF pedidos), em_revisao (modo revisão),
+ * pendente_resolucao (não saiu, saiu sem confirmação ou ficou para a equipe) e fora_do_fluxo (não era pedido de
+ * andamento, ou a equipe está atendendo).
+ */
+export type EstadoPedido = 'recebida' | 'em_analise' | 'cliente_identificado' | 'consultando' | 'conferida' | 'enviando'
+  | 'respondida' | 'encaminhada' | 'aguardando_cliente' | 'em_revisao' | 'pendente_resolucao' | 'fora_do_fluxo';
+export const ROTULO_ESTADO_PEDIDO: Record<EstadoPedido, string> = {
+  recebida: 'Recebida', em_analise: 'Em análise', cliente_identificado: 'Cliente identificado', consultando: 'Consultando o processo',
+  conferida: 'Resposta conferida', enviando: 'Enviando', respondida: 'Respondida', encaminhada: 'Encaminhada à equipe',
+  aguardando_cliente: 'Aguardando o cliente', em_revisao: 'Em revisão pela Dra.', pendente_resolucao: 'Pendente de resolução', fora_do_fluxo: 'Fora do fluxo',
+};
+export const ESTADOS_FINAIS: EstadoPedido[] = ['respondida', 'encaminhada', 'aguardando_cliente', 'em_revisao', 'pendente_resolucao', 'fora_do_fluxo'];
+export interface PedidoRastreado {
+  mensagemId: string;
+  estado: EstadoPedido;
+  etapas: { estado: EstadoPedido; em: string }[];
+  motivo?: string | undefined;
+  /** recebida pelo webhook, pela recuperação do monitor ou pela resposta de CPF. */
+  origem?: 'webhook' | 'recuperacao' | undefined;
+  atualizadoEm: string;
+}
+
+/** Confirmação segura pedida ao cliente: o CPF será conferido contra os cadastros candidatos (nunca outro). */
+export interface EsperaCpf { mensagemId: string; desde: string; codigos: number[]; motivo: string }
+
 export interface EstadoConsultaProcessual {
   emCurso?: { mensagemId: string; desde: string } | undefined;
   selecao?: SelecaoProcesso | undefined;
   informados?: InformadoProcesso[] | undefined;
   respondidas?: string[] | undefined;
   registros?: RegistroConsulta[] | undefined;
+  pedidos?: PedidoRastreado[] | undefined;
+  aguardandoCpf?: EsperaCpf | undefined;
+  /** Mensagens que o monitor já tentou recuperar (uma tentativa por mensagem). */
+  recuperadas?: string[] | undefined;
+}
+
+/** Validade do pedido de CPF: depois disso a resposta numérica não é lida como CPF deste fluxo. */
+export const VALIDADE_CPF_MS = 24 * 3600000;
+
+export function esperaCpfVigente(c: Pick<Conversa, 'agenteAna'>, agora: Date): EsperaCpf | undefined {
+  const e = estadoConsulta(c).aguardandoCpf;
+  return e && agora.getTime() - Date.parse(e.desde) < VALIDADE_CPF_MS ? e : undefined;
+}
+
+/** Acrescenta etapas ao pedido (limitado a 30 pedidos e 12 etapas por pedido). */
+export function registrarEtapas<T extends Conversa>(c: T, mensagemId: string, etapas: { estado: EstadoPedido; em: string }[], extra: { motivo?: string | undefined; origem?: PedidoRastreado['origem'] } = {}): T {
+  if (!etapas.length) return c;
+  return comEstadoConsulta(c, e => {
+    const lista = e.pedidos ?? [];
+    const atual = lista.find(p => p.mensagemId === mensagemId);
+    const todas = [...(atual?.etapas ?? []), ...etapas].slice(-12);
+    const novo: PedidoRastreado = { mensagemId, estado: todas.at(-1)!.estado, etapas: todas, atualizadoEm: todas.at(-1)!.em, ...(extra.motivo ?? atual?.motivo ? { motivo: (extra.motivo ?? atual?.motivo)!.slice(0, 120) } : {}), ...(extra.origem ?? atual?.origem ? { origem: extra.origem ?? atual?.origem } : {}) };
+    return { ...e, pedidos: [...lista.filter(p => p.mensagemId !== mensagemId), novo].slice(-30) };
+  });
+}
+
+/** Pedido já resolvido (estado final) para esta mensagem. */
+export function pedidoResolvido(c: Pick<Conversa, 'agenteAna'>, mensagemId: string): boolean {
+  const p = estadoConsulta(c).pedidos?.find(x => x.mensagemId === mensagemId);
+  return !!p && ESTADOS_FINAIS.includes(p.estado) && p.estado !== 'fora_do_fluxo';
 }
 
 export const TRAVA_CONSULTA_MS = 2 * 60000;

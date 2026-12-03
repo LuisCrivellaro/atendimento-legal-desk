@@ -14,6 +14,7 @@ import { horarioNoExpediente, whatsappResponsavelValido } from '@/lib/atendiment
 import { FilaAdvogadoAuditoria } from '@/components/office/fila-advogado-auditoria';
 import { lerConfigSecretariaAnne, salvarConfigSecretariaAnne } from '@/lib/atendimento/secretaria/secretaria.functions';
 import { executar } from '@/lib/executar';
+import { numeroTesteValido } from '@/lib/atendimento/consulta-processual/config';
 
 const NIVEIS: { valor: NivelPermissao; rotulo: string }[] = [
   { valor: 'automatico', rotulo: 'Automático' },
@@ -65,7 +66,7 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
     if (!horarios.length) throw new Error('Informe ao menos um horário para o relatório do advogado.');
     const aprovacoesTexto = Object.fromEntries(Object.entries(c.aprovacoesTexto).flatMap(([k, v]) => (v ? [[k, { texto: v.texto }]] : [])));
     const telefonesTeste = [...new Set(c.consultaProcessual.telefonesTeste.map(t => t.replace(/\D/g, '')).filter(Boolean))];
-    if (telefonesTeste.some(t => !/^55[1-9]\d\d{8,9}$/.test(t))) throw new Error('Números de teste da consulta processual: use 55 + DDD + número, só dígitos (ex.: 5511999999999).');
+    if (telefonesTeste.some(t => !numeroTesteValido(t))) throw new Error('Números de teste da consulta processual: use o código do país + número, só dígitos (ex.: 5511999999999 ou 351912345678).');
     const r = await salvar({ data: { consultaProcessual: { modo: c.consultaProcessual.modo, telefonesTeste, janelaEquipeHoras: c.consultaProcessual.janelaEquipeHoras }, encaminhamento: { ...c.encaminhamento, responsavel: c.encaminhamento.responsavel.trim() || 'Fernando', whatsapp: whatsappResponsavel, horarios }, aprovacoesTexto, eventos: { ...c.eventos, antecedenciaAudiencia: c.eventos.antecedenciaAudiencia?.trim() || null }, ativa: c.ativa, permissoes: c.permissoes, janelaPrioridadeHumanaMin: c.janelaPrioridadeHumanaMin, retornoAutomaticoHoras: c.retornoAutomaticoHoras, janelaAutomacoes: c.janelaAutomacoes, confirmacaoAntecedenciaMin: c.confirmacaoAntecedenciaMin, testeAutomacoes: c.testeAutomacoes, templates: Object.fromEntries(Object.entries(c.templates).filter(([k, v]) => (CHAVES_TEMPLATE as string[]).includes(k) && !!v?.trim())) as Record<string, string> } });
     await qc.invalidateQueries({ queryKey: ['secretaria-config'] });
     return r;
@@ -201,7 +202,7 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
           <p className="text-xs text-muted-foreground">A Anne identifica o cliente pelo telefone, consulta o ProJuris na hora e responde o andamento com dados conferidos. Decisões e sentenças vão ao advogado responsável, dúvidas jurídicas à Dra. Carolina e qualquer falha ou dúvida de identidade ao Fernando. Desligada, tudo segue como antes (toda notícia passa pela aprovação da Dra.).</p>
           {data.consultaProcessualDesligadaServidor && <p className="text-xs font-medium text-destructive">Desligada pelo servidor (ANNE_CONSULTA_PROCESSUAL_DESLIGADA), inclusive para os números de teste.</p>}
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className="block text-xs font-medium text-muted-foreground">Modo</span>
             <Select value={c.consultaProcessual.modo} disabled={!editar} onValueChange={v => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, modo: v as ConfigSecretaria['consultaProcessual']['modo'] } }))}>
@@ -215,15 +216,11 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium text-muted-foreground">Números de teste</span>
-            <Input inputMode="tel" placeholder="5511999999999, 5511988888888" value={c.consultaProcessual.telefonesTeste.join(', ')} disabled={!editar} onChange={e => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, telefonesTeste: e.target.value.split(/[,;\s]+/).map(t => t.replace(/\D/g, '')).filter(Boolean).slice(0, 5) } }))} aria-label="Números de teste da consulta processual" />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium text-muted-foreground">Pausa depois da equipe (horas)</span>
-            <Input type="number" min={1} max={720} value={c.consultaProcessual.janelaEquipeHoras} disabled={!editar} onChange={e => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, janelaEquipeHoras: Math.max(1, Math.min(720, Number(e.target.value) || 24)) } }))} aria-label="Horas sem resposta automática de andamento depois da última mensagem da equipe" />
+            <Input inputMode="tel" placeholder="5511999999999, 351912345678" value={c.consultaProcessual.telefonesTeste.join(', ')} disabled={!editar} onChange={e => mudar(x => ({ ...x, consultaProcessual: { ...x.consultaProcessual, telefonesTeste: e.target.value.split(/[,;\s]+/).map(t => t.replace(/\D/g, '')).filter(Boolean).slice(0, 5) } }))} aria-label="Números de teste da consulta processual" />
           </label>
         </div>
-        <p className="text-xs text-muted-foreground">Os números de teste (até 5) recebem a resposta automática mesmo com o modo desligado ou em revisão. Na conversa assumida pela equipe (Híbrido), a Anne só responde andamento se ninguém da equipe escreveu dentro da pausa; em Humano e Bloqueado, nunca. Uma instrução em Orientações que suspenda a consulta processual também volta ao fluxo anterior.</p>
-        {c.consultaProcessual.alteradoEm && <p className="text-xs text-muted-foreground">Modo alterado por {c.consultaProcessual.alteradoPor ?? 'equipe'} em {dataHoraCurta(c.consultaProcessual.alteradoEm)}.</p>}
+        <p className="text-xs text-muted-foreground">Os números de teste (até 5, com o código do país) recebem a resposta automática mesmo com o modo desligado ou em revisão. No Híbrido, a pergunta sobre o andamento é respondida, salvo quando alguém da equipe escreveu dentro da janela de prioridade humana ({c.janelaPrioridadeHumanaMin} min) ou já respondeu ao pedido; com a consulta desligada, o cliente recebe o aviso de encaminhamento e o pedido vai ao Fernando. Em Humano e Bloqueado, nunca. Uma instrução em Orientações que suspenda a consulta processual também volta ao fluxo anterior.</p>
+        <p className="text-xs text-muted-foreground">Vale para todas as contas do escritório: a última escolha salva em qualquer conta.{c.consultaProcessual.alteradoEm ? <> Alterada por {c.consultaProcessual.alteradoPor ?? 'equipe'} em {dataHoraCurta(c.consultaProcessual.alteradoEm)}{data.consultaProcessualOrigem === 'escritorio' ? ', em outra conta' : ''}.</> : null}</p>
       </div>
       <p className="text-xs text-muted-foreground">T04, T11.2, T12.2 e T12.3 só saem sozinhos depois que a Dra. ativar o modelo na biblioteca oficial; até lá, a equipe recebe o texto pronto. O T12.2 sai na véspera da perícia em dia útil (se a véspera não for dia útil, vira pendência antecipada).</p>
 

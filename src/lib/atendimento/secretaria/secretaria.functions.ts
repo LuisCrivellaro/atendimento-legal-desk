@@ -211,7 +211,12 @@ export const lerConfigSecretariaAnne = createServerFn({ method: 'GET' })
     const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle();
     if (ws.error) throw new Error('Configuração indisponível.');
     const config = lerConfigSecretaria((ws.data?.dados as { secretaria?: unknown } | null)?.secretaria);
-    return { config, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? '') };
+    // Consulta processual: vale para o escritório a última escolha salva em qualquer conta (03/12/2026). A tela mostra
+    // essa escolha (e de onde veio), para nunca exibir "desligada" enquanto outra conta a ligou.
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { configConsultaEscritorio } = await import('../consulta-processual/fluxo.server');
+    const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {});
+    return { config: { ...config, consultaProcessual }, consultaProcessualOrigem, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? '') };
   });
 
 export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })

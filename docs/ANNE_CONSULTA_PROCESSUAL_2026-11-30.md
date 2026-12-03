@@ -4,7 +4,8 @@ Pedido da Dra. Carolina: a Anne reconhece quando o cliente quer saber do process
 telefone, consulta o ProJuris na hora e responde com dados conferidos. Decisões vão ao advogado responsável, dúvidas
 jurídicas à Dra. Carolina, e falhas ou dúvidas de identidade ao Fernando.
 
-Status: publicado em 30/11/2026 e ligado pela Dra.; corrigido em 01/12/2026 (abaixo). Com a chave desligada, o fluxo
+Status: publicado em 30/11/2026 e ligado pela Dra.; corrigido em 01/12/2026 (abaixo) e em 03/12/2026 (clientes sem
+resposta, inclusive no Híbrido: `docs/ANNE_CONSULTA_PROCESSUAL_CORRECAO_2026-12-03.md`, que prevalece onde diferir). Com a chave desligada, o fluxo
 anterior (toda notícia passa pela aprovação da Dra.) roda exatamente como antes.
 
 ## Correção de 01/12/2026: a Anne encaminhava em vez de responder

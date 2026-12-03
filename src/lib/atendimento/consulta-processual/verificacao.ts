@@ -24,6 +24,8 @@ export interface ContextoVerificacao {
 
 const PROIBIDOS = /\bganh\w*|\bperd(?:eu|eram|er|ido|ida)\b|\bvitori\w*|\bderrota|\bprocedente|\bimprocedente|\bcondenad\w*|r\$|\bvalor(?:es)?\b|\breceber\w*|\bprazos?\b|\brecorr\w*|\brecursos?\b|\bchances?\b|\bgarant\w*|\bindeniz\w*|\bpagament\w*|\bprojuris\b|\bapi\b|\berros?\b|\bfalh\w*|\btoken\b|\bjson\b|https?:|\bsistema\b|intelig[eê]ncia artificial|\bmodelo\b|\brob[oô]\b|\bundefined\b|\bnull\b|\bnan\b/i;
 
+const TRIBUNAL = /\b(?:consult\w*|verifiq\w*|verific\w*|olhei|acessei|vi)\b[^.\n]{0,40}\b(?:tribunal|site do|portal|pje|e-?saj|eproc|projudi)\b|\b(?:site|sistema|portal) do tribunal\b/i;
+
 export function verificarResposta(texto: string, ctx: ContextoVerificacao): { ok: boolean; problemas: string[] } {
   const problemas: string[] = [];
   const autorizados = new Map(ctx.processos.map(p => [p.codigo, p]));
@@ -31,8 +33,10 @@ export function verificarResposta(texto: string, ctx: ContextoVerificacao): { ok
   const numeros = ctx.citados.flatMap(c => { const p = autorizados.get(c); return p?.numero && !p.segredo ? [p.numero] : []; });
   const fora = dadosNaoVerificados(texto, { horarios: [], textos: [...ctx.datas, ...ctx.horas, ...numeros, ...ctx.textosDados] });
   if (fora.length) problemas.push(...fora.map(f => `dado_nao_verificado:${f.split(' ')[0]}`));
-  const saudacao = /^Olá, ([^!\n]+)!/.exec(texto)?.[1] ?? /^Olá, ([^\n!]+)\n/.exec(texto)?.[1];
+  const saudacao = /^Certo, ([^.\n]+)\./.exec(texto)?.[1] ?? /^Olá, ([^!\n]+)!/.exec(texto)?.[1] ?? /^Olá, ([^\n!]+)\n/.exec(texto)?.[1];
   if (saudacao && saudacao.trim() !== (ctx.nomeCliente ?? '').trim()) problemas.push('nome_divergente');
+  // Nunca dizer que consultou o tribunal diretamente (a informação vem do acompanhamento do escritório).
+  if (TRIBUNAL.test(texto)) problemas.push('consulta_ao_tribunal');
   // Termos proibidos fora dos dados conferidos (ex.: classe "Ação de Cobrança de Valores" não conta).
   let livre = texto;
   for (const d of [...ctx.textosDados].sort((a, b) => b.length - a.length)) if (d.trim()) livre = livre.split(d).join(' ');

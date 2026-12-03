@@ -57,6 +57,7 @@ export const ROTULOS_ETAPA: Record<string, string> = {
   'andamentos-projuris': 'Andamentos do ProJuris (sincronização automática por prioridade)',
   'pendencias-processo': 'Notícias processuais pendentes',
   'recuperar-ana': 'Recuperação de respostas da Anne',
+  'consulta-processual-pendentes': 'Pedidos de andamento sem resposta (consulta processual)',
   coleta: 'Contrato e documentos pendentes',
   vendedor: 'Follow-up comercial',
   'reservas-pendentes': 'Reservas provisórias lançadas no ProJuris',

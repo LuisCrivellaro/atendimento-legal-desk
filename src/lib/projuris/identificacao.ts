@@ -1,6 +1,6 @@
 // Identificação pelo telefone do canal: só conta o telefone marcado como principal no ProJuris.
 // Duplicidade nunca escolhe uma pessoa: o servidor registra o motivo e passa para a equipe.
-import { chaveTelefone, mesmoTelefoneEstrito } from './telefone';
+import { chaveTelefone, mesmoTelefoneEstrito, telefoneIdentificavel, telefoneProvavel } from './telefone';
 
 export interface TelefonePessoa { numero: string; principal: boolean }
 export interface PessoaComTelefones { codigo: number; nome: string; telefones: TelefonePessoa[] }
@@ -37,28 +37,35 @@ export function identificarPorTelefone(telefone: string, pessoas: PessoaComTelef
   return pessoa ? { tipo: 'unico', pessoa: { codigo: pessoa.codigo, nome: pessoa.nome } } : { tipo: 'nao_encontrado' };
 }
 
-/** Telefone também cadastrado em outra pessoa (como principal ou secundário): ninguém é escolhido. */
-export type IdentificacaoEstrita = Identificacao | { tipo: 'compartilhado'; codigos: number[] };
+/**
+ * Telefone também cadastrado em outra pessoa (como principal ou secundário): ninguém é escolhido.
+ * Provável (03/12/2026): número estrangeiro cadastrado sem DDI que coincide com o final do número do WhatsApp; a
+ * identidade fica em dúvida (confirmação segura), nunca libera informação sozinha.
+ */
+export type IdentificacaoEstrita = Identificacao | { tipo: 'compartilhado'; codigos: number[] } | { tipo: 'provavel'; codigos: number[] };
 
 /**
  * Identificação para liberar informação processual (30/11/2026): o número precisa ser o telefone principal de uma
  * única pessoa e não pode aparecer em nenhum outro cadastro, nem como secundário (telefone de família, empresa ou
  * recado). Comparação estrita (`mesmoTelefoneEstrito`), nunca por aproximação. `pessoas` traz todos os telefones.
+ * Desde 03/12/2026 vale também para números estrangeiros com DDI (ex.: Portugal, +351); o número do WhatsApp chega
+ * por `telefoneDoRemetente` (DDI sempre presente).
  */
 export function identificarEstrito(telefone: string, pessoas: PessoaComTelefones[]): IdentificacaoEstrita {
-  if (!chaveTelefone(telefone)) return { tipo: 'telefone_invalido' };
-  const principais = new Set<number>(), todos = new Set<number>();
+  if (!telefoneIdentificavel(telefone)) return { tipo: 'telefone_invalido' };
+  const principais = new Set<number>(), todos = new Set<number>(), provaveis = new Set<number>();
   for (const p of pessoas) {
     for (const t of p.telefones) {
+      if (telefoneProvavel(telefone, t.numero)) { provaveis.add(p.codigo); continue; }
       if (!mesmoTelefoneEstrito(telefone, t.numero)) continue;
       todos.add(p.codigo);
       if (t.principal) principais.add(p.codigo);
     }
   }
   const ordenar = (s: Set<number>) => [...s].sort((a, b) => a - b);
-  if (!principais.size) return { tipo: 'nao_encontrado' };
+  if (!principais.size) return provaveis.size ? { tipo: 'provavel', codigos: ordenar(provaveis) } : { tipo: 'nao_encontrado' };
   if (principais.size > 1) return { tipo: 'duplicado', codigos: ordenar(principais) };
-  if (todos.size > 1) return { tipo: 'compartilhado', codigos: ordenar(todos) };
+  if (new Set([...todos, ...provaveis]).size > 1) return { tipo: 'compartilhado', codigos: ordenar(new Set([...todos, ...provaveis])) };
   const codigo = ordenar(principais)[0]!;
   const pessoa = pessoas.find(p => p.codigo === codigo);
   return pessoa ? { tipo: 'unico', pessoa: { codigo, nome: pessoa.nome } } : { tipo: 'nao_encontrado' };

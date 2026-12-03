@@ -11,16 +11,16 @@ import type { AIMode } from '../../atendimento';
 import type { Conversa } from '../../mock-data';
 import type { IdentificacaoEstrita, PessoaComTelefones } from '../../projuris/identificacao';
 import type { AndamentoPJ } from '../../projuris/processos';
-import { mesmoTelefoneEstrito } from '../../projuris/telefone';
-import type { VinculoProjuris } from '../../projuris/vinculo';
+import { mesmoTelefoneEstrito, telefoneDoRemetente } from '../../projuris/telefone';
+import { cpfNoTexto, cpfValido, pessoaPorCpf, vinculoPendentePorCpf, type PessoaCpf, type VinculoProjuris } from '../../projuris/vinculo';
 import { primeiroNomeCliente } from '../encaminhamento-advogado';
 import { modoEfetivo } from '../secretaria/modos';
 import { ultimaIntervencaoHumana } from '../secretaria/origem';
 import { projetarProcesso, processoCitado, validarProcessos, type ProcessoConsultado, type ProcessoLido } from './dados';
 import type { Intencao } from './intencao';
-import { MAX_OPCOES_LISTA, mensagemAndamento, mensagemDuvidaJuridica, mensagemEncaminhamentoCurta, mensagemLista, mensagemSelecaoInvalida, TEXTO_DUVIDA_JUNTO, type ItemResposta } from './mensagens';
+import { MAX_OPCOES_LISTA, mensagemAndamento, mensagemDuvidaJuridica, mensagemEncaminhamentoCurta, mensagemLista, mensagemPedirCpf, mensagemSelecaoInvalida, TEXTO_CPF_RECEBIDO, TEXTO_DUVIDA_JUNTO, type ItemResposta } from './mensagens';
 import { analisarProcesso } from './movimentos';
-import { referenciaInformada, type SelecaoProcesso } from './estado';
+import { referenciaInformada, type EsperaCpf, type SelecaoProcesso } from './estado';
 import { verificarResposta, type ContextoVerificacao } from './verificacao';
 
 export interface PortasConsultaProcessual {
@@ -33,6 +33,8 @@ export interface PortasConsultaProcessual {
   processos(codigoPessoa: number, incluirEncerrados: boolean): Promise<ProcessoLido[]>;
   /** Todas as movimentações do processo (leitura nova, todas as páginas). */
   movimentos(codigoProcesso: number): Promise<AndamentoPJ[]>;
+  /** Pessoas com o CPF informado (busca só de leitura), para a confirmação segura de identidade. */
+  pessoasPorCpf?: ((cpf: string) => Promise<PessoaCpf[]>) | undefined;
 }
 
 export type DestinoEncaminhamento = 'fernando' | 'dra_carolina' | 'advogado_responsavel';
@@ -64,7 +66,16 @@ export type DecisaoConsulta =
     /** Fatos para a revisora (modo revisão): movimentações originais usadas, por processo. */
     fatos: { processo: ProcessoConsultado; andamentos: { data: string; hora?: string | undefined; tipo?: string | undefined; descricao: string }[] }[];
   }
-  | { acao: 'encaminhar'; texto: string; nome?: string | undefined; motivo: string; encaminhamentos: EncaminhamentoConsulta[]; /** Etapa e tipo da falha, para o log (sem dado pessoal). */ detalhe?: string | undefined };
+  | {
+    acao: 'encaminhar'; texto: string; nome?: string | undefined; motivo: string; encaminhamentos: EncaminhamentoConsulta[];
+    /** Etapa e tipo da falha, para o log (sem dado pessoal). */ detalhe?: string | undefined;
+    /** CPF conferido num único cadastro candidato: vínculo PENDENTE até a equipe confirmar (nenhum dado antes). */
+    vinculo?: VinculoProjuris | undefined;
+    /** A espera do CPF terminou (respondida ou desistida). */
+    encerrarEsperaCpf?: boolean | undefined;
+  }
+  /** Dúvida de identidade: pede a confirmação segura (CPF), uma vez; o que já se tem nunca é pedido de novo. */
+  | { acao: 'pedir_cpf'; texto: string; nome?: string | undefined; motivo: string; codigos: number[] };
 
 export interface EntradaConsulta {
   conversa: Conversa;
@@ -74,6 +85,8 @@ export interface EntradaConsulta {
   selecao?: SelecaoProcesso | undefined;
   /** Primeiro nome do contato como o escritório o salvou (só para a saudação do encaminhamento, nunca para identificar). */
   nomeConversa?: string | undefined;
+  /** CPF pedido a este contato e ainda vigente (cadastros candidatos). */
+  esperaCpf?: EsperaCpf | undefined;
 }
 
 /** "etapa:tipo" de uma falha (tipo do erro do ProJuris, prazo, resposta…), sem números nem dados pessoais. */
@@ -100,12 +113,20 @@ export function nomeDoContato(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerf
 }
 
 // ---------- Convivência com a equipe ----------
+/** Janela de prioridade humana padrão (min): a mesma das automações da secretaria (`janelaPrioridadeHumanaMin`). */
+export const JANELA_HUMANA_PADRAO_MIN = 30;
+
 /**
- * A Anne pode responder andamento nesta conversa agora? Usa os controles existentes: pausa e modos (Humano/Bloqueado
- * nunca), Híbrido só sem mensagem da equipe dentro da janela (padrão 24 h) e sem falha registrada, texto da equipe
- * reservado para envio bloqueia. A conferência final de controle (`controleHumanoEm`) acontece no envio.
+ * A Anne pode responder andamento nesta conversa agora? Bloqueios explícitos que continuam valendo: Anne pausada na
+ * conversa, modo Humano/Bloqueado, falha registrada, texto da equipe sendo enviado e intervenção humana ativa.
+ *
+ * Exceção do Híbrido (03/12/2026, pedido da Dra.): a pergunta sobre o andamento é respondida também no Híbrido. Antes
+ * bastava uma mensagem da equipe nas últimas 24 h para a Anne ficar calada, e clientes ficavam sem resposta. Agora só
+ * a intervenção humana ativa impede: mensagem da equipe dentro da janela de prioridade humana (padrão 30 min) ou já
+ * depois do pedido do cliente (`turnoDesde`). O Híbrido não vira Automático para o resto. A conferência final de
+ * controle (`controleHumanoEm`) continua no envio.
  */
-export function permissaoConversa(c: Conversa, o: { modoPadrao: AIMode; secretariaLigada: boolean; janelaEquipeHoras: number; agora: Date }): { ok: true; hibrido: boolean } | { ok: false; motivo: string } {
+export function permissaoConversa(c: Conversa, o: { modoPadrao: AIMode; secretariaLigada: boolean; janelaHumanaMin?: number | undefined; agora: Date; turnoDesde?: string | undefined }): { ok: true; hibrido: boolean } | { ok: false; motivo: string } {
   const a = c.agenteAna;
   if (a?.pausa) return { ok: false, motivo: 'anne_pausada_na_conversa' };
   if ((c.modoIA ?? o.modoPadrao) !== 'Automática') return { ok: false, motivo: 'modo_nao_automatico' };
@@ -115,8 +136,12 @@ export function permissaoConversa(c: Conversa, o: { modoPadrao: AIMode; secretar
   if (modo === 'humano' || modo === 'bloqueado') return { ok: false, motivo: `modo_${modo}` };
   if (modo === 'automatico') return { ok: true, hibrido: false };
   if (a?.erro) return { ok: false, motivo: 'falha_registrada' };
-  const ultima = ultimaIntervencaoHumana(c);
-  if (ultima && o.agora.getTime() - Date.parse(ultima) < o.janelaEquipeHoras * 3600000) return { ok: false, motivo: 'equipe_em_atendimento' };
+  const ultima = Date.parse(ultimaIntervencaoHumana(c) ?? '');
+  if (Number.isFinite(ultima)) {
+    const turno = Date.parse(o.turnoDesde ?? '');
+    if (Number.isFinite(turno) && ultima >= turno) return { ok: false, motivo: 'equipe_respondeu_o_pedido' };
+    if (o.agora.getTime() - ultima < (o.janelaHumanaMin ?? JANELA_HUMANA_PADRAO_MIN) * 60000) return { ok: false, motivo: 'equipe_em_atendimento' };
+  }
   return { ok: true, hibrido: true };
 }
 
@@ -143,6 +168,13 @@ const RELATORIO: Record<string, string> = {
   opcao_alterada: 'Andamento: processo escolhido mudou desde a lista',
   pedido_atendimento_humano: 'Pede atendimento humano depois do andamento',
   sem_movimentacao: 'Andamento: processo ainda sem movimentações registradas',
+  telefone_provavel: 'Andamento: telefone estrangeiro sem DDI no cadastro',
+  confirmar_vinculo_cpf: 'Andamento: confirmar cadastro pelo CPF informado',
+  cpf_nao_confere: 'Andamento: CPF informado não confere com o cadastro',
+  cpf_ja_informado: 'Andamento: confirmar cadastro (CPF já informado)',
+  cpf_sem_resposta: 'Andamento: cliente não confirmou o CPF',
+  consulta_automatica_desligada: 'Andamento do processo: responder ao cliente',
+  pedido_sem_resposta: 'Andamento do processo: pedido sem resposta automática',
 };
 const relatorio = (motivo: string) => RELATORIO[motivo] ?? 'Andamento do processo: conferir';
 
@@ -151,23 +183,77 @@ function rotuloInterno(p: ProcessoConsultado): string {
   return p.segredo ? 'Processo em segredo de justiça (conferir no ProJuris)' : [p.numero ? `nº ${p.numero}` : `código ${p.codigo}`, p.tipoAcao].filter(Boolean).join(' · ');
 }
 
-type Identidade = { ok: true; codigo: number; nome?: string | undefined } | { ok: false; motivo: string };
+type Identidade = { ok: true; codigo: number; nome?: string | undefined } | { ok: false; motivo: string; candidatos?: number[] | undefined };
 
-/** Camada 2: vínculo confirmado pela equipe (CPF) ou telefone principal único, conferido no cadastro atual. */
+/** Dúvidas de identidade em que o CPF (conferido no cadastro e confirmado pela equipe) resolve com segurança. */
+const DUVIDA_CONFIRMAVEL = new Set(['nao_localizado', 'telefone_provavel', 'telefone_nao_principal', 'telefone_em_mais_de_um_cadastro', 'telefone_compartilhado']);
+
+/**
+ * Camada 2: vínculo confirmado pela equipe (CPF) ou telefone principal único, conferido no cadastro atual. O número
+ * do WhatsApp sempre traz o DDI (`telefoneDoRemetente`): número estrangeiro compara DDI + número (03/12/2026).
+ */
 async function identificar(e: EntradaConsulta, portas: PortasConsultaProcessual): Promise<Identidade> {
   const v: VinculoProjuris | undefined = e.conversa.agenteAna?.vinculoProjuris;
   if (v?.status === 'confirmado' && v.origem === 'cpf' && v.confirmadoPor) return { ok: true, codigo: v.codigoPessoa, nome: primeiroNomeCliente(v.nome) };
   if (v?.status === 'pendente') return { ok: false, motivo: 'vinculo_em_conferencia' };
-  const id = await portas.identificar(e.telefone);
+  const telefone = telefoneDoRemetente(e.telefone);
+  const id = await portas.identificar(telefone);
   if (id.tipo === 'telefone_invalido' || id.tipo === 'nao_encontrado') return { ok: false, motivo: 'nao_localizado' };
-  if (id.tipo === 'duplicado') return { ok: false, motivo: 'telefone_em_mais_de_um_cadastro' };
-  if (id.tipo === 'compartilhado') return { ok: false, motivo: 'telefone_compartilhado' };
+  if (id.tipo === 'provavel') return { ok: false, motivo: 'telefone_provavel', candidatos: id.codigos };
+  if (id.tipo === 'duplicado') return { ok: false, motivo: 'telefone_em_mais_de_um_cadastro', candidatos: id.codigos };
+  if (id.tipo === 'compartilhado') return { ok: false, motivo: 'telefone_compartilhado', candidatos: id.codigos };
   if (v?.status === 'confirmado' && v.codigoPessoa !== id.pessoa.codigo) return { ok: false, motivo: 'vinculo_divergente' };
   const atual = await portas.pessoaAtual(id.pessoa.codigo);
-  const iguais = atual.telefones.filter(t => mesmoTelefoneEstrito(t.numero, e.telefone));
+  const iguais = atual.telefones.filter(t => mesmoTelefoneEstrito(t.numero, telefone));
   if (!iguais.length) return { ok: false, motivo: 'telefone_nao_confirmado' };
-  if (atual.telefones.some(t => t.principal) && !iguais.some(t => t.principal)) return { ok: false, motivo: 'telefone_nao_principal' };
+  if (atual.telefones.some(t => t.principal) && !iguais.some(t => t.principal)) return { ok: false, motivo: 'telefone_nao_principal', candidatos: [id.pessoa.codigo] };
   return { ok: true, codigo: id.pessoa.codigo, nome: primeiroNomeCliente(atual.nome, id.pessoa.nome) };
+}
+
+/** CPF que a conversa já tem (informado pelo cliente na coleta ou gravado pela equipe): nunca é pedido de novo. */
+function cpfConhecido(c: Conversa): string | undefined {
+  return cpfValido(c.agenteAna?.dados?.cpf) ?? cpfValido(c.cpf);
+}
+
+/** Cadastro com exatamente este CPF (busca só de leitura), e entre os candidatos do telefone quando houver algum. */
+async function cadastroDoCpf(cpf: string, candidatos: number[], portas: PortasConsultaProcessual): Promise<PessoaCpf | undefined> {
+  if (!portas.pessoasPorCpf) return undefined;
+  const p = pessoaPorCpf(cpf, await portas.pessoasPorCpf(cpf));
+  return p && (!candidatos.length || candidatos.includes(p.codigo)) ? p : undefined;
+}
+
+/**
+ * Dúvida de identidade num pedido claro (03/12/2026): pede o CPF uma vez (confirmação segura). O CPF que a conversa já
+ * tem é conferido direto, sem perguntar de novo. CPF conferido num único cadastro → vínculo PENDENTE (sênior/admin
+ * confirma) e pendência do Fernando; qualquer outra dúvida, Fernando. Nada do processo sai antes da confirmação.
+ */
+async function duvidaDeIdentidade(e: EntradaConsulta, id: Extract<Identidade, { ok: false }>, generico: boolean, portas: PortasConsultaProcessual): Promise<DecisaoConsulta> {
+  if (generico && id.motivo === 'nao_localizado') return { acao: 'ignorar', motivo: 'generico_sem_cliente' };
+  if (!DUVIDA_CONFIRMAVEL.has(id.motivo) || !e.conversa.agenteAna) return encaminharFernando(id.motivo, e.nomeConversa);
+  const conhecido = cpfConhecido(e.conversa);
+  if (conhecido) {
+    let pessoa: PessoaCpf | undefined;
+    try { pessoa = await cadastroDoCpf(conhecido, id.candidatos ?? [], portas); } catch (erro) { return encaminharFernando('falha_consulta', e.nomeConversa, [], detalheFalha('cpf', erro)); }
+    if (!pessoa) return encaminharFernando('cpf_ja_informado', e.nomeConversa, [], id.motivo);
+    return { ...encaminharFernando('confirmar_vinculo_cpf', e.nomeConversa, [], id.motivo), vinculo: vinculoPendentePorCpf(pessoa, conhecido, portas.agora()) };
+  }
+  if (e.esperaCpf) return { ...encaminharFernando('cpf_sem_resposta', e.nomeConversa, [], id.motivo), encerrarEsperaCpf: true };
+  return { acao: 'pedir_cpf', texto: mensagemPedirCpf(e.nomeConversa), ...(e.nomeConversa ? { nome: e.nomeConversa } : {}), motivo: id.motivo, codigos: id.candidatos ?? [] };
+}
+
+/**
+ * Resposta ao pedido de CPF: confere o CPF nos cadastros candidatos (leitura). Confere → vínculo PENDENTE e pendência
+ * do Fernando, com o aviso de que a equipe confirma o cadastro; não confere → Fernando. Em nenhum caso sai dado do
+ * processo nesta mensagem.
+ */
+async function responderCpf(e: EntradaConsulta, cpf: string, portas: PortasConsultaProcessual): Promise<DecisaoConsulta> {
+  const espera = e.esperaCpf!;
+  let pessoa: PessoaCpf | undefined;
+  try { pessoa = await cadastroDoCpf(cpf, espera.codigos, portas); }
+  catch (erro) { return { ...encaminharFernando('falha_consulta', e.nomeConversa, [], detalheFalha('cpf', erro)), encerrarEsperaCpf: true }; }
+  if (!pessoa) return { ...encaminharFernando('cpf_nao_confere', e.nomeConversa, [], espera.motivo), encerrarEsperaCpf: true };
+  const base = encaminharFernando('confirmar_vinculo_cpf', e.nomeConversa, [], espera.motivo);
+  return { ...base, texto: TEXTO_CPF_RECEBIDO, vinculo: vinculoPendentePorCpf(pessoa, cpf, portas.agora()), encerrarEsperaCpf: true };
 }
 
 function encaminharFernando(motivo: string, nome?: string, extra: EncaminhamentoConsulta[] = [], detalhe?: string): Extract<DecisaoConsulta, { acao: 'encaminhar' }> {
@@ -180,6 +266,9 @@ function encaminharFernando(motivo: string, nome?: string, extra: Encaminhamento
  */
 export async function decidirConsultaProcessual(e: EntradaConsulta, portas: PortasConsultaProcessual): Promise<DecisaoConsulta> {
   const i = e.intencao;
+  // Resposta ao pedido de CPF (confirmação segura): conferida antes de qualquer outra leitura.
+  const cpf = e.esperaCpf ? cpfNoTexto(e.texto) : undefined;
+  if (cpf) return responderCpf(e, cpf, portas);
   if (i.tipo === 'nenhuma') return { acao: 'ignorar', motivo: 'sem_pedido_de_andamento' };
   if (i.tipo === 'terceiro') return encaminharFernando('pedido_de_terceiro', e.nomeConversa);
   if (i.tipo === 'suspeita') return encaminharFernando('mensagem_suspeita', e.nomeConversa);
@@ -200,7 +289,7 @@ export async function decidirConsultaProcessual(e: EntradaConsulta, portas: Port
     return { acao: 'responder', tipo: 'duvida', texto: mensagemDuvidaJuridica(id.nome), nome: id.nome, codigoPessoa: id.codigo, citados: [], contemDadoProcessual: false, informados: [], encaminhamentos: [{ destino: 'dra_carolina', motivo: 'duvida_juridica', motivoRelatorio: 'Dúvida jurídica para a Dra. Carolina' }], verificacao: { nomeCliente: id.nome, processos: [], citados: [], datas: [], horas: [], textosDados: [] }, fatos: [] };
   }
   const generico = i.tipo === 'andamento' && i.generico;
-  if (!id.ok) return generico && id.motivo === 'nao_localizado' ? { acao: 'ignorar', motivo: 'generico_sem_cliente' } : encaminharFernando(id.motivo, e.nomeConversa);
+  if (!id.ok) return duvidaDeIdentidade(e, id, generico, portas);
   // Nome da saudação no encaminhamento: o do cadastro conferido; sem ele, o do contato salvo pelo escritório.
   const nomeFila = id.nome ?? e.nomeConversa;
   if (i.tipo === 'selecao' && (!e.selecao || e.selecao.codigoPessoa !== id.codigo)) return encaminharFernando('opcao_alterada', nomeFila);

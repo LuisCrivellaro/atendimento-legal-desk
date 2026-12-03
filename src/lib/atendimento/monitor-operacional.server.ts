@@ -203,6 +203,8 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     { nome: 'andamentos-projuris', quando: () => aCada(30)('andamentos-projuris'), limiteMs: 25000, executar: async () => (await import('./eventos-processuais.server')).sincronizarAndamentosPrioritarios(db, agora) },
     { nome: 'pendencias-processo', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), executar: async () => (await import('./consulta-processo.server')).executarPendenciasProcesso(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'recuperar-ana', executar: async () => (await import('./ana-recovery.server')).recuperarAna(db, request) },
+    // Pedido de andamento sem nenhuma resposta do escritório há 3 min a 3 h: uma tentativa por mensagem (03/12/2026).
+    { nome: 'consulta-processual-pendentes', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), limiteMs: 18000, executar: async () => (await import('./consulta-processual/recuperacao.server')).recuperarPedidosSemResposta(db, agora) },
     { nome: 'coleta', quando: (_a, _b) => aCada(30)('coleta'), executar: async () => (await import('./coleta.server')).enviarLembretesColeta(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'vendedor', quando: () => aCada(30)('vendedor'), executar: async () => (await import('./vendedor.server')).enviarFollowupsVendedor(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'reservas-pendentes', executar: async () => ({ lancadas: await (await import('./projuris-agenda.server')).sincronizarReservasPendentes(db) }) },

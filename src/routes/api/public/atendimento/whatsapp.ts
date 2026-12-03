@@ -7,7 +7,7 @@ import { mascararContato } from '@/lib/atendimento/canal-envio';
 import { classificarEntrada } from '@/lib/atendimento/intake-rules';
 import { chaveTelefone } from '@/lib/atendimento/telefone';
 import { numeroWhatsApp } from '@/lib/atendimento/canais/ultramsg';
-import { textoEscolhaHorario } from '@/lib/atendimento/botoes-horario';
+import { horarioDaRespostaNumerica, textoEscolhaHorario } from '@/lib/atendimento/botoes-horario';
 import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendance';
 import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, esperasEcoManual, mensagemDoSistema } from '@/lib/atendimento/entrada-whatsapp';
 import type { Conversa } from '@/lib/mock-data';
@@ -341,13 +341,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           return Response.json({ ok: true, repetido: true });
         }
 
-        // Resposta numérica a uma lista de horários vira escolha explícita do horário correspondente.
+        // Resposta numérica a uma lista de horários vira escolha explícita do horário correspondente (nunca quando a
+        // lista de processos da consulta processual é a última mensagem do escritório).
         let texto = data.body ?? '';
-        const atual = caso.data.dados as unknown as { horariosOfertados?: string[]; agenteAna?: { horariosTeste?: string[]; agendaReal?: boolean } };
-        const ofertados = atual.agenteAna?.agendaReal && atual.agenteAna.horariosTeste?.length ? atual.agenteAna.horariosTeste : atual.horariosOfertados ?? [];
-        const n = /^\s*(\d{1,2})\s*$/.exec(texto)?.[1];
-        const escolhido = n ? ofertados[Number(n) - 1] : undefined;
-        if (escolhido && Date.parse(escolhido) > Date.now()) texto = textoEscolhaHorario(escolhido);
+        const escolhido = horarioDaRespostaNumerica(caso.data.dados as unknown as Conversa, texto);
+        if (escolhido) texto = textoEscolhaHorario(escolhido);
 
         const tipo = data.type === 'chat' ? 'texto' : data.type === 'ptt' || data.type === 'audio' ? 'audio' : data.type === 'image' ? 'imagem' : data.type === 'video' ? 'video' : 'arquivo';
         const agora = new Date(timestampWhatsApp(data.timestamp));

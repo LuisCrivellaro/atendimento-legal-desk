@@ -110,7 +110,7 @@ export function classificarMovimento(a: Pick<AndamentoPJ, 'descricao' | 'tipo'>)
   }
 
   // 2) Atos de trâmite que têm frase fixa e segura (antes dos termos complexos: "Conclusos para sentença" não é sentença).
-  if (/^(?:autos )?conclus|^concluso|^faco (?:os autos )?conclus/.test(inicio) || /^conclus/.test(tipo)) return SIMPLES('o processo foi encaminhado ao juiz para análise', 'ao envio do processo ao juiz para análise', 'o processo está com o juiz para análise');
+  if (/^(?:autos )?conclus|^concluso|^faco (?:os autos )?conclus/.test(inicio) || /^conclus/.test(tipo)) return SIMPLES('o processo foi encaminhado ao juiz para análise', 'ao envio do processo ao juiz para análise', 'o processo aguarda a decisão do juiz');
   if (/^distribu/.test(inicio) || /^distribu/.test(tipo)) return SIMPLES('o processo foi distribuído, ou seja, registrado oficialmente na Justiça', 'à distribuição (registro oficial) do processo');
 
   // 3) Qualquer termo que exige leitura jurídica.

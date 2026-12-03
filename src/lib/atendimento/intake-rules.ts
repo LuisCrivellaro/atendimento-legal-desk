@@ -54,7 +54,8 @@ export function identificarTipoCliente(texto: string): TipoCliente | undefined {
 }
 export function telefoneAgenda(telefone: string | undefined) {
   const digits = (telefone ?? '').replace(/\D/g, '');
-  return /^\d{10,13}$/.test(digits) ? digits : undefined;
+  // Até 15 dígitos (E.164): número estrangeiro longo (ex.: Alemanha) não pode deixar a mensagem sem processamento.
+  return /^\d{10,15}$/.test(digits) ? digits : undefined;
 }
 
 /** Usa apenas o remetente liberado desta mensagem, nunca o cadastro do caso vinculado. */

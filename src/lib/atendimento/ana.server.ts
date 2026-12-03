@@ -46,6 +46,7 @@ import { automacaoSuspensa, ERRO_HORARIO_BLOQUEADO, instrucoesParaContexto, lerI
 import { ocupadosAgendaAnne, revalidarInstrucoes } from './instrucoes-operacionais.server';
 // Turno do cliente (mensagens seguidas lidas como uma resposta) e estado persistente do agendamento (30/11/2026).
 import { inserirRespostaAna, instanteMensagem, turnoAnteriorDoCliente, turnoDoCliente } from './turno-cliente';
+import { pedidoAndamentoForte } from './consulta-processual/intencao';
 import { afirmaEscolhaDeHorario, escolhaDoTurno, escolhaMantida, estadoAgendamento, estadoParaContexto, nomeDoTurno, pedeEscolhaDeHorario, pedidoEspecificoDoTurno, recusaAgendamento, registrarFluxoAgendamento, retrocessoIndevido, semPedidoDeEscolha, type MotivoTransicao } from './fluxo-agendamento';
 type Db=SupabaseClient<Database>;
 
@@ -383,7 +384,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const r=saudacaoClienteNovo(aplicarRegrasAna(primeiroContato?{...raw,intencao:'duvida_geral'}:raw,mode,texto,state.training.proibidos,{teste,horarios,ultimaResposta:previous,agendaReal,tipoCliente,nome,telefone,emailPendente:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),consultaInicial:rel.consultaInicial}),texto,{apresentado:!primeiroContato,tipoCliente,horarios,agendaReal});
     if(canal==='ultramsg'&&mode==='Automática') {
       const {consultaProcessualLigada,tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
-      if(consultaProcessualLigada(state,remetente.data?.contato_externo??telefone)){
+      if(await consultaProcessualLigada(db,state,remetente.data?.contato_externo??telefone)){
         // Consulta nova ligada: a classificação do modelo só reforça a leitura do pedido (o fluxo anterior não roda).
         if(raw.intencao==='consulta_processo'||raw.intencao==='processo'){
           const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),intencaoModelo:raw.intencao,fase:'depois_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
@@ -396,6 +397,10 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
         if(await fluxoProcessoReal(db,{conversa:c,owner:row.data.owner_id,telefone,contato:remetente.data?.contato_externo??'',texto:m.texto,intencao:raw.intencao,messageId}))return;
         efeitosIniciados=false;
       }
+      // Pedido de andamento que nenhum fluxo respondeu (03/12/2026): antes virava rascunho silencioso e o cliente
+      // ficava sem resposta. Cliente ativo ou pedido claro recebe a mensagem fixa de encaminhamento e a pendência
+      // do Fernando (sem dado do processo); o rascunho fica só para quem não é cliente nem pediu claramente.
+      if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano&&(rel.situacao==='ativo'||pedidoAndamentoForte(texto))){await encaminhar('enviando');return;}
     }
     // Caminhos excluídos ou outros modos nunca liberam conteúdo processual produzido pelo modelo.
     if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano){r.acao='rascunho';r.motivo_aprovacao='Notícia processual exige revisão individual.';}

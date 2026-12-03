@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CHAVES_TEXTO_APROVADO, PERMISSOES_PADRAO, type Funcionalidade } from './config';
 import { CHAVES_TEMPLATE } from './templates';
 import { horarioNoExpediente } from './encaminhamento-config';
+import { numeroTesteValido } from '../consulta-processual/config';
 
 /**
  * Validação da configuração enviada pela tela (sênior/admin) antes de gravar.
@@ -34,7 +35,8 @@ export const esquemaConfigSecretaria = z.object({
   /** Consulta processual automática (30/11/2026): tela antiga (sem o campo) preserva o que já estava gravado. */
   consultaProcessual: z.object({
     modo: z.enum(['desligado', 'revisao', 'automatico']),
-    telefonesTeste: z.array(z.string().regex(/^55[1-9]\d\d{8,9}$/, 'Número de teste: 55 + DDD + número, só dígitos.')).max(5),
+    // Com o código do país: brasileiro (55 + DDD + número) ou estrangeiro (03/12/2026; ex.: 351912345678).
+    telefonesTeste: z.array(z.string().refine(numeroTesteValido, 'Número de teste: código do país + número, só dígitos.')).max(5),
     janelaEquipeHoras: z.number().int().min(1).max(720),
   }).optional(),
 });

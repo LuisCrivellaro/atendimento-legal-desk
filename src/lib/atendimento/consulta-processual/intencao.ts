@@ -10,12 +10,90 @@
  * - Dúvida jurídica (testemunha, comparecer, desistir, acordo, valores, outra ação, faltar, direito) vai à Dra.
  *   Carolina; misturada com pedido de andamento, a Anne responde o andamento e encaminha a dúvida.
  * - Pedido sobre processo de outra pessoa e instruções dirigidas à IA nunca liberam informação.
+ *
+ * Correção de 03/12/2026 (clientes sem resposta): antes de qualquer regra o texto passa por `normalizarPedido`
+ * (erros de digitação perto de palavras-chave, abreviações de WhatsApp, letras repetidas, fala transcrita sem
+ * pontuação), e a leitura deixou de depender só de frases prontas: assunto do processo + pergunta sobre a situação em
+ * qualquer ordem ("andou alguma coisa no meu processso?", "e a minha pensão, como q ta?") é pedido claro. Dinheiro,
+ * prazo para receber e previsão de resultado ("quando vou receber a pensão atrasada?") são dúvida para pessoas.
  */
 import { pedidoHumano } from '../ana-scheduling';
 import { pedidoSobreTerceiro } from '../consulta-processo';
 import { possivelInjecao } from '../secretaria/seguranca';
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const foldBase = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// ---------- Normalização (erros de digitação, abreviações, fala transcrita) ----------
+/** Palavras-chave corrigidas por proximidade: "prosseso", "porcesso", "andamemto", "atualisaçao", "novidadi". */
+const VOCABULARIO = [
+  'processo', 'processos', 'processual', 'andamento', 'andamentos', 'atualizacao', 'atualizacoes', 'atualizar', 'atualizado',
+  'novidade', 'novidades', 'noticia', 'noticias', 'movimentacao', 'movimentacoes', 'movimentou', 'audiencia', 'audiencias',
+  'pericia', 'sentenca', 'decisao', 'julgamento', 'despacho', 'tramitacao', 'situacao', 'resposta', 'retorno', 'previsao',
+  'trabalhista', 'pensao', 'alimentos', 'divorcio', 'inventario', 'aposentadoria', 'beneficio', 'indenizacao', 'advogado',
+  'advogada', 'doutora', 'gostaria', 'queria', 'alguma', 'algum', 'nenhuma',
+];
+const VOCAB = new Set(VOCABULARIO);
+/** Palavras comuns que não podem ser "corrigidas" para uma palavra-chave. */
+const PROTEGIDAS = new Set(['procuro', 'procura', 'processar', 'pensei', 'pensar', 'pensou', 'decidi', 'decide', 'decidiu', 'situado', 'resposto', 'aguarda', 'alguem', 'algumas', 'alguns', 'queriam', 'audio', 'audios', 'advogar', 'retornar', 'retornou', 'noticiar', 'periodo', 'sentenciou', 'sentado', 'andamos', 'andando']);
+const ABREVIACOES = new Map<string, string>(Object.entries({
+  q: 'que', oq: 'o que', vc: 'voce', vcs: 'voces', td: 'tudo', tb: 'tambem', tbm: 'tambem', pra: 'para', pro: 'para o', naum: 'nao',
+  nvd: 'novidade', nvdd: 'novidade', nvds: 'novidades', novid: 'novidade', atualiz: 'atualizacao', att: 'atualizacao',
+  proc: 'processo', processu: 'processo', procesu: 'processo', prosesu: 'processo', prosessu: 'processo', pf: 'por favor', pfv: 'por favor', pfvr: 'por favor', obg: 'obrigado', obgd: 'obrigado',
+  juis: 'juiz', juizz: 'juiz', jui: 'juiz', dr: 'doutor', dra: 'doutora', msg: 'mensagem', hj: 'hoje', qdo: 'quando', qnd: 'quando', qto: 'quanto',
+  tah: 'ta', eh: 'e', ne: '', blz: 'beleza', aki: 'aqui', sobr: 'sobre', mto: 'muito', mt: 'muito', dps: 'depois',
+}));
+
+/** Distância de edição com transposição (Damerau, versão de alinhamento ótimo), até `limite`. */
+function distancia(a: string, b: string, limite: number): number {
+  if (Math.abs(a.length - b.length) > limite) return limite + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let menor = Infinity;
+    for (let j = 1; j <= b.length; j++) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + custo);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+      menor = Math.min(menor, v);
+    }
+    if (menor > limite) return limite + 1;
+  }
+  return d[a.length]![b.length]!;
+}
+
+function corrigirPalavra(p: string): string {
+  if (p.length < 5 || VOCAB.has(p) || PROTEGIDAS.has(p) || /\d/.test(p)) return p;
+  const limite = p.length >= 8 ? 2 : 1;
+  let melhor: string | undefined, menor = limite + 1;
+  for (const v of VOCABULARIO) {
+    if (v[0] !== p[0] && v[0] !== p[1]) continue;
+    const dist = distancia(p, v, limite);
+    if (dist < menor) { menor = dist; melhor = v; }
+  }
+  return melhor ?? p;
+}
+
+/**
+ * Texto do cliente pronto para a leitura: sem acentos, minúsculo, letras repetidas encurtadas ("processooo"),
+ * abreviações de WhatsApp expandidas ("vc", "nvd", "q") e palavras-chave com erro de digitação corrigidas. Mantém
+ * "?" e quebras de linha (mensagens em várias partes).
+ */
+export function normalizarPedido(texto: string): string {
+  return foldBase(texto)
+    .replace(/[“”"'`´]/g, ' ')
+    .replace(/([a-z])\1{2,}/g, '$1$1')
+    .split('\n')
+    .map(linha => linha.split(/(\s+|[,.;:!?()]+)/).map(t => {
+      if (!/^[a-z0-9]+$/.test(t)) return t;
+      const abrev = ABREVIACOES.get(t);
+      if (abrev !== undefined) return abrev;
+      return corrigirPalavra(t.replace(/([a-z])\1+$/, '$1'));
+    }).join('').replace(/\s+/g, ' ').trim())
+    .join('\n');
+}
+
+const fold = (s: string) => normalizarPedido(s);
 const SAUDACAO = /^(?:(?:oi+e?|ola|opa|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo|como vai|como vao|dra|doutora|doutor|carolina|fernando|anne?|equipe|pessoal|desculpa(?: incomodar)?|com licenca)[\s,!.?]*)+/;
 
 const PROCESSO = '(?:processo|acao|causa|caso)';
@@ -33,7 +111,7 @@ const ANDAMENTO_FORTE: RegExp[] = [
   // "E o meu processo?", "E a ação trabalhista?", "E quanto ao meu processo antigo?"
   new RegExp(`^e\\s+(?:quanto\\s+(?:ao|a)\\s+|sobre\\s+(?:o|a)\\s+|(?:o|a)\\s+)(?:meu\\s+|minha\\s+|nosso\\s+|nossa\\s+)?${PROCESSO}\\b`),
 ];
-const GENERICO = /\b(?:alguma|algum|tem|teve|ha|houve|ja tem|ja teve|nenhuma|nenhum)\s+(?:novidades?|noticias?|atualizac(?:ao|oes)|retorno|resposta|posicao|coisa nova|previsao|novo)\b|^(?:e\s+)?(?:as\s+)?(?:novidades?|noticias?|atualizac(?:ao|oes))\s*[?!.]*$|\btem\s+(?:alguma\s+)?previsao\b|\bmais atualizac(?:ao|oes)\b|^e (?:ai|entao)\s*[?!.]*$/;
+const GENERICO = /\b(?:alguma|algum|tem|teve|ha|houve|ja tem|ja teve|nenhuma|nenhum)\s+(?:novidades?|noticias?|atualizac(?:ao|oes)|retorno|resposta|posicao|coisa nova|previsao|novo)\b|^(?:e\s+)?(?:as\s+)?(?:novidades?|noticias?|atualizac(?:ao|oes))\s*[?!.]*$|\btem\s+(?:alguma\s+)?previsao\b|\bmais atualizac(?:ao|oes)\b|^e (?:ai|entao)\s*[?!.]*$|\b(?:tem|teve|ha|houve)\s+(?:algo|alguma coisa)(?:\s+nov[oa])?\b|^nada ainda\b|^ja saiu (?:algo|alguma coisa)?\s*[?!.]*$|\balguma (?:informacao|posicao)\b/;
 const ENCERRADO = new RegExp(`\\b(?:antig[oa]s?|arquivad[oa]s?|encerrad[oa]s?|finalizad[oa]s?|terminad[oa]s?|que (?:ja )?(?:acabou|terminou|encerrou|foi arquivad[oa])|ja (?:acabou|terminou|encerrou))\\b.{0,30}\\b${PROCESSO}|\\b${PROCESSO}s?\\b.{0,30}\\b(?:antig[oa]s?|arquivad[oa]s?|encerrad[oa]s?|finalizad[oa]s?|que (?:ja )?(?:acabou|terminou|encerrou))\\b`);
 
 const DUVIDA_JURIDICA: RegExp[] = [
@@ -46,7 +124,46 @@ const DUVIDA_JURIDICA: RegExp[] = [
   /\bo que acontece se\b|\bse eu (?:faltar|nao for|nao comparecer|nao puder ir)\b/,
   /\btenho direito\b|\bmeus direitos\b|\bvou ganhar\b|\bchances?\b.{0,20}\b(?:ganhar|vitoria|exito|sucesso)\b/,
   /\bo que (?:significa|quer dizer)\b|\bo que (?:eu\s+)?(?:devo|preciso|tenho que)\s+fazer\b|\bposso recorrer\b|\bcabe recurso\b|\bda pra recorrer\b|\bprazo para recorrer\b/,
+  // 03/12/2026: dinheiro, prazo para receber e previsão de resultado ou de tempo vão para pessoas (caso real de 30/11:
+  // "como está o processo? Para que eu possa receber as pensão em atraso, e regularizar os valores?").
+  /\bquando\s+(?:e que\s+)?(?:eu\s+)?(?:vou|vai|irei|iremos|poderei|posso|devo|vamos)\s+(?:receber|ganhar|sacar|levantar|ter (?:o|meu) dinheiro|ser pag[oa])\b/,
+  /\breceber\b.{0,50}\b(?:atrasad\w*|em atraso|atraso|valores?|dinheiro|indenizacao|retroativ\w*|diferencas?)\b|\b(?:valores?|pensao|pensoes|parcelas?|pagamentos?)\s+(?:atrasad\w*|em atraso)\b/,
+  /\bregulariz\w*\b.{0,40}\b(?:valores?|pagamentos?|pensao|pensoes|parcelas?|divida)\b/,
+  /\bquanto tempo\b.{0,40}\b(?:demora|falta|vai demorar|leva|vai levar|para acabar|para terminar|para sair|ate)\b|\bquando\b.{0,25}\b(?:acaba|termina|vai acabar|vai terminar|finaliza|encerra)\b.{0,15}\b(?:processo|acao|causa|caso)?/,
+  /\bprevisao\s+(?:de|do|da|para)\s+(?:quando|termino|fim|pagamento|receber|recebimento|sentenca|julgamento|acabar|terminar)\b|\bvai dar certo\b|\b(?:vamos|vou)\s+(?:conseguir|ganhar|perder)\b|\bestrategia\b/,
 ];
+
+// ---------- Leitura por sentido (03/12/2026) ----------
+/** Assunto do processo: o processo em si, a ação pelo tema ("minha pensão", "o divórcio") ou atos do juízo. */
+const ASSUNTO_PROC = /\b(?:processos?|processual|acao|acoes|causa|(?:meu|o|esse|este|nosso) caso|audiencias?|pericia|juiz[a]?|sentenca|julgamento|despacho|vara|forum|tribunal|(?:minha|a|da|na|sobre a) pensao|alimentos|divorcio|inventario|aposentadoria|beneficio do inss|(?:a|da|minha) indenizacao|(?:acao|causa|processo) trabalhista|trabalhista|guarda)\b/;
+/** Pergunta sobre a situação: como está, novidade, andou, saiu, resposta, previsão, em que pé. */
+const SITUACAO = /\b(?:andamentos?|andou|andando|anda|parad[oa]|novidades?|noticias?|atualizac(?:ao|oes)|atualizad[oa]|atualizar|movimentac(?:ao|oes)|movimentou|situacao|status|como (?:esta|ta|anda|vai|ficou|segue|fica|estao|tao|andam)|em que pe|saiu|sai|teve|tem algo|deu algo|aconteceu|resposta|respondeu|retorno|posicao|previsao|resultado|evolu\w*|progress\w*|tramit\w*|decidiu|julgou|marcad[oa]|marcou|designad[oa]|alguma coisa|algo novo|(?:tem|ha|teve) de novo|algo de novo|coisa de novo|nada ainda|ja (?:foi|saiu|teve|tem)|saber (?:d[oa]s?|sobre|como|se|o que)|informac(?:ao|oes)|alguma posicao)\b/;
+/** Assunto que não é o processo: agenda, documentos, contrato, pagamento ao escritório, consulta com a Dra. */
+const OUTRO_ASSUNTO = /\b(?:consulta (?:marcada|agendada|de hoje|de amanha)|minha consulta|a consulta|horarios?|agendar|agendamento|remarcar|reuniao|documentos?|contrato|boleto|pix|honorarios?|assinatura|assinar|procuracao|comprovante|link|meet|reembolso|nota fiscal)\b/;
+/** Pedido para alguém conferir o processo (o verbo logo antes do processo, para não pegar "ver os documentos"). */
+const VER_PROCESSO = /\b(?:ver|olhar|verificar|checar|conferir|consultar|acompanhar|dar uma olhada|da uma olhada|olhada)\s+(?:(?:n?o|n?a|como (?:esta|anda|ta)|pra mim|para mim)\s+)?(?:(?:meu|minha|nosso|nossa)\s+)?(?:processos?|acao|causa|caso)\b/;
+const PERGUNTA = /\?|\b(?:queria|gostaria|quero|preciso|poderia|pode|podia|consegue|tem como|me (?:fala|diz|diga|informa|informe|passa|atualiza)|saber|ver|verificar|olhar|conferir|alguma|algum|como|qual|quando|ja|e o|e a|e ai|e entao)\b/;
+
+/**
+ * Pedido de andamento lido pelo sentido: o assunto do processo e uma pergunta sobre a situação na mesma parte da
+ * mensagem (qualquer ordem, a até ~8 palavras de distância), ou "e o/a (meu/minha) <assunto>?" logo depois do
+ * cumprimento. Outro assunto do escritório (agenda, contrato, pagamento) sem o processo nunca conta.
+ */
+export function pedidoPorSentido(texto: string): boolean {
+  for (const parte0 of fold(texto).split(/\n|(?<=[?!.])\s+/)) {
+    const parte = parte0.replace(SAUDACAO, '').trim();
+    if (!parte || !ASSUNTO_PROC.test(parte)) continue;
+    if (OUTRO_ASSUNTO.test(parte) && !/\b(?:processos?|acao|causa)\b/.test(parte)) continue;
+    if (/^e\s+(?:quanto\s+(?:ao|a)\s+|sobre\s+(?:o|a)\s+|(?:o|a|os|as)\s+)?(?:meu|minha|meus|minhas|nosso|nossa|do|da)?\s*\S*\s*\S*\s*\??$/.test(parte) && parte.split(' ').length <= 6) return true;
+    // "Alguém pode ver meu processo?", "dá uma olhada na minha ação": pedido para conferir o processo.
+    if (VER_PROCESSO.test(parte) && PERGUNTA.test(parte)) return true;
+    const palavras = parte.split(/\s+/);
+    const iAssunto = palavras.flatMap((_, i) => (ASSUNTO_PROC.test(palavras.slice(i, i + 3).join(' ')) ? [i] : []));
+    const iSituacao = palavras.flatMap((_, i) => (SITUACAO.test(palavras.slice(i, i + 3).join(' ')) ? [i] : []));
+    if (iAssunto.some(a => iSituacao.some(s => Math.abs(a - s) <= 8)) && PERGUNTA.test(parte)) return true;
+  }
+  return false;
+}
 
 export type Intencao =
   | { tipo: 'nenhuma' }
@@ -76,7 +193,7 @@ const ORDINAIS: Record<string, number> = { primeiro: 1, primeira: 1, segundo: 2,
 
 /** Resposta com o número da opção ("2", "o 2", "processo 2", "opção 2", "2️⃣", "o segundo"); outro texto → undefined. */
 export function opcaoNumerica(texto: string): number | undefined {
-  const t = fold(texto).replace(/⃣|️/g, '').replace(/[.!)]+$/, '').replace(/\s*(?:,?\s*(?:por favor|pf|pfv|obrigad[oa]|obg))+\s*$/, '').trim();
+  const t = foldBase(texto).replace(/⃣|️/g, '').replace(/[.!)]+$/, '').replace(/\s*(?:,?\s*(?:por favor|pf|pfv|obrigad[oa]|obg))+\s*$/, '').trim();
   const m = /^(?:(?:o|a|e|e o|e a|quero o|quero a|seria o|seria a)\s+)?(?:(?:processo|opcao|numero|n|no|nº|item)\s*)?(\d{1,2})$/.exec(t);
   if (m) return Number(m[1]);
   const o = /^(?:(?:o|a)\s+)?(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa])(?:\s+(?:processo|opcao))?$/.exec(t);
@@ -85,7 +202,7 @@ export function opcaoNumerica(texto: string): number | undefined {
 
 export function pedidoAndamentoForte(texto: string): boolean {
   const t = fold(texto).replace(SAUDACAO, '');
-  return ANDAMENTO_FORTE.some(r => r.test(t));
+  return ANDAMENTO_FORTE.some(r => r.test(t)) || pedidoPorSentido(texto);
 }
 export function pedidoGenerico(texto: string): boolean {
   const t = fold(texto).replace(SAUDACAO, '').trim();

@@ -23,15 +23,16 @@ import { lerConfigSecretaria } from '../secretaria/config';
 import { origemMensagem, ultimaMensagemEscritorio } from '../secretaria/origem';
 import { inserirRespostaAna } from '../turno-cliente';
 import { podeExecutarAna } from '../ana-execution';
-import { automacoesAguardandoResposta } from '../secretaria/automacoes';
+import { associarResposta, automacoesAguardandoResposta } from '../secretaria/automacoes';
 import { hashTexto, mensagemRevisora, type FatoProcesso, type PedidoProcesso } from '../consulta-processo';
-import { modoParaContato, type ModoConsultaProcessual } from './config';
+import { configEfetivaEscritorio, lerConfigConsultaProcessual, modoParaContato, type ConfigConsultaProcessual, type ModoConsultaProcessual } from './config';
 import { registrarPendenciaConsulta } from './encaminhamento';
-import { liberarConsulta, registrarResultadoConsulta, reservarConsulta, selecaoVigente } from './estado';
-import { conferirDecisao, decidirConsultaProcessual, detalheFalha, nomeDoContato, permissaoConversa, type DecisaoConsulta, type PortasConsultaProcessual } from './fluxo';
+import { comEstadoConsulta, esperaCpfVigente, liberarConsulta, registrarEtapas, registrarResultadoConsulta, reservarConsulta, selecaoVigente, type EstadoPedido } from './estado';
+import { conferirDecisao, decidirConsultaProcessual, detalheFalha, nomeDoContato, permissaoConversa, type DecisaoConsulta, type EncaminhamentoConsulta, type PortasConsultaProcessual } from './fluxo';
 import { identificarEstrito, type PessoaComTelefones } from '../../projuris/identificacao';
 import { assuntoRecente, classificarIntencao, type Intencao } from './intencao';
-import { TEXTO_EM_CONFERENCIA } from './mensagens';
+import { mensagemEncaminhamentoCurta, TEXTO_EM_CONFERENCIA } from './mensagens';
+import { cpfNoTexto, mascararCpf } from '../../projuris/vinculo';
 
 type Db = SupabaseClient<Database>;
 const CANAL = 'ultramsg' as const;
@@ -48,14 +49,25 @@ export interface EntradaConsultaServidor {
   texto: string;
   turnoIds: string[];
   intencaoModelo?: string | undefined;
-  /** antes_modelo / depois_modelo: a mensagem já foi reivindicada por `processarAna`; hibrido: reivindica aqui. */
-  fase: 'antes_modelo' | 'depois_modelo' | 'hibrido';
+  /**
+   * antes_modelo / depois_modelo: a mensagem já foi reivindicada por `processarAna`; hibrido: reivindica aqui;
+   * recuperacao: pedido que ficou sem resposta, reivindicado pelo monitor (uma tentativa por mensagem).
+   */
+  fase: 'antes_modelo' | 'depois_modelo' | 'hibrido' | 'recuperacao';
   /** Área de trabalho do dono (configuração da secretaria e instruções operacionais). */
   state: unknown;
   marcarEfeito?: (() => Promise<unknown>) | undefined;
   /** Testes: ProJuris substituído. */
   portas?: PortasConsultaProcessual | undefined;
+  /** Testes/recuperação: configuração da consulta já lida para o escritório. */
+  configEscritorio?: ConfigConsultaProcessual | undefined;
+  /** Prazo total da consulta (identificação + processos + movimentações); passou, vai ao Fernando. */
+  prazoMs?: number | undefined;
 }
+
+/** Prazo total da consulta no webhook; na recuperação do monitor o prazo é menor (rota do agendador). */
+export const PRAZO_CONSULTA_MS = 30000;
+export const PRAZO_RECUPERACAO_MS = 12000;
 export type ResultadoConsultaServidor = 'tratada' | 'ignorada' | 'desligada';
 
 async function lerConversa(db: Db, id: string): Promise<Conversa> {
@@ -96,7 +108,11 @@ export function portasIdentificacao(fontes: {
         if (atual.tipo === 'unico' && atual.pessoa.codigo !== local.pessoa.codigo) return { tipo: 'duplicado', codigos: [local.pessoa.codigo, atual.pessoa.codigo].sort((a, b) => a - b) };
         return atual.tipo === 'unico' ? local : atual;
       }
-      return identificarEstrito(t, emMemoria ?? await fontes.leve());
+      // Número estrangeiro só provável na base (cadastro sem DDI): a busca atual pode achar o número exato; se não
+      // achar ou falhar, a dúvida continua (confirmação segura), nunca vira falha nem "não localizado".
+      const provavel = local?.tipo === 'provavel' ? local : undefined;
+      const atual = emMemoria ? identificarEstrito(t, emMemoria) : await fontes.leve().then(l => identificarEstrito(t, l), erro => { if (provavel) return provavel; throw erro; });
+      return provavel && atual.tipo === 'nao_encontrado' ? provavel : atual;
     },
     pessoaAtual: async codigo => {
       try { return await fontes.pessoa(codigo); }
@@ -125,14 +141,64 @@ async function portasProjuris(db: Db, owner: string): Promise<PortasConsultaProc
     }),
     processos: (p, encerrados) => consultas.processosDoCliente(p, { incluirEncerrados: encerrados }),
     movimentos: codigo => lerTodosAndamentos(codigo),
+    // Confirmação segura de identidade: busca só de leitura pelo CPF informado.
+    pessoasPorCpf: cpf => consultas.pessoasPorCpf(cpf),
   };
 }
 
-/** A consulta nova vale para este contato agora? (senão o fluxo anterior, com revisão, continua como era). */
-export function consultaProcessualLigada(state: unknown, contato: string): boolean {
+/**
+ * Configuração da consulta que vale para o escritório (03/12/2026): a última alteração feita em qualquer conta
+ * (`configEfetivaEscritorio`). Lê só o campo da chave de cada área de trabalho; se a leitura falhar, vale a da conta.
+ */
+export async function configConsultaEscritorio(db: Db, state: unknown): Promise<ConfigConsultaProcessual & { origem: 'propria' | 'escritorio' }> {
   const s = (state && typeof state === 'object' ? state : {}) as { secretaria?: unknown };
-  const cfg = lerConfigSecretaria(s.secretaria).consultaProcessual;
+  const propria = lerConfigSecretaria(s.secretaria).consultaProcessual;
+  try {
+    const r = await db.from('office_workspace').select('cfg:dados->secretaria->consultaProcessual');
+    const linhas: unknown = r.data;
+    if (r.error || !Array.isArray(linhas)) return { ...propria, origem: 'propria' };
+    const todas = linhas.map(l => (l && typeof l === 'object' ? (l as { cfg?: unknown }).cfg : undefined)).filter(v => v && typeof v === 'object').map(lerConfigConsultaProcessual);
+    return configEfetivaEscritorio(propria, todas);
+  } catch {
+    return { ...propria, origem: 'propria' };
+  }
+}
+
+/** A consulta nova vale para este contato agora? (senão o fluxo anterior, com revisão, continua como era). */
+export async function consultaProcessualLigada(db: Db, state: unknown, contato: string): Promise<boolean> {
+  const cfg = await configConsultaEscritorio(db, state);
   return modoParaContato(cfg, contato, process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA']) !== 'desligado' && !automacaoSuspensa(state, 'consulta_processual');
+}
+
+/** Pedido claro de andamento (ou escolha na lista): responde mesmo com automação aguardando e com a chave desligada encaminha. */
+function pedidoClaro(i: Intencao): boolean {
+  return (i.tipo === 'andamento' && !i.generico) || i.tipo === 'selecao' || i.tipo === 'selecao_invalida';
+}
+
+/** Início do turno do cliente (primeira mensagem): mensagem da equipe a partir daí é intervenção humana no pedido. */
+function inicioDoTurno(c: Conversa, ids: string[]): string | undefined {
+  const datas = c.mensagens.filter(m => ids.includes(m.id)).map(m => Date.parse(m.dataHora ?? '')).filter(Number.isFinite);
+  return datas.length ? new Date(Math.min(...datas)).toISOString() : undefined;
+}
+
+/** CPF digitado vai para a fila só mascarado (a regra do vínculo: o CPF inteiro nunca é guardado nem registrado). */
+function textoSemCpf(texto: string): string {
+  return texto.replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, m => (cpfNoTexto(m) ? mascararCpf(m) : m));
+}
+
+function comPrazo<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('prazo total'), { tipo: 'prazo' })), ms); });
+  return Promise.race([p, limite]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+/** Estado final do pedido conforme o que aconteceu (rastro em `consultaProcessual.pedidos`). */
+function estadoFinal(d: Exclude<DecisaoConsulta, { acao: 'ignorar' }>, env: 'enviado' | 'nao_enviado' | 'incerto'): EstadoPedido {
+  if (env !== 'enviado') return 'pendente_resolucao';
+  if (d.acao === 'pedir_cpf') return 'aguardando_cliente';
+  if (d.acao === 'encaminhar') return 'encaminhada';
+  if (d.tipo === 'lista' || d.tipo === 'selecao_invalida') return 'aguardando_cliente';
+  return d.tipo === 'duvida' ? 'encaminhada' : 'respondida';
 }
 
 /** Rastro sem dado pessoal: resultado, motivo (código), quantidade de processos e modo. */
@@ -221,43 +287,76 @@ async function enviar(db: Db, e: EntradaConsultaServidor, texto: string, control
 }
 
 /** Destinos únicos e responsável padrão (Fernando) da configuração. */
-function destinos(d: DecisaoConsulta) { return d.acao === 'ignorar' ? [] : [...new Set(d.encaminhamentos.map(x => x.destino))]; }
+function destinos(d: DecisaoConsulta) { return d.acao === 'ignorar' || d.acao === 'pedir_cpf' ? [] : [...new Set(d.encaminhamentos.map(x => x.destino))]; }
 
 /**
  * Tenta tratar a mensagem pela consulta processual. 'desligada' = chave desligada para este contato (o fluxo anterior
  * segue); 'ignorada' = não é pedido de andamento/dúvida deste fluxo (a Anne segue o fluxo normal); 'tratada' = a
  * consulta respondeu, encaminhou ou ficou em silêncio de propósito (outra consulta da mesma conversa em curso).
+ *
+ * Correção de 03/12/2026 (clientes sem resposta, inclusive no Híbrido): a chave vale para o escritório inteiro; no
+ * Híbrido o pedido claro é respondido salvo intervenção humana ativa; com a chave desligada, no Híbrido e na
+ * recuperação o pedido claro recebe o encaminhamento ao Fernando; a consulta tem prazo total (passou, Fernando);
+ * dúvida de identidade pede o CPF uma vez; cada pedido grava o estado de "Recebida" até o estado final.
  */
 export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServidor): Promise<ResultadoConsultaServidor> {
   const state = (e.state && typeof e.state === 'object' ? e.state : {}) as { secretaria?: unknown; automations?: { modoIA?: AIMode } };
   const configSecretaria = lerConfigSecretaria(state.secretaria);
-  const cfg = configSecretaria.consultaProcessual;
-  const modo: ModoConsultaProcessual = modoParaContato(cfg, e.contato || e.telefone, process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA']);
-  if (modo === 'desligado') return 'desligada';
-  // Instrução operacional vigente da equipe suspendendo a consulta automática: volta ao fluxo anterior (com revisão).
-  if (automacaoSuspensa(e.state, 'consulta_processual')) return 'desligada';
+  const cfg = e.configEscritorio ?? await configConsultaEscritorio(db, e.state);
+  const modoChave: ModoConsultaProcessual = modoParaContato(cfg, e.contato || e.telefone, process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA']);
+  // Instrução operacional vigente da equipe suspendendo a consulta automática vale como chave desligada.
+  const desligada = modoChave === 'desligado' || automacaoSuspensa(e.state, 'consulta_processual');
+  // Desligada no Automático: o fluxo anterior (com revisão) segue. No Híbrido e na recuperação não há fluxo anterior:
+  // o pedido claro recebe o encaminhamento ao Fernando (sem consultar e sem dado do processo), nunca silêncio.
+  if (desligada && e.fase !== 'hibrido' && e.fase !== 'recuperacao') return 'desligada';
+  const modo: ModoConsultaProcessual = desligada ? 'desligado' : modoChave;
   const inicio = Date.now();
   const agora = new Date();
   const atual = await lerConversa(db, e.conversaId);
+  const espera = desligada ? undefined : esperaCpfVigente(atual, agora);
+  const respostaCpf = !!espera && !!cpfNoTexto(e.texto);
   const { intencao, selecao } = intencaoDaMensagem(atual, e, agora);
-  if (intencao.tipo === 'nenhuma') return 'ignorada';
+  if (!respostaCpf && intencao.tipo === 'nenhuma') return 'ignorada';
+  if (desligada && !pedidoClaro(intencao)) return e.fase === 'recuperacao' ? 'ignorada' : 'desligada';
   const modoPadrao = state.automations?.modoIA ?? defaultAutomations.modoIA;
   const { secretariaAtiva } = await import('../secretaria/config');
-  const perm = permissaoConversa(atual, { modoPadrao, secretariaLigada: secretariaAtiva(configSecretaria, process.env['ANNE_SECRETARIA_DESLIGADA']), janelaEquipeHoras: cfg.janelaEquipeHoras, agora });
+  const perm = permissaoConversa(atual, {
+    modoPadrao, secretariaLigada: secretariaAtiva(configSecretaria, process.env['ANNE_SECRETARIA_DESLIGADA']),
+    janelaHumanaMin: configSecretaria.janelaPrioridadeHumanaMin, agora, turnoDesde: inicioDoTurno(atual, [...e.turnoIds, e.mensagemId]),
+  });
   if (!perm.ok) {
     if (e.fase !== 'hibrido') await auditar(db, `nao_respondida · ${perm.motivo} · modo ${modo}`, 'bloqueado');
     return 'ignorada';
   }
-  // Híbrido com automação aguardando resposta do cliente: a resposta é da automação (camada operacional).
-  if (e.fase === 'hibrido' && automacoesAguardandoResposta(atual.agenteAna?.secretaria?.automacoes, agora).length) return 'ignorada';
+  // Híbrido com automação aguardando resposta: a resposta reconhecida pela automação (confirmação, lembrete,
+  // documento) é dela, e o que não for pedido claro de andamento também; o pedido claro é respondido (antes qualquer
+  // automação aguardando calava a Anne).
+  if (e.fase === 'hibrido' && !respostaCpf) {
+    const automacoes = atual.agenteAna?.secretaria?.automacoes;
+    const ultimaEsc = ultimaMensagemEscritorio(atual, CANAL);
+    const alvo = atual.mensagens.find(m => m.id === e.mensagemId);
+    const assoc = associarResposta({ automacoes, mensagem: { texto: e.texto, ...(alvo?.arquivo ? { arquivo: alvo.arquivo } : {}) }, ultimaDoEscritorio: ultimaEsc ? { idExterno: ultimaEsc.idExterno, texto: ultimaEsc.texto } : undefined, agora });
+    const daAutomacao = assoc.tipo === 'ambigua' || (assoc.tipo === 'automacao' && assoc.resposta.tipo !== 'escolha_horario');
+    if (daAutomacao || (!pedidoClaro(intencao) && automacoesAguardandoResposta(automacoes, agora).length)) return 'ignorada';
+  }
   if (e.fase === 'hibrido' && !(await reivindicar(db, e))) return 'ignorada';
   const { atualizarConversa } = await import('../ana.server');
+  const origem = e.fase === 'recuperacao' ? 'recuperacao' as const : 'webhook' as const;
+  // Etapas ainda não gravadas (vão juntas na próxima escrita da conversa; o resto, no `finally`).
+  const etapas: { estado: EstadoPedido; em: string }[] = [];
+  const marcar = (estado: EstadoPedido) => { etapas.push({ estado, em: new Date().toISOString() }); };
+  const tirarEtapas = () => etapas.splice(0, etapas.length);
+  let motivoPedido: string | undefined;
 
   // Uma consulta por conversa. A mensagem que chega durante outra consulta é respondida pela mesma resposta.
   let reservado = false;
-  await atualizarConversa(db, e.conversaId, c => { const r = reservarConsulta(c, e.mensagemId, agora); reservado = r.ok; return r.conversa; });
+  await atualizarConversa(db, e.conversaId, c => {
+    const r = reservarConsulta(c, e.mensagemId, agora);
+    reservado = r.ok;
+    return r.ok ? registrarEtapas(r.conversa, e.mensagemId, [{ estado: 'recebida', em: agora.toISOString() }, { estado: 'em_analise', em: agora.toISOString() }], { origem }) : r.conversa;
+  });
   if (!reservado) {
-    if (intencao.tipo === 'duvida_juridica') return 'ignorada';
+    if (intencao.tipo === 'duvida_juridica' || e.fase === 'recuperacao') return 'ignorada';
     await atualizarConversa(db, e.conversaId, c => ({ ...c, mensagens: c.mensagens.map(concluir([e.mensagemId])) })).catch(() => undefined);
     await auditar(db, 'aguardou_consulta_em_curso');
     return 'tratada';
@@ -265,34 +364,49 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
   let resultado = 'erro', motivo = '', processos = 0;
   try {
     // Modo revisão com notícia ainda aguardando a Dra.: nenhum pedido novo; só o aviso de conferência (uma vez).
-    if (modo === 'revisao' && intencao.tipo !== 'duvida_juridica' && atual.agenteAna?.pedidosProcesso?.some(p => p.status === 'pendente' && !p.evento)) {
+    if (modo === 'revisao' && !respostaCpf && intencao.tipo !== 'duvida_juridica' && atual.agenteAna?.pedidosProcesso?.some(p => p.status === 'pendente' && !p.evento)) {
       const { TEXTOS_CONSULTA } = await import('../consulta-processo');
       if (ultimaMensagemEscritorio(atual, CANAL)?.texto !== TEXTOS_CONSULTA.emConferencia) await gravarEnvio(db, e, TEXTOS_CONSULTA.emConferencia, await enviar(db, e, TEXTOS_CONSULTA.emConferencia, atual.agenteAna?.controleHumanoEm, perm.hibrido));
       else await atualizarConversa(db, e.conversaId, c => ({ ...c, mensagens: c.mensagens.map(concluir([e.mensagemId, ...e.turnoIds])) }));
       resultado = 'revisao_em_conferencia';
+      marcar('em_revisao');
       return 'tratada';
     }
     let decidida: DecisaoConsulta;
     const nomeConversa = nomeDoContato(atual);
-    try {
-      const portas = e.portas ?? await portasProjuris(db, e.owner);
-      decidida = conferirDecisao(await decidirConsultaProcessual({ conversa: atual, telefone: e.telefone, texto: e.texto, intencao, selecao, nomeConversa }, portas));
-    } catch (erro) {
-      decidida = conferirDecisao({ acao: 'encaminhar', texto: (await import('./mensagens')).mensagemEncaminhamentoCurta(nomeConversa), ...(nomeConversa ? { nome: nomeConversa } : {}), motivo: 'falha_consulta', detalhe: detalheFalha('inesperado', erro), encaminhamentos: [{ destino: 'fernando', motivo: 'falha_consulta', motivoRelatorio: 'Andamento do processo: consulta não concluída' }] });
+    const falha = (detalhe: string): DecisaoConsulta => ({ acao: 'encaminhar', texto: mensagemEncaminhamentoCurta(nomeConversa), ...(nomeConversa ? { nome: nomeConversa } : {}), motivo: 'falha_consulta', detalhe, encaminhamentos: [{ destino: 'fernando', motivo: 'falha_consulta', motivoRelatorio: 'Andamento do processo: consulta não concluída' }] });
+    if (modo === 'desligado') {
+      // Chave desligada (Híbrido/recuperação): pedido claro vai ao Fernando, sem consultar nada.
+      decidida = { acao: 'encaminhar', texto: mensagemEncaminhamentoCurta(nomeConversa), ...(nomeConversa ? { nome: nomeConversa } : {}), motivo: 'consulta_automatica_desligada', encaminhamentos: [{ destino: 'fernando', motivo: 'consulta_automatica_desligada', motivoRelatorio: 'Andamento do processo: responder ao cliente' }] };
+    } else {
+      marcar('consultando');
+      try {
+        const portas = e.portas ?? await portasProjuris(db, e.owner);
+        // Prazo total: ProJuris lento nunca deixa o cliente sem resposta (vira encaminhamento, nunca "sem movimentação").
+        decidida = conferirDecisao(await comPrazo(decidirConsultaProcessual({ conversa: atual, telefone: e.telefone, texto: e.texto, intencao, selecao, nomeConversa, esperaCpf: espera }, portas), e.prazoMs ?? PRAZO_CONSULTA_MS));
+      } catch (erro) {
+        decidida = conferirDecisao(falha(detalheFalha((erro as { tipo?: unknown })?.tipo === 'prazo' ? 'total' : 'inesperado', erro)));
+      }
     }
     if (decidida.acao === 'ignorar') {
-      resultado = 'ignorada'; motivo = decidida.motivo;
+      resultado = 'ignorada'; motivo = decidida.motivo; motivoPedido = decidida.motivo;
+      marcar('fora_do_fluxo');
       // No Híbrido a mensagem foi reivindicada aqui: volta intacta para a camada operacional seguir como antes.
       if (e.fase === 'hibrido') await atualizarConversa(db, e.conversaId, devolver(e)).catch(() => undefined);
       return 'ignorada';
     }
     const decisao: Exclude<DecisaoConsulta, { acao: 'ignorar' }> = decidida;
+    if (decisao.acao === 'responder') { marcar('cliente_identificado'); marcar('conferida'); }
+    motivoPedido = decisao.acao === 'responder' ? undefined : decisao.motivo;
     processos = decisao.acao === 'responder' ? decisao.citados.length : 0;
     const controle = atual.agenteAna?.controleHumanoEm;
     const responsavelPadrao = configSecretaria.encaminhamento.responsavel || 'Fernando';
     const nomeFila = decisao.nome ?? '';
+    const encs: EncaminhamentoConsulta[] = decisao.acao === 'pedir_cpf' ? [] : decisao.encaminhamentos;
+    // Resposta ao CPF: a fila recebe o pedido original (nunca o CPF digitado; no máximo mascarado).
+    const textoPedido = respostaCpf ? (atual.mensagens.find(m => m.id === espera?.mensagemId)?.texto ?? textoSemCpf(e.texto)) : e.texto;
     const pendencias = (c: Conversa, aviso?: { estado: 'enviado' | 'nao_enviado' | 'incerto'; mensagemId: string; idExterno?: string | undefined }) =>
-      decisao.encaminhamentos.reduce((x, enc) => registrarPendenciaConsulta(x, { conversaId: e.conversaId, mensagemId: e.mensagemId, texto: e.texto, nomeCliente: nomeFila, telefone: e.telefone, responsavelPadrao, ...(aviso ? { aviso } : {}) }, enc, agora), c);
+      encs.reduce((x, enc) => registrarPendenciaConsulta(x, { conversaId: e.conversaId, mensagemId: e.mensagemId, texto: textoPedido, nomeCliente: nomeFila, telefone: e.telefone, responsavelPadrao, ...(aviso ? { aviso } : {}) }, enc, agora), c);
 
     // Modo revisão: resposta com dado do processo vai para a aprovação da revisora (pedido AND-xxxx de sempre).
     if (modo === 'revisao' && decisao.acao === 'responder' && decisao.contemDadoProcessual) {
@@ -306,10 +420,11 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
         identificadoPor: 'telefone principal único no ProJuris, conferido no cadastro atual (consulta automática em revisão)',
         processos: fatos, textoProposto: decisao.texto, hash: await hashTexto(decisao.texto), rascunhoPadrao: false, status: 'pendente', criadoEm: agora.toISOString(), lembretesEm: [],
       };
-      await atualizarConversa(db, e.conversaId, c => registrarResultadoConsulta(pendencias({ ...c, agenteAna: { ...c.agenteAna, pedidosProcesso: [...(c.agenteAna?.pedidosProcesso ?? []), pedido], proximoPasso: 'Notícia processual aguardando revisão.' } }), {
+      const ate = tirarEtapas();
+      await atualizarConversa(db, e.conversaId, c => registrarEtapas(registrarResultadoConsulta(pendencias({ ...c, agenteAna: { ...c.agenteAna, pedidosProcesso: [...(c.agenteAna?.pedidosProcesso ?? []), pedido], proximoPasso: 'Notícia processual aguardando revisão.' } }), {
         mensagemId: e.mensagemId, turnoIds: e.turnoIds, resultado: `revisao_${decisao.tipo}`, processos, destinos: destinos(decisao), respondida: false,
         ...(decisao.selecao && typeof decisao.selecao === 'object' ? { selecao: { ...decisao.selecao, pedidoCodigo: codigo } } : decisao.selecao === 'limpar' ? { selecao: 'limpar' as const } : {}),
-      }, agora));
+      }, agora), e.mensagemId, [...ate, { estado: 'em_revisao', em: new Date().toISOString() }], { origem }));
       if (process.env['REVISORA_WHATSAPP']) {
         const { enviarTextoRevisora } = await import('../canais/ultramsg');
         const r = await enviarTextoRevisora(mensagemRevisora(pedido)).catch(() => ({ ok: false }));
@@ -328,12 +443,19 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
     // Encaminhamento repetido (mesma mensagem curta já é a última do escritório): só atualiza a fila, sem repetir.
     if (decisao.acao === 'encaminhar' && ultimaMensagemEscritorio(await lerConversa(db, e.conversaId), CANAL)?.texto === texto) {
       const motivoRepetido = decisao.motivo;
-      await atualizarConversa(db, e.conversaId, c => registrarResultadoConsulta(pendencias({ ...c, mensagens: c.mensagens.map(concluir([e.mensagemId, ...e.turnoIds])) }), { mensagemId: e.mensagemId, turnoIds: e.turnoIds, resultado: 'encaminhamento_atualizado', motivo: motivoRepetido, processos: 0, destinos: destinos(decisao), respondida: false }, agora));
+      const ate = tirarEtapas();
+      await atualizarConversa(db, e.conversaId, c => {
+        let x: Conversa = registrarResultadoConsulta(pendencias({ ...c, mensagens: c.mensagens.map(concluir([e.mensagemId, ...e.turnoIds])) }), { mensagemId: e.mensagemId, turnoIds: e.turnoIds, resultado: 'encaminhamento_atualizado', motivo: motivoRepetido, processos: 0, destinos: destinos(decisao), respondida: false }, agora);
+        if (decisao.encerrarEsperaCpf) x = comEstadoConsulta(x, s => ({ ...s, aguardandoCpf: undefined }));
+        return registrarEtapas(x, e.mensagemId, [...ate, { estado: 'encaminhada', em: new Date().toISOString() }], { motivo: motivoRepetido, origem });
+      });
       resultado = 'encaminhamento_atualizado'; motivo = [motivoRepetido, decisao.detalhe].filter(Boolean).join(' · ');
       return 'tratada';
     }
+    marcar('enviando');
     const env = await enviar(db, e, texto, controle, perm.hibrido);
     const resposta = env.estado === 'enviado' ? newMessage(texto, { autor: AUTOR, canal: CANAL, idExterno: env.idExterno, respostaAnaDe: env.origem, status: 'enviada' }) : undefined;
+    const ate = [...tirarEtapas(), { estado: estadoFinal(decisao, env.estado), em: new Date().toISOString() }];
     await atualizarConversa(db, e.conversaId, c => {
       const ids = [e.mensagemId, ...e.turnoIds, ...(env.estado === 'enviado' ? [env.origem] : [])];
       let x: Conversa = { ...c, agenteAna: { ...c.agenteAna, envioAna: undefined, ...(resposta ? { apresentado: true } : {}) }, mensagens: c.mensagens.map(concluir(ids, env.estado === 'incerto' ? 'incerta' : 'concluida')) };
@@ -342,27 +464,39 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
       if (env.estado !== 'enviado') {
         x = registrarAviso(x, { id: `consulta-processual:${env.estado}:${e.mensagemId}`, tipo: 'projuris', prioridade: true, criadoEm: agora.toISOString(), texto: env.estado === 'incerto' ? 'Resposta da consulta processual sem confirmação do WhatsApp: conferir no aparelho antes de reenviar.' : 'Consulta processual pronta, mas não enviada porque a conversa mudou (equipe assumiu ou chegou outra mensagem). Conferir antes de responder.', ...(env.estado === 'nao_enviado' ? { textoPronto: texto } : {}) });
       }
+      // Falha na consulta (ProJuris fora, lento ou resposta inválida): aviso prioritário, além da pendência do Fernando.
+      if (decisao.acao === 'encaminhar' && decisao.motivo === 'falha_consulta') {
+        x = registrarAviso(x, { id: `consulta-processual:falha:${e.mensagemId}`, tipo: 'projuris', prioridade: true, criadoEm: agora.toISOString(), texto: 'Consulta processual não concluída (ProJuris indisponível, lento ou com resposta inválida). O pedido está na fila do Fernando; conferir o processo e responder ao cliente.' });
+      }
+      // Confirmação segura: o CPF pedido fica aguardando (24 h); a resposta é conferida só contra estes cadastros.
+      if (env.estado === 'enviado' && decisao.acao === 'pedir_cpf') x = comEstadoConsulta(x, s => ({ ...s, aguardandoCpf: { mensagemId: e.mensagemId, desde: agora.toISOString(), codigos: decisao.codigos, motivo: decisao.motivo } }));
+      if (decisao.acao === 'encaminhar' && decisao.encerrarEsperaCpf) x = comEstadoConsulta(x, s => ({ ...s, aguardandoCpf: undefined }));
+      // CPF conferido num único cadastro: vínculo PENDENTE (sênior/admin confirma; nenhum dado do processo antes).
+      if (decisao.acao === 'encaminhar' && decisao.vinculo && x.agenteAna?.vinculoProjuris?.status !== 'confirmado') x = { ...x, agenteAna: { ...x.agenteAna, vinculoProjuris: decisao.vinculo, proximoPasso: 'Equipe: confirmar vínculo do cliente no ProJuris.' } };
       const selecaoGravada = decisao.acao === 'responder' ? decisao.selecao : undefined;
       x = registrarResultadoConsulta(x, {
         mensagemId: e.mensagemId, turnoIds: [...e.turnoIds, ...(env.estado === 'enviado' ? [env.origem] : [])],
-        resultado: env.estado === 'enviado' ? (decisao.acao === 'responder' ? decisao.tipo : 'encaminhada') : env.estado,
-        motivo: decisao.acao === 'encaminhar' ? decisao.motivo : undefined, processos, destinos: destinos(decisao),
+        resultado: env.estado === 'enviado' ? (decisao.acao === 'responder' ? decisao.tipo : decisao.acao === 'pedir_cpf' ? 'pedir_cpf' : 'encaminhada') : env.estado,
+        motivo: decisao.acao !== 'responder' ? decisao.motivo : undefined, processos, destinos: destinos(decisao),
         respondida: env.estado === 'enviado' && decisao.acao === 'responder' && decisao.tipo !== 'selecao_invalida',
         ...(env.estado === 'enviado' && decisao.acao === 'responder' ? { informados: decisao.informados } : {}),
         ...(env.estado === 'enviado' && selecaoGravada ? { selecao: typeof selecaoGravada === 'object' ? { ...selecaoGravada, listaMensagemId: resposta!.id } : selecaoGravada } : {}),
       }, agora);
       // Escolha consumida: os campos da lista antiga (fluxo com revisão) também deixam de valer.
       if (env.estado === 'enviado' && selecaoGravada === 'limpar') x = { ...x, agenteAna: { ...x.agenteAna, aguardandoAssuntoProcesso: false, processosOferecidos: undefined } };
-      return x;
+      return registrarEtapas(x, e.mensagemId, ate, { motivo: motivoPedido ?? (env.estado === 'nao_enviado' ? env.motivo : undefined), origem });
     });
-    resultado = env.estado === 'enviado' ? (decisao.acao === 'responder' ? decisao.tipo : 'encaminhada') : env.estado;
+    resultado = env.estado === 'enviado' ? (decisao.acao === 'responder' ? decisao.tipo : decisao.acao === 'pedir_cpf' ? 'pedir_cpf' : 'encaminhada') : env.estado;
     // O log diz a etapa e o tipo da falha (ex.: "falha_consulta · identificacao:tempo"), sem dado pessoal.
-    motivo = decisao.acao === 'encaminhar' ? [decisao.motivo, decisao.detalhe].filter(Boolean).join(' · ') : env.estado === 'nao_enviado' ? env.motivo : '';
+    motivo = decisao.acao !== 'responder' ? [decisao.motivo, decisao.acao === 'encaminhar' ? decisao.detalhe : undefined].filter(Boolean).join(' · ') : env.estado === 'nao_enviado' ? env.motivo : '';
     return 'tratada';
   } finally {
-    await atualizarConversa(db, e.conversaId, c => liberarConsulta(c, e.mensagemId)).catch(() => undefined);
+    // Etapas que ainda não foram gravadas (ex.: fora do fluxo, revisão em conferência ou erro) vão com a liberação.
+    const resto = tirarEtapas();
+    if (resultado === 'erro') resto.push({ estado: 'pendente_resolucao', em: new Date().toISOString() });
+    await atualizarConversa(db, e.conversaId, c => registrarEtapas(liberarConsulta(c, e.mensagemId), e.mensagemId, resto, { motivo: motivoPedido ?? (resultado === 'erro' ? 'erro_inesperado' : undefined), origem })).catch(() => undefined);
     if (resultado !== 'ignorada' || motivo) {
-      await auditar(db, `${resultado}${motivo ? ` · ${motivo}` : ''} · ${processos} processo(s) · modo ${modo}`, resultado === 'incerto' || resultado === 'erro' ? 'erro' : resultado === 'nao_enviado' ? 'bloqueado' : 'sucesso');
+      await auditar(db, `${resultado}${motivo ? ` · ${motivo}` : ''} · ${processos} processo(s) · modo ${modo}${origem === 'recuperacao' ? ' · recuperacao' : ''}`, resultado === 'incerto' || resultado === 'erro' ? 'erro' : resultado === 'nao_enviado' ? 'bloqueado' : 'sucesso');
       console.log(JSON.stringify({ evento: 'anne_consulta_processual', conversa: e.conversaId, fase: e.fase, resultado, motivo: motivo.split(':')[0], processos, ms: Date.now() - inicio }));
     }
   }
