@@ -6,6 +6,7 @@ import { deadlineState, localDay } from '@/lib/dashboard';
 import { dataHoraCurta } from '@/lib/atendimento';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { CabecalhoBloco } from './shared';
 
 // Topo do Painel (redesenho de 03/12/2026, estrutura do Studio Admin, MIT): a fila "O que fazer hoje" vem primeiro; ao
 // lado, "Hoje no escritório" com os seis números do dia, cada um levando à tela onde se resolve; embaixo, a agenda num
@@ -89,19 +90,6 @@ function GrupoTarefas({ titulo, tarefas, urgente = false, limite }: { titulo: st
           {todas ? 'Mostrar menos' : `Ver todas as ${tarefas.length} tarefas`}
         </button>
       )}
-    </div>
-  );
-}
-
-/** Cabeçalho de bloco do Painel: título de seção com ícone à esquerda e um complemento à direita. */
-function CabecalhoBloco({ id, icone: Icone, titulo, children }: { id: string; icone: LucideIcon; titulo: string; children?: ReactNode }) {
-  return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2">
-      <h2 id={id} className="section-title flex items-center gap-2">
-        <Icone aria-hidden className="size-4 text-primary" />
-        {titulo}
-      </h2>
-      {children}
     </div>
   );
 }

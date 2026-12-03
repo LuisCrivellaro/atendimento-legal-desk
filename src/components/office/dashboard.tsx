@@ -3,7 +3,7 @@ import { Assessor } from './assessor';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useServerFn } from '@tanstack/react-start';
-import { RefreshCw, Search, ArrowUpRight, ChevronRight, X } from 'lucide-react';
+import { RefreshCw, Search, ArrowUpRight, ChevronRight } from 'lucide-react';
 import { SkeletonPagina } from '@/components/skeletons';
 import { officeDashboard } from '@/lib/office.functions';
 import { deadlineState, localDay } from '@/lib/dashboard';
@@ -11,7 +11,7 @@ import { PIPELINE } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { PageHeader, paginaClasse } from './shared';
+import { ChipsFiltro, PageHeader, paginaClasse, type ChipFiltro } from './shared';
 import { CabecalhoOrdenavel } from '@/components/ui/cabecalho-ordenavel';
 import { Route as AuthRoute } from '@/routes/_authenticated/route';
 import { cn } from '@/lib/utils';
@@ -54,7 +54,7 @@ export function DashboardPage(){
     status!=='all'&&{id:'status',rotulo:`Status: ${PIPELINE[Number(status)]??status}`,limpar:()=>setStatus('all')},
     owner!=='all'&&{id:'responsavel',rotulo:`Responsável: ${owner}`,limpar:()=>setOwner('all')},
     filter!=='all'&&{id:'prioridade',rotulo:PRIORIDADES[filter]??filter,limpar:()=>setFilter('all')},
-  ].filter((x):x is {id:string;rotulo:string;limpar:()=>void}=>!!x);
+  ].filter((x):x is ChipFiltro=>!!x);
   const algumFiltro=chips.length>0||search!=='';
   const limparFiltros=()=>{setSearch('');setStatus('all');setOwner('all');setFilter('all');};
   return <div className={paginaClasse}><PageHeader title="Painel de casos" descricao={<>{query.data&&<span className="font-medium text-foreground">Olá, {nome}. </span>}{hoje}</>}><span className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{query.data?.entireOffice?'Escritório inteiro':'Meus casos'}</span> · {query.data?`atualizado às ${new Date(query.data.updatedAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`:'—'}</span><Button size="icon" variant="outline" aria-label="Atualizar painel" title="Atualizar painel" disabled={query.isFetching} onClick={()=>query.refetch()}><RefreshCw className={query.isFetching?'animate-spin':''}/></Button></PageHeader>
@@ -82,10 +82,7 @@ export function DashboardPage(){
     <Select value={filter} onValueChange={setFilter}><SelectTrigger aria-label="Filtrar prioridade" className="w-full sm:w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Todas as prioridades</SelectItem><SelectItem value="pending">Com pendências</SelectItem><SelectItem value="due">Vencidos / hoje</SelectItem></SelectContent></Select>
     <p role="status" className="ml-auto text-2xs tabular-nums text-muted-foreground">{visible.length===cases.length?`${cases.length} casos`:`${visible.length} de ${cases.length} casos`}</p>
    </div>
-   {algumFiltro&&<div className="flex flex-wrap items-center gap-1.5 border-b bg-surface-subtle px-3 py-2">
-    {chips.map(ch=><span key={ch.id} className="inline-flex h-7 items-center gap-0.5 rounded-md border bg-card pl-2 pr-0.5 text-2xs font-medium"><span>{ch.rotulo}</span><button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 cursor-pointer place-items-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button></span>)}
-    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-2xs text-primary" onClick={limparFiltros}>Limpar filtros</Button>
-   </div>}
+   <ChipsFiltro chips={chips} ativo={algumFiltro} limparTudo={limparFiltros}/>
    <div className="overflow-x-auto"><table className="tabela-dados min-w-[820px]"><thead><tr><CabecalhoOrdenavel rotulo="Cliente / responsável" dica="Ordenar por cliente (A–Z)" ativo={ordem?.col==='cliente'} direcao={ordem?.dir??'ascending'} ordenar={()=>ordenarPor('cliente','ascending')}/><CabecalhoOrdenavel rotulo="Status" dica="Ordenar pela etapa do caso" ativo={ordem?.col==='status'} direcao={ordem?.dir??'ascending'} ordenar={()=>ordenarPor('status','ascending')}/><CabecalhoOrdenavel rotulo="Próximo prazo" dica="Ordenar pelo prazo mais próximo (sem prazo no fim)" ativo={ordem?.col==='prazo'} direcao={ordem?.dir??'ascending'} ordenar={()=>ordenarPor('prazo','ascending')}/><CabecalhoOrdenavel rotulo="Pendências" dica="Ordenar por quantidade de pendências" ativo={ordem?.col==='pendencias'} direcao={ordem?.dir??'descending'} ordenar={()=>ordenarPor('pendencias','descending')}/><th scope="col" className="w-12"><span className="sr-only">Ações</span></th></tr></thead><tbody>{ordenados.map(c=>{const deadline=[...c.prazos].sort((a,b)=>a.data.localeCompare(b.data))[0];return <tr key={c.id}><td className="max-w-64"><p className="font-medium">{c.nome}</p><p className="mt-0.5 text-2xs text-muted-foreground">{c.atendimento} · {c.responsavel}</p></td><td><p>{PIPELINE[c.pipeline]??c.etapa}</p><p className="mt-0.5 text-2xs text-muted-foreground">{c.fase||c.area||'—'}</p></td><td className="max-w-56">{deadline?<><p className={`tabular-nums ${deadline.data<=today?'font-medium text-destructive':'text-foreground'}`}>{deadline.data.split('-').reverse().join('/')} · {deadlineState(deadline.data,today)}</p><p className="mt-0.5 text-2xs text-muted-foreground">{deadline.texto}</p></>:<span className="text-muted-foreground">Sem prazo registrado</span>}</td><td className="max-w-64">{c.pendencias.length?<details className="group"><summary className="inline-flex h-5 cursor-pointer list-none items-center gap-1 rounded-md border border-pending-border bg-pending px-1.5 text-2xs font-medium text-pending-foreground transition-colors hover:bg-warning-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden="true" className="size-3 transition-transform duration-150 group-open:rotate-90"/>{c.pendencias.length} pendência(s)</summary><ul className="mt-2 list-disc space-y-1 pl-4 text-2xs leading-4">{c.pendencias.map((p,i)=><li key={i}>{p}</li>)}</ul></details>:<span className="text-success-soft-foreground">Sem pendências</span>}</td><td className="text-right">{c.mine&&<Button asChild variant="ghost" size="icon-sm" title="Abrir produção" aria-label={`Abrir caso ${c.nome}`}><Link to="/producao" search={{caseId:c.id}}><ArrowUpRight/></Link></Button>}</td></tr>;})}</tbody></table></div>
    {!visible.length&&<div className="border-t px-4 py-8 text-center"><p className="text-sm text-muted-foreground">Nenhum caso encontrado.</p>{algumFiltro&&<Button type="button" variant="link" size="sm" className="mt-1 h-auto p-0 text-xs" onClick={limparFiltros}>Limpar filtros</Button>}</div>}
   </div>
