@@ -35,6 +35,8 @@ export default defineConfig(async ({ command }) => {
     },
     define: { 'process.env': JSON.stringify({ LOVABLE_API_KEY: 'demo', SUPABASE_URL: 'http://demo.local', SUPABASE_PUBLISHABLE_KEY: 'demo', SUPABASE_SERVICE_ROLE_KEY: 'demo' }) },
     build: { outDir: here('dist'), emptyOutDir: true, chunkSizeWarningLimit: 10000 },
-    server: { port: 8090, host: '127.0.0.1', fs: { allow: [path.resolve(__dirname, '../..')] } },
+    // A segunda pasta cobre uma cópia em worktree (.claude/worktrees/…), cujos pacotes vêm do node_modules da pasta de
+    // onde o servidor foi aberto; sem ela o ícone do botão "Continue with Lovable" dava 403.
+    server: { port: 8090, host: '127.0.0.1', fs: { allow: [path.resolve(__dirname, '../..'), path.resolve(process.cwd(), 'node_modules')] } },
   };
 });
