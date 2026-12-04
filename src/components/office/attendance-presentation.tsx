@@ -8,7 +8,7 @@
 // imediata entre dicas vizinhas por 300 ms (`skipDelayDuration` do Radix). Comportamento do "Warm Tooltip" do React Bits
 // (https://reactbits.dev/micro/warm-tooltip, MIT + Commons Clause): só o comportamento, nenhum código copiado. Antes
 // cada dica criava o próprio provider e passar de um ícone para o vizinho esperava de novo.
-import { type ReactElement, type ReactNode } from 'react';
+import { useId, type ReactElement, type ReactNode } from 'react';
 import { RefreshCw, FolderOpen, Play, Upload, Check, ChevronRight, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,8 @@ import type { Conversa } from '@/lib/mock-data';
 import type { OfficeCase } from '@/lib/office';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { etiquetaConversa, etiquetasAcao, type EtiquetaAcao, type TipoCliente } from '@/lib/atendimento/intake-rules';
+import { ROTULO_ATENDIMENTO_INICIAL, alternarAtendimentoInicial, temAtendimentoInicial } from '@/lib/atendimento/contato-anne';
+import { Checkbox } from '@/components/ui/checkbox';
 import { AttendanceProjuris } from './attendance-projuris';
 import { ReturnTasks } from './return-tasks';
 import { AppointmentControls } from './appointment-controls';
@@ -83,6 +85,29 @@ export function AttendanceMenu({ open, onOpenChange, c, busy, primary, choose, i
   );
 }
 
+/**
+ * Etiqueta "Atendimento inicial" (contato-anne.ts): a Anne aplica ao marcar a consulta de um cliente novo; a equipe
+ * tira ou põe aqui. Fica só no MANAGER ADV (o UltraMsg não aplica etiquetas do WhatsApp Business).
+ */
+function EtiquetaAtendimentoInicial({ c, busy, update }: { c: Conversa; busy: boolean; update: (fn: (c: Conversa) => Conversa) => Promise<unknown> }) {
+  const id = useId();
+  const e = c.atendimentoInicial;
+  const consulta = e?.consulta ? formatarHorarioCliente(e.consulta) : '';
+  const origem = !e ? 'A Anne aplica quando marca a consulta de um cliente novo.'
+    : !e.ativa ? `Retirada pela equipe em ${dataHoraCurta(e.em)}; a Anne não aplica de novo.`
+    : e.origem === 'anne' ? `Aplicada pela Anne ao marcar a consulta${consulta ? `: ${consulta}` : ''}.`
+    : `Aplicada pela equipe em ${dataHoraCurta(e.em)}.`;
+  return (
+    <div className="flex items-start gap-2.5">
+      <Checkbox id={id} checked={temAtendimentoInicial(c)} disabled={busy} aria-describedby={`${id}-origem`} className="mt-0.5" onCheckedChange={v => { void update(x => alternarAtendimentoInicial(x, v === true)); }} />
+      <div className="min-w-0 space-y-0.5">
+        <label htmlFor={id} className="block cursor-pointer text-sm font-medium leading-5">{ROTULO_ATENDIMENTO_INICIAL}</label>
+        <p id={`${id}-origem`} className="text-xs text-muted-foreground">{origem} Vale só no MANAGER ADV; no WhatsApp do celular a etiqueta continua manual.</p>
+      </div>
+    </div>
+  );
+}
+
 export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSummary, busy, jobs, updateContract, initialTab = 'cliente', work, loadingRecords, recordsError, refreshRecords }: {
   c: Conversa; nomeExibicao?: string; update: (fn: (c: Conversa) => Conversa) => Promise<unknown>; summary: string; refreshSummary: () => void;
   busy: boolean; jobs: ReturnType<typeof programmed>; updateContract: () => void; initialTab?: string;
@@ -109,7 +134,11 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
             <section className="px-4 py-4">
               <dl aria-label="Dados do cliente" className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 text-sm">
                 <dt className="text-xs text-muted-foreground">Nome</dt>
-                <dd className="font-medium">{nomeExibicao ?? c.nome}</dd>
+                <dd className="font-medium">
+                  {nomeExibicao ?? c.nome}
+                  {/* Nome vindo do que o próprio cliente escreveu (contato-anne.ts): a origem fica dita. */}
+                  {c.nomeInformado && nomeExibicao === c.nomeInformado.nome && <span className="block text-xs font-normal text-muted-foreground">Informado pelo cliente na conversa</span>}
+                </dd>
                 <dt className="text-xs text-muted-foreground">CPF</dt>
                 <dd className="tabular-nums"><TextoCopiavel valor={c.cpf} rotulo="CPF" /></dd>
                 <dt className="text-xs text-muted-foreground">Telefone</dt>
@@ -172,6 +201,7 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
                   <SelectContent>{Object.entries(etiquetasAcao).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
                 </Select>
               </label>
+              <EtiquetaAtendimentoInicial c={c} busy={busy} update={update} />
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">Carteira de agendamento</span>
                 <Select value={c.tipoClienteAgenda ?? c.agenteAna?.tipoCliente ?? 'desconhecido'} onValueChange={v => update(x => ({ ...x, tipoClienteAgenda: v as TipoCliente, agenteAna: { ...x.agenteAna, horariosTeste: [], agendaReal: false } }))}>

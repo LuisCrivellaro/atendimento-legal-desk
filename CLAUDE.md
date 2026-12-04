@@ -163,6 +163,20 @@ Clientes que perguntavam pelo processo ficavam sem resposta, inclusive no Híbri
 - Status em 03/12/2026: testado localmente (38 cenários novos, suíte completa verde, build ok), **não publicado**,
   não testado contra o ProJuris nem o WhatsApp reais.
 
+## Nome do cliente e etiqueta "Atendimento inicial" (04/12/2026)
+
+Pedido da equipe: a Anne troca o nome do contato pelo nome que o cliente manda e põe a etiqueta "Atendimento inicial"
+quando ele marca consulta. Registro em `docs/ANNE_NOME_ETIQUETA_2026-12-04.md`; regra técnica no fim de
+`src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- O UltraMsg não salva nem renomeia contatos e não aplica etiquetas do WhatsApp Business: nome e etiqueta ficam no
+  MANAGER ADV (`contato-anne.ts`); no celular continuam manuais. Nada pode dizer que o contato do celular foi alterado.
+- `nomeInformado` só vem de texto do cliente validado pelo servidor (`validarNome`), nunca do modelo; na tela fica
+  abaixo da agenda do celular e do ProJuris e acima do perfil do WhatsApp. O nome do caso (`conversa.nome`) não muda.
+- A etiqueta é aplicada uma vez, no salvamento do recibo da reserva da Anne, só para cliente novo; a equipe tira ou põe
+  na ficha, e a Anne não reaplica depois disso.
+- Status em 04/12/2026: testado localmente (suíte completa verde, build ok), **não publicado**; duas decisões da equipe
+  no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

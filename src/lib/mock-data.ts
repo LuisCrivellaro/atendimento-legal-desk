@@ -38,6 +38,10 @@ export interface Processo { cnj: string; vara: string; status: string; homologad
 export interface DocItem { id?: string | undefined; nome: string; recebido: boolean }
 export interface Conversa {
   nomePerfilWhatsApp?: string | undefined;
+  /** Nome que o próprio cliente escreveu na conversa (servidor, `contato-anne.ts`); só nomeia a conversa na tela. */
+  nomeInformado?: import('./atendimento/contato-anne').NomeInformado | undefined;
+  /** Etiqueta "Atendimento inicial": a Anne aplica ao marcar consulta de cliente novo; a equipe tira ou põe. */
+  atendimentoInicial?: import('./atendimento/contato-anne').EtiquetaAtendimentoInicial | undefined;
   tarefasRetorno?: import('./atendimento/ana-contexto').TarefaRetorno[] | undefined;
   /** Avisos operacionais para a equipe (Atendimento e Assessor); nunca vão ao cliente. */
   avisosEquipe?: import('./atendimento/avisos-equipe').AvisoEquipe[] | undefined;

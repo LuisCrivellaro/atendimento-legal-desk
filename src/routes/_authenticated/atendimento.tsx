@@ -30,7 +30,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { consultaCasos, salvarCaso } from '@/lib/casos';
 import { createClientCase } from '@/lib/clients.functions';
 import { toast } from 'sonner';
-import { Search, Paperclip, Send, Video, Sparkles, Loader2, Zap, ListChecks, ArrowRight, X, MoreHorizontal, ChevronDown, ShieldAlert, Settings2, ListFilter, MessageSquare, PanelRight, PanelRightClose, AlertTriangle, PauseCircle, Banknote, CheckCircle2, Check, Signpost } from 'lucide-react';
+import { Search, Paperclip, Send, Video, Sparkles, Loader2, Zap, ListChecks, ArrowRight, X, MoreHorizontal, ChevronDown, ShieldAlert, Settings2, ListFilter, MessageSquare, PanelRight, PanelRightClose, AlertTriangle, PauseCircle, Banknote, CheckCircle2, Check, Signpost, CalendarCheck } from 'lucide-react';
 import { AlcaLargura } from '@/components/ui/resizable';
 import { modoEfetivo } from '@/lib/atendimento/secretaria/modos';
 import { Input } from '@/components/ui/input';
@@ -79,6 +79,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Progress } from '@/components/ui/progress';
 import { Hint, AttendanceMenu, AttendanceDetails, ProvedorDicas } from '@/components/office/attendance-presentation';
 import { etiquetaConversa, etiquetasAcao, type EtiquetaAcao } from '@/lib/atendimento/intake-rules';
+import { ROTULO_ATENDIMENTO_INICIAL, temAtendimentoInicial } from '@/lib/atendimento/contato-anne';
 import { ChatMessages, ClienteAvatar } from '@/components/office/chat-messages';
 import { ProcessReviews, VinculoPendente } from '@/components/office/process-reviews';
 import { CentroAvisos } from '@/components/office/centro-avisos';
@@ -91,6 +92,8 @@ export const Route=createFileRoute('/_authenticated/atendimento')({head:()=>({me
 const etapaCor:Record<Etapa,string>={inicial:'bg-muted-foreground',documentos:'bg-primary',ativo:'bg-chart-5'};
 // Rótulos das etiquetas de filtro ativo (os mesmos textos das opções do botão de filtros).
 const ROTULO_ETAPA:Record<string,string>={inicial:'Inicial',documentos:'Documentos',ativo:'Ativos'};
+// Valor do filtro de etiqueta para "Atendimento inicial" (não é etiqueta da ação AC/RT; pode coexistir com ela).
+const FILTRO_INICIAL='atendimento_inicial';
 // Centro de avisos: "Notícias processuais" aparece para sênior/admin mesmo sem pedido; só conta com pedido a revisar ou erro.
 const contaComoAviso=(faixa:Element)=>faixa.getAttribute('aria-label')!=='Revisão de notícias processuais'||!!faixa.querySelector('button,[role="alert"]');
 // Escolha do painel de detalhes (só preferência de tela; navegação privada ou armazenamento bloqueado não quebram nada).
@@ -101,10 +104,14 @@ const LARGURAS={lista:{chave:'atendimento-largura-lista',variavel:'--lista-w'},p
 const larguraGuardada=(chave:string)=>{const n=Number(lerPreferencia(chave));return Number.isFinite(n)&&n>0?n:null;};
 // Popover, menu, seleção ou janela abertos: o Esc é deles antes de fechar a conversa.
 const SOBREPOSICAO_ABERTA='[role="dialog"],[role="alertdialog"],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[data-radix-popper-content-wrapper]';
+// Etiqueta "Atendimento inicial" na linha da conversa (contato-anne.ts): mesmo desenho das etiquetas AC/RT.
+function SeloAtendimentoInicial(){
+ return <span className="inline-flex h-4 min-w-0 shrink items-center gap-1 rounded-sm border border-turquoise-200 bg-turquoise-50 px-1 font-semibold leading-none text-turquoise-700" title="Etiqueta Atendimento inicial"><CalendarCheck aria-hidden className="!size-3"/><span className="truncate">{ROTULO_ATENDIMENTO_INICIAL}</span></span>;
+}
 // Linha da lista memorizada: só redesenha quando a própria conversa muda (o cache preserva a referência das demais),
 // quando é selecionada ou a cada minuto (cor do tempo de espera).
 const ItemConversa=memo(function ItemConversa({c,nome,foto,selecionada,userId,trecho,onOpen}:{c:Conversa;nome:string;foto?:string|undefined;selecionada:boolean;userId:string;trecho?:string|undefined;minuto:number;onOpen:(c:Conversa)=>void}){
- const minutes=waitingMinutes(c);const tone=waitTone(minutes);const last=ultimaMensagem(c.mensagens);const time=horaMensagem(last??{});const naoLidas=unread(c);const aguarda=needsReply(c);const etiqueta=etiquetaConversa(c);
+ const minutes=waitingMinutes(c);const tone=waitTone(minutes);const last=ultimaMensagem(c.mensagens);const time=horaMensagem(last??{});const naoLidas=unread(c);const aguarda=needsReply(c);const etiqueta=etiquetaConversa(c);const inicial=temAtendimentoInicial(c);
  return (
   <button
    type="button"
@@ -126,8 +133,11 @@ const ItemConversa=memo(function ItemConversa({c,nome,foto,selecionada,userId,tr
      {naoLidas>0&&<span aria-label={`${naoLidas} não lidas`} className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-2xs font-semibold leading-none tabular-nums text-primary-foreground">{naoLidas}</span>}
     </span>
     <span className="flex h-4 items-center gap-1.5 text-2xs leading-4 text-muted-foreground">
-     <span aria-hidden className={cn('size-2 shrink-0 rounded-full',etapaCor[c.etapa])}/>
-     <span className="truncate">{etapaLabel[c.etapa]}</span>
+     {/* Etiqueta "Atendimento inicial" (consulta marcada): na etapa inicial ela toma o lugar do texto da etapa, que
+         diria a mesma coisa; nas outras etapas aparece ao lado. */}
+     {inicial&&c.etapa==='inicial'
+      ?<SeloAtendimentoInicial/>
+      :<><span aria-hidden className={cn('size-2 shrink-0 rounded-full',etapaCor[c.etapa])}/><span className="truncate">{etapaLabel[c.etapa]}</span>{inicial&&<SeloAtendimentoInicial/>}</>}
      {etiqueta!=='sem'&&<span className={cn('ml-auto inline-flex h-4 shrink-0 items-center rounded-sm border px-1 font-semibold leading-none',etiqueta==='AC'?'border-info-border bg-info-soft text-info-soft-foreground':'border-success-border bg-success-soft text-success-soft-foreground')} title={etiquetasAcao[etiqueta]}>{etiqueta}</span>}
     </span>
    </span>
@@ -196,7 +206,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  const o=useOffice();const modoPadrao=o.state?.automations?.modoIA??defaultAutomations.modoIA;
  const filtrosAtivos=[stageFilter!=='todas',labelFilter!=='todas',respFilter!=='todos'].filter(Boolean).length;
  const limparFiltros=()=>{setStageFilter('todas');setLabelFilter('todas');setRespFilter('todos');};
- const {visible,trechos}=useMemo(()=>{const trechos=new Map<string,string>();const naFila=new Set(filaAdvogado.map(c=>c.id));const visible=list.filter(c=>{if(stageFilter!=='todas'&&c.etapa!==stageFilter)return false;if(labelFilter!=='todas'&&etiquetaConversa(c)!==labelFilter)return false;if(respFilter==='advogado'&&!naFila.has(c.id))return false;if(respFilter==='anne'||respFilter==='equipe'){const anne=modoEfetivo(c,modoPadrao).modo==='automatico';if(anne!==(respFilter==='anne'))return false;}const r=buscarNaConversa(c,busca,nomeVisivel(c));if(r.trecho)trechos.set(c.id,r.trecho);return r.combina;});return {visible,trechos};},[list,filaAdvogado,respFilter,stageFilter,labelFilter,busca,agenda,nomes,modoPadrao]);
+ const {visible,trechos}=useMemo(()=>{const trechos=new Map<string,string>();const naFila=new Set(filaAdvogado.map(c=>c.id));const visible=list.filter(c=>{if(stageFilter!=='todas'&&c.etapa!==stageFilter)return false;if(labelFilter!=='todas'&&(labelFilter===FILTRO_INICIAL?!temAtendimentoInicial(c):etiquetaConversa(c)!==labelFilter))return false;if(respFilter==='advogado'&&!naFila.has(c.id))return false;if(respFilter==='anne'||respFilter==='equipe'){const anne=modoEfetivo(c,modoPadrao).modo==='automatico';if(anne!==(respFilter==='anne'))return false;}const r=buscarNaConversa(c,busca,nomeVisivel(c));if(r.trecho)trechos.set(c.id,r.trecho);return r.combina;});return {visible,trechos};},[list,filaAdvogado,respFilter,stageFilter,labelFilter,busca,agenda,nomes,modoPadrao]);
  const openRef=useRef(open);openRef.current=open;const abrir=useCallback((c:Conversa)=>openRef.current(c),[]);
  // Atalhos: Ctrl+K busca; Alt+↓/Alt+↑ próxima/anterior conversa da lista; Esc fecha a conversa só depois do resto:
  // popover, menu ou janela aberta fecham primeiro, a busca com texto é limpa primeiro e campo com texto não fecha nada.
@@ -213,7 +223,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  // Filtros ativos como etiquetas removíveis embaixo da busca: cada uma limpa só o próprio filtro (os filtros continuam
  // sendo os do botão de filtros; nada de abas nem de listas separadas).
  const rotuloResponsavel:Record<string,string>={anne:'Anne (automático)',equipe:'Equipe (híbrido ou humano)',advogado:`${nomeAdvogado} · aguardando retorno`};
- const chipsFiltro:ChipFiltro[]=[...(stageFilter!=='todas'?[{id:'etapa',rotulo:`Etapa: ${ROTULO_ETAPA[stageFilter]??stageFilter}`,limpar:()=>setStageFilter('todas')}]:[]),...(labelFilter!=='todas'?[{id:'etiqueta',rotulo:`Etiqueta: ${etiquetasAcao[labelFilter as EtiquetaAcao]??labelFilter}`,limpar:()=>setLabelFilter('todas')}]:[]),...(respFilter!=='todos'?[{id:'responsavel',rotulo:`Responsável: ${rotuloResponsavel[respFilter]??respFilter}`,limpar:()=>setRespFilter('todos')}]:[])];
+ const chipsFiltro:ChipFiltro[]=[...(stageFilter!=='todas'?[{id:'etapa',rotulo:`Etapa: ${ROTULO_ETAPA[stageFilter]??stageFilter}`,limpar:()=>setStageFilter('todas')}]:[]),...(labelFilter!=='todas'?[{id:'etiqueta',rotulo:`Etiqueta: ${labelFilter===FILTRO_INICIAL?ROTULO_ATENDIMENTO_INICIAL:etiquetasAcao[labelFilter as EtiquetaAcao]??labelFilter}`,limpar:()=>setLabelFilter('todas')}]:[]),...(respFilter!=='todos'?[{id:'responsavel',rotulo:`Responsável: ${rotuloResponsavel[respFilter]??respFilter}`,limpar:()=>setRespFilter('todos')}]:[])];
  return (
   <ProvedorDicas>
    <div ref={workspaceRef} className={cn('attendance-workspace',!selected&&'attendance-sem-conversa')}>
@@ -241,7 +251,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
          <label className="block space-y-1 text-xs font-medium text-muted-foreground">Etiqueta
           <Select value={labelFilter} onValueChange={setLabelFilter}>
            <SelectTrigger aria-label="Filtrar etiqueta" className="h-9 w-full text-sm font-normal text-foreground"><SelectValue/></SelectTrigger>
-           <SelectContent><SelectItem value="todas">Todas as etiquetas</SelectItem>{Object.entries(etiquetasAcao).map(([key,label])=><SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+           <SelectContent><SelectItem value="todas">Todas as etiquetas</SelectItem>{Object.entries(etiquetasAcao).map(([key,label])=><SelectItem key={key} value={key}>{label}</SelectItem>)}<SelectItem value={FILTRO_INICIAL}>{ROTULO_ATENDIMENTO_INICIAL}</SelectItem></SelectContent>
           </Select>
          </label>
          <label className="block space-y-1 text-xs font-medium text-muted-foreground">Responsável

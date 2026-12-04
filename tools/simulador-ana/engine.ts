@@ -13,7 +13,8 @@ import type { Conversa } from '@/lib/mock-data';
 import { newMessage, chosenSlot, formatarHorarioCliente } from '@/lib/atendimento';
 import { pedidoInformacoesConsultaAna, aceiteConsultaAna } from '@/lib/atendimento/ana-rules';
 import { escolherReservaAna, idReservaCalendar, intervaloLivre, type ReservaCalendar } from '@/lib/atendimento/calendar-booking';
-import { saudacaoClienteNovo, saudacaoInicialAna, pediuNomeInicialAna,nomePrimeiroContatoAna, nomeParaHorarioPendenteAna, aplicarRegrasAna, expedienteAna, mensagemSemResposta, aceitarRespostaAna, respostaAgendaTeste, priorizarAgendamentoAna, PEDIDO_NOME_AGENDA_ANA, type AnaResult } from '@/lib/atendimento/ana-rules';
+import { saudacaoClienteNovo, saudacaoInicialAna, pediuNomeInicialAna,nomePrimeiroContatoAna, nomeParaHorarioPendenteAna, aplicarRegrasAna, expedienteAna, mensagemSemResposta, aceitarRespostaAna, respostaAgendaTeste, priorizarAgendamentoAna, PEDIDO_NOME_AGENDA_ANA, validarNome, type AnaResult } from '@/lib/atendimento/ana-rules';
+import { aplicarAtendimentoInicialAnne, registrarNomeInformado } from '@/lib/atendimento/contato-anne';
 import { contextoPersistente, nomeConhecido, apresentacaoNome, atendimentoIniciado, cobraRetorno, registrarRetorno, resultadoRetorno, semReintroducao } from '@/lib/atendimento/ana-contexto';
 // Mesmo turno do cliente e mesmo estado do agendamento da produção (30/11/2026).
 import { inserirRespostaAna, instanteMensagem, turnoAnteriorDoCliente, turnoDoCliente } from '@/lib/atendimento/turno-cliente';
@@ -378,6 +379,8 @@ export class SimuladorAna {
       const podeNome = aguardaNome || !!escolhaTurno;
       const respostaNome=introducao||nomeDoTurno(textosTurno,t=>nomePrimeiroContatoAna(t,previous)||(podeNome?nomeParaHorarioPendenteAna(t):''));
       if(respostaNome&&!raw.dados_coletados.nome.trim())raw.dados_coletados.nome=respostaNome;
+      // Nome escrito pelo cliente, validado (nunca o do modelo): nomeia a conversa na lista, como em produção.
+      const nomeCliente = respostaNome ? validarNome(respostaNome) : '';
       const nomeComEscolha = !!respostaNome && !!escolhaTurno && (!aguardaNome || trocouEscolha);
       // Com escolha pendente, o nome recebido conclui o agendamento: nunca transferir para a equipe nesse passo.
       if (permiteAgenda && !cobranca && !retomada && respostaNome && (aguardaNome || nomeComEscolha) && !pedidoHumano(texto)) { raw.intencao = 'agendamento'; raw.encaminhar_humano = false; bloqueada = false; }
@@ -474,7 +477,7 @@ export class SimuladorAna {
         const base=cobranca?registrarRetorno(current,canal,messageId,'simulador-responsavel'):current;
         const novoPendente = horarioPendente ?? (aceitouPendente ? c.agenteAna?.horarioPendente : mantida.horario);
         const novoDesde = horarioPendente ? new Date().toISOString() : aceitouPendente ? c.agenteAna?.horarioPendenteDesde : mantida.desde;
-        return registrarFluxoAgendamento({ ...base, ...(rel.situacao==='ativo'&&identificacao.tipo==='unico'?{tipoClienteAgenda:'cadastrado' as const}:{}), ...(current.etiquetaAcao || etiqueta === 'sem' ? {} : { etiquetaAcao: etiqueta }), agenteAna: { ...current.agenteAna, ...(gerenciar && alteracao === 'remarcar' && current.agenteAna?.reservaCalendar ? { alteracaoConsulta: 'remarcar' as const, autorizacaoRemarcacao: { eventoId: current.agenteAna.reservaCalendar.id, inicio: current.agenteAna.reservaCalendar.inicio, contato: telefone, expira: new Date(Date.now() + 30 * 60000).toISOString() } } : {}), tipoCliente, telefone, horarioPendente: novoPendente, horarioPendenteDesde: novoPendente ? novoDesde : undefined, ...(horarioPendente ? { horariosTeste: [horarioPendente], agendaReal: true } : {}), ...(agenda && agendaReal ? { horariosTeste: agenda.slots, agendaReal } : {}), resultado: r, dados: { ...(current.agenteAna?.dados ?? { nome: '', cpf: '', assunto: '', email: '' }), ...Object.fromEntries(Object.entries(r.dados_coletados).filter(([, v]) => v)) }, humano: r.encaminhar_humano, urgente: r.urgente || current.agenteAna?.urgente || false, motivo: r.motivo_aprovacao, proximoPasso: r.proximo_passo, erro: undefined }, iaRetida: r.acao === 'rascunho' ? r.mensagem : current.iaRetida } as Conversa, motivoFluxo, new Date(), turnoCliente.ids.length, estadoAgendamento(c, agoraTurno).etapa);
+        return registrarFluxoAgendamento(registrarNomeInformado({ ...base, ...(rel.situacao==='ativo'&&identificacao.tipo==='unico'?{tipoClienteAgenda:'cadastrado' as const}:{}), ...(current.etiquetaAcao || etiqueta === 'sem' ? {} : { etiquetaAcao: etiqueta }), agenteAna: { ...current.agenteAna, ...(gerenciar && alteracao === 'remarcar' && current.agenteAna?.reservaCalendar ? { alteracaoConsulta: 'remarcar' as const, autorizacaoRemarcacao: { eventoId: current.agenteAna.reservaCalendar.id, inicio: current.agenteAna.reservaCalendar.inicio, contato: telefone, expira: new Date(Date.now() + 30 * 60000).toISOString() } } : {}), tipoCliente, telefone, horarioPendente: novoPendente, horarioPendenteDesde: novoPendente ? novoDesde : undefined, ...(horarioPendente ? { horariosTeste: [horarioPendente], agendaReal: true } : {}), ...(agenda && agendaReal ? { horariosTeste: agenda.slots, agendaReal } : {}), resultado: r, dados: { ...(current.agenteAna?.dados ?? { nome: '', cpf: '', assunto: '', email: '' }), ...Object.fromEntries(Object.entries(r.dados_coletados).filter(([, v]) => v)) }, humano: r.encaminhar_humano, urgente: r.urgente || current.agenteAna?.urgente || false, motivo: r.motivo_aprovacao, proximoPasso: r.proximo_passo, erro: undefined }, iaRetida: r.acao === 'rascunho' ? r.mensagem : current.iaRetida } as Conversa, nomeCliente, messageId), motivoFluxo, new Date(), turnoCliente.ids.length, estadoAgendamento(c, agoraTurno).etapa);
       });
       if (!accepted) return;
       if (resposta40) this.atualizar(x => registrarRespostaConfirmacao40(x, resposta40));
@@ -520,7 +523,7 @@ export class SimuladorAna {
               modeloUsado = marcaModelo(agendado);
               r.mensagem = agendado.texto;
               r.proximo_passo = 'Consulta reservada automaticamente no Google Calendar.';
-              this.atualizar(x => registrarFluxoAgendamento({ ...x, consultaAgendada: reserva.inicio, horariosOfertados: [], agenteAna: { ...x.agenteAna, operacaoConsulta: undefined, reservaCalendar: reserva, alteracaoConsulta: undefined, autorizacaoRemarcacao: undefined, horariosTeste: [], horarioPendente: undefined, horarioPendenteDesde: undefined, consultaTeste: undefined, resultado: r, proximoPasso: r.proximo_passo } }, 'reserva'));
+              this.atualizar(x => registrarFluxoAgendamento(aplicarAtendimentoInicialAnne({ ...x, consultaAgendada: reserva.inicio, horariosOfertados: [], agenteAna: { ...x.agenteAna, operacaoConsulta: undefined, reservaCalendar: reserva, alteracaoConsulta: undefined, autorizacaoRemarcacao: undefined, horariosTeste: [], horarioPendente: undefined, horarioPendenteDesde: undefined, consultaTeste: undefined, resultado: r, proximoPasso: r.proximo_passo } }, reserva, cliente.tipo), 'reserva'));
             } catch (error) {
               log(`Falha na reserva: ${(error as Error).message}`);
               // Horário bloqueado por instrução operacional depois de oferecido: novas opções conferidas (igual à produção).

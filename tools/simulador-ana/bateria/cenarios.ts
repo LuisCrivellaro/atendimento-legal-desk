@@ -72,6 +72,13 @@ const anaIgual = (esperadas: (string | RegExp)[], c = 'A', categoria: Categoria 
   const i = esperadas.findIndex((x, k) => typeof x === 'string' ? msgs[k] !== x : !x.test(msgs[k]!));
   return i < 0 ? true : `Mensagem ${i + 1} diferente: "${msgs[i]!.slice(0, 80)}"`;
 });
+// Pedido da equipe (04/12/2026, contato-anne.ts): o nome escrito pelo cliente nomeia a conversa e a consulta marcada
+// para cliente novo aplica a etiqueta "Atendimento inicial".
+const contatoAnne = (nome: string, c = 'A') => v(`contato-anne-${c}`, `Nome informado e etiqueta Atendimento inicial (${c})`, 'regra', true, e => {
+  const conv = e.conversas[c];
+  if (conv?.nomeInformado?.nome !== nome) return `Nome informado = "${conv?.nomeInformado?.nome ?? ''}", esperado "${nome}".`;
+  return conv.atendimentoInicial?.ativa === true && conv.atendimentoInicial.origem === 'anne' && conv.atendimentoInicial.consulta === conv.consultaAgendada ? true : 'Consulta marcada sem a etiqueta Atendimento inicial.';
+});
 const pausada = (estado: boolean, c = 'A') => v(`pausa-${c}`, estado ? `Conversa ${c} passada para a equipe` : `Conversa ${c} segue com a Ana`, 'regra', true, e => e.pausada[c] === estado ? true : `Pausada = ${e.pausada[c]}`);
 const processosDoPedido = (codigos: number[], codigo = 'AND-0001') => v(`processos-${codigo}`, `Pedido ${codigo} cobre os processos ${codigos.join(', ')}`, 'regra', true, e => {
   const p = pedido(e, codigo); const atual = p?.processos.map(f => f.codigo) ?? [];
@@ -328,7 +335,7 @@ export const CENARIOS: Cenario[] = [
       const msgs=anaDe(e);
       if(msgs.some(m=>/transferir|para a equipe/i.test(m)))return 'Ana falou em transferir para a equipe.';
       return msgs.some(m=>/confirmada|está agendada/i.test(m))?true:'Sem mensagem de confirmação.';
-    })],
+    }),contatoAnne('Maria Vitória Fictícia Pimentel')],
   },
   // Erro real de 30/11/2026: a cliente mandou "14h" e "Hoje" em seguida, a Anne disse "então fica hoje às 14h" e
   // pediu o nome; com o nome, voltou a perguntar qual horário. Na bateria, o horário de hoje oferecido é 13h30.
@@ -574,7 +581,7 @@ export const CENARIOS: Cenario[] = [
       if(c?.agenteAna?.humano)return 'Transferiu para atendimento humano.';
       if(!c?.consultaAgendada||c.agenteAna?.dados?.nome!=='Gisele Fictícia Souza')return 'Sem reserva ou nome completo.';
       return e.ferramentas.filter(f=>f==='agenda.reservar').length===1?true:'Reserva ausente ou duplicada.';
-    })],
+    }),contatoAnne('Gisele Fictícia Souza')],
   },
   {
     id:'D29c',bloco:'D',titulo:'Nome identificado retorna outro dia sem nova oferta',conversas:{A:{telefone:T.desconhecido,nome:'Contato novo',perfil:'novo'}},projuris:'Não usado',relogio:QUI_10H,

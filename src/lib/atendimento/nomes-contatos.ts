@@ -26,9 +26,12 @@ export function indexarNomesContatos(lista: ContatoUltraNome[]) {
   }
   return { contatos, ambiguos };
 }
-/** Explicit internal names (including the reviewed ProJuris label) are intentional aliases. */
-export function nomeContatoExibido(c: { nome: string; telefone: string; nomePerfilWhatsApp?: string | undefined }, contato?: NomeContatoWhatsApp, nomeProjuris?: string) {
-  return limparNomeContato(contato?.interno) || limparNomeContato(contato?.agenda) || limparNomeContato(nomeProjuris) || limparNomeContato(contato?.perfil) || limparNomeContato(c.nomePerfilWhatsApp) || limparNomeContato(c.nome) || c.telefone;
+/**
+ * Explicit internal names (including the reviewed ProJuris label) are intentional aliases. The name the client typed
+ * (`nomeInformado`, contato-anne.ts) comes after the phone book and ProJuris and before the WhatsApp profile name.
+ */
+export function nomeContatoExibido(c: { nome: string; telefone: string; nomePerfilWhatsApp?: string | undefined; nomeInformado?: { nome: string } | undefined }, contato?: NomeContatoWhatsApp, nomeProjuris?: string) {
+  return limparNomeContato(contato?.interno) || limparNomeContato(contato?.agenda) || limparNomeContato(nomeProjuris) || limparNomeContato(c.nomeInformado?.nome) || limparNomeContato(contato?.perfil) || limparNomeContato(c.nomePerfilWhatsApp) || limparNomeContato(c.nome) || c.telefone;
 }
 export function mesclarNomesAgenda(anterior: AgendaWhatsApp | undefined, novos: Record<string, NomeContatoWhatsApp>, em: string, ambiguos: number): AgendaWhatsApp {
   const contatos = { ...anterior?.contatos };
