@@ -3,6 +3,13 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 06/12/2026: quadro "Ajustes" dos avisos operacionais
+
+Em Treinamento de IA → Avisos operacionais, os campos do quadro "Ajustes" da prévia (título, categoria, validade,
+bloqueio) ficavam espremidos numa faixa estreita à direita, com os rótulos sobrepostos. Agora ficam abaixo do título
+"Ajustes", em duas colunas a partir de 640px e numa coluna no celular. Só layout: campos, regras e textos não mudaram.
+Conferido na demo local em 1280, 768 e 375px; **não publicado**.
+
 ## 03/12/2026: cor institucional Teal Ocean
 
 A cor institucional mudou do turquesa (`#00C9CB`, ação em `#017F80`) para a paleta Teal Ocean. Só cor: layout,

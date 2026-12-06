@@ -255,7 +255,8 @@ export function InstrucoesOperacionais({ onPendenteChange }: { onPendenteChange?
                   </div>
                   <fieldset className="min-w-0 border-t pt-4">
                     <legend className="float-left mb-3 w-full text-sm font-semibold">Ajustes</legend>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    {/* clear-both: a grade abre contexto de bloco próprio e, sem ele, ia para o lado da legenda flutuante (largura 0). */}
+                    <div className="clear-both grid gap-3 sm:grid-cols-2">
                       <label className={campoClasse}>Título<Input value={ajustes.titulo} onChange={e => set({ titulo: e.target.value })} /></label>
                       <label className={campoClasse}>Categoria
                         <select className={campoSelect} value={ajustes.categoria} onChange={e => set({ categoria: e.target.value })}>
