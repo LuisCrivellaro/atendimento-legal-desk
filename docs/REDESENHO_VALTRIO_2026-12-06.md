@@ -3,8 +3,8 @@
 Branch `feat/visual-valtrio` (worktree `.claude/worktrees/valtrio`), a partir de `84ef55d`. Rodada visual seguinte à do Studio Admin: a
 interface aprovada no Váltrio ADV (repositório `ValtrioADV-OG`, `apps/site`, tela de referência `/sistema`) foi
 convertida para o MANAGER ADV com a maior fidelidade possível. O Váltrio entrou só com o visual; dados, regras,
-servidor e integrações continuam os do MANAGER ADV. Commitado na branch e enviado ao GitHub em 06/12/2026, a pedido
-da equipe; **não está na `main` nem publicado** (o Lovable acompanha a `main`).
+servidor e integrações continuam os do MANAGER ADV. Levado à `main` em 06/12/2026, a pedido da equipe, para aparecer
+no Lovable; **ainda não publicado** (o site no ar só muda com Publish/Update).
 
 ## Limites que valeram em toda a rodada
 

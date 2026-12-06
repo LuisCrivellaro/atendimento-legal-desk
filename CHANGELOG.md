@@ -7,7 +7,7 @@ indicado.
 
 A interface aprovada no Váltrio ADV foi aplicada ao sistema inteiro, convertida para a paleta Teal Ocean e com a marca
 MANAGER ADV. Só visual: nenhuma página, ação, regra, permissão, rotina da Anne ou integração mudou. Na branch
-`feat/visual-valtrio` (enviada ao GitHub), testado na demo local, **fora da `main` e não publicado**. Detalhes,
+`feat/visual-valtrio`, levada à `main` a pedido da equipe; testado na demo local, **não publicado**. Detalhes,
 decisões pendentes da Dra. e testes em `docs/REDESENHO_VALTRIO_2026-12-06.md`; matriz em `docs/FUNCTIONAL_INVENTORY.md`.
 
 | Onde | Antes | Depois |

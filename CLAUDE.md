@@ -182,7 +182,7 @@ quando ele marca consulta. Registro em `docs/ANNE_NOME_ETIQUETA_2026-12-04.md`; 
 Rodada visual seguinte à do Studio Admin, pedida pela equipe: a interface aprovada no Váltrio ADV (`ValtrioADV-OG`, `apps/site`, tela
 `/sistema`) aplicada ao MANAGER ADV, só visual. Registro em `docs/REDESENHO_VALTRIO_2026-12-06.md`, matriz em
 `docs/FUNCTIONAL_INVENTORY.md`, tokens em `docs/IDENTIDADE_VISUAL.md` e padrões em `docs/DESIGN_SYSTEM.md` (seção
-"Camada do Váltrio ADV", que prevalece sobre as regras de tamanho acima quando a rodada estiver na `main`). Valem daqui
+"Camada do Váltrio ADV", que prevalece sobre as regras de tamanho acima). Valem daqui
 em diante:
 - Classes do Váltrio em `src/styles/valtrio.css` (prefixo `sx-`); cores só pelos tokens `--sx-*`, que apontam para a
   escala Teal Ocean. Nada do nome, da logo ou dos dados de demonstração do Váltrio entra no sistema.
@@ -191,8 +191,8 @@ em diante:
 - Grade que depende da largura do conteúdo responde à coluna (container query), não à janela; coluna de grade com
   `minmax(0, 1fr)`.
 - Status em 06/12/2026: na branch `feat/visual-valtrio` (worktree `.claude/worktrees/valtrio`), testado na demo local
-  (tipos, 1692 testes e build ok), commitado e enviado ao GitHub nessa branch; **fora da `main` e não publicado**;
-  decisões de apresentação pendentes da Dra. no fim do registro.
+  (tipos, 1692 testes e build ok), na `main` a pedido da equipe para aparecer no Lovable, **não publicado**; decisões
+  de apresentação pendentes da Dra. no fim do registro.
 
 ## Identidade visual (obrigatória)
 
