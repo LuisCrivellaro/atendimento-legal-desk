@@ -55,7 +55,7 @@ const TabsList = React.forwardRef<
       ref={juntarRef}
       data-indicador={indicador && pos ? "" : undefined}
       className={cn(
-        "group/abas relative inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+        "group/abas relative inline-flex h-auto min-h-11 items-center justify-center gap-0.5 rounded-lg border border-[var(--sx-line)] bg-[var(--sx-canvas)] p-1 text-[var(--sx-ink-2)]",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ const TabsList = React.forwardRef<
       {indicador && pos && (
         <span
           aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-md bg-card shadow-xs transition-[transform,width,height] duration-[var(--motion-base)] ease-[var(--ease-out)]"
+          className="pointer-events-none absolute left-0 top-0 rounded-sm bg-primary shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--primary)_90%,transparent)] transition-[transform,width,height] duration-500 ease-[var(--ease-out)]"
           style={{ transform: `translate(${pos.x}px, ${pos.y}px)`, width: pos.w, height: pos.h }}
         />
       )}
@@ -80,7 +80,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background cursor-pointer transition-[color,background-color,box-shadow] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs group-data-[indicador]/abas:data-[state=active]:bg-transparent group-data-[indicador]/abas:data-[state=active]:shadow-none",
+      "relative inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-xs font-medium ring-offset-background cursor-pointer transition-[color,background-color,box-shadow] duration-300 hover:text-foreground [&_svg]:size-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:bg-primary data-[state=active]:text-primary-foreground group-data-[indicador]/abas:data-[state=active]:bg-transparent group-data-[indicador]/abas:data-[state=active]:shadow-none",
       className,
     )}
     {...props}

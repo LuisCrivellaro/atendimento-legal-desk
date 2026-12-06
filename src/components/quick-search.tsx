@@ -4,7 +4,6 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Search, ArrowUpRight, Loader2, Keyboard, PanelLeft, UserRound } from 'lucide-react';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { useSidebar } from '@/components/ui/sidebar';
 import { AtalhosTeclado } from '@/components/atalhos-teclado';
@@ -61,19 +60,19 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
 
   return (
     <>
-      <Button
-        variant="outline"
+      {/* Campo de busca do Váltrio (sx-search): abre a paleta. Abaixo de 1024px, com o menu aberto, a trilha e o campo
+          não cabiam juntos (Andamentos processuais a 768px), então ali fica só o ícone. */}
+      <button
+        type="button"
         onClick={() => setOpen(true)}
-        // Campo com texto só a partir de 1024px: entre 768 e 1023px, com o menu aberto, a trilha e um campo de 240px não
-        // cabiam juntos e a página rolava na horizontal (Andamentos processuais a 768px). Abaixo disso, só o ícone.
-        className="size-8 shrink-0 justify-center border-border bg-surface-subtle px-0 font-normal text-muted-foreground shadow-none hover:border-border-strong hover:bg-card hover:text-foreground lg:h-8 lg:w-60 lg:justify-start lg:px-2.5 xl:w-72"
+        className="sx-search size-10 flex-none justify-center px-0 lg:h-[42px] lg:w-full lg:max-w-[440px] lg:flex-1 lg:justify-start lg:px-3"
         aria-label="Abrir busca rápida"
         aria-keyshortcuts={noAtendimento ? undefined : 'Control+K Meta+K'}
       >
-        <Search />
-        <span className="hidden min-w-0 flex-1 truncate text-left lg:inline">Buscar cliente, CPF, processo…</span>
-        {!noAtendimento && <span aria-hidden className="ml-2 hidden items-center gap-0.5 xl:inline-flex"><Kbd>{mod}</Kbd><Kbd>K</Kbd></span>}
-      </Button>
+        <Search aria-hidden className="size-4 flex-none" />
+        <span className="hidden min-w-0 flex-1 truncate lg:inline">Buscar cliente, CPF, processo…</span>
+        {!noAtendimento && <span aria-hidden className="hidden items-center gap-0.5 xl:inline-flex"><Kbd>{mod}</Kbd><Kbd>K</Kbd></span>}
+      </button>
       <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : fechar())}>
         <DialogContent className="top-[12vh] max-w-2xl translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2">
           <DialogTitle className="sr-only">Busca rápida</DialogTitle>

@@ -3,6 +3,21 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 06/12/2026: visual do Váltrio ADV no MANAGER ADV
+
+A interface aprovada no Váltrio ADV foi aplicada ao sistema inteiro, convertida para a paleta Teal Ocean e com a marca
+MANAGER ADV. Só visual: nenhuma página, ação, regra, permissão, rotina da Anne ou integração mudou. Na branch
+`feat/visual-valtrio` (enviada ao GitHub), testado na demo local, **fora da `main` e não publicado**. Detalhes,
+decisões pendentes da Dra. e testes em `docs/REDESENHO_VALTRIO_2026-12-06.md`; matriz em `docs/FUNCTIONAL_INVENTORY.md`.
+
+| Onde | Antes | Depois |
+|---|---|---|
+| Menu lateral | 232px, itens simples | 264px, degradê teal profundo, cartão do escritório, pílula que desliza até a página aberta, cartão com o estado real da Anne |
+| Barra superior | 48px: menu, trilha e busca | 67px: menu, trilha "CS Lawyers › página", busca maior e botão "Novo caso" (abre o cadastro de cliente e caso) |
+| Painel | "O que fazer hoje", agenda em abas, gráficos e tabela | Resumo do dia, filtro por etapa, quatro indicadores, Fila de trabalho (Quadro / Lista / Prazos), Carteira de casos e, na lateral, Hoje no escritório, Agenda, Atividade e Casos por etapa |
+| Atendimento | Três colunas coladas | Lista, conversa e painel do cliente em três cartões; mesma lista única, mesmos controles e avisos |
+| Todas as telas | Blocos de raio 10px, títulos em EB Garamond | Painéis de raio 20px, títulos em Inter, cabeçalho de página com ícone, abas com pílula, botões, campos, etiquetas, diálogos e avisos no padrão do Váltrio |
+
 ## 06/12/2026: quadro "Ajustes" dos avisos operacionais
 
 Em Treinamento de IA → Avisos operacionais, os campos do quadro "Ajustes" da prévia (título, categoria, validade,

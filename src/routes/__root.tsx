@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -31,7 +32,7 @@ function NotFoundComponent() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <MarcaDaPagina />
-        <p className="font-serif text-6xl font-semibold text-brand-strong">404</p>
+        <p className="text-6xl font-medium tracking-[-0.03em] text-brand-strong">404</p>
         <h1 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           O endereço não existe ou foi alterado. Volte ao painel para continuar.
@@ -140,6 +141,8 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  // Avisos no canto inferior direito, como no Váltrio; no Atendimento ficam em cima, para não cobrir o campo de mensagem.
+  const noAtendimento = useRouterState({ select: (s) => s.location.pathname === "/atendimento" });
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -153,7 +156,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
-      <Toaster richColors position="top-right" />
+      <Toaster position={noAtendimento ? "top-right" : "bottom-right"} />
       <ConfirmacaoHost />
     </QueryClientProvider>
   );

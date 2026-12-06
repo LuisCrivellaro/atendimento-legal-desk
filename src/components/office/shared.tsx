@@ -10,11 +10,21 @@ import { PIPELINE, type Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { SkeletonPagina } from '@/components/skeletons';
 import { FioEtapas } from './fio-etapas';
+import { NAVEGACAO } from '@/components/navegacao';
 export type Office = ReturnType<typeof useOffice>;
-// Cabeçalho de página: título de 24px (EB Garamond), descrição opcional em uma linha e ações à direita.
-export function PageHeader({title,descricao,children}:{title:string;descricao?:ReactNode;children?:ReactNode}) {return <header className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><div className="min-w-0"><h1 className="text-balance text-2xl font-semibold leading-tight">{title}</h1>{descricao&&<p className="mt-0.5 text-xs text-muted-foreground">{descricao}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</header>;}
-// Contêiner padrão das páginas: largura máxima de 1560px e margens de 16/24/32px conforme a largura da tela.
-export const paginaClasse = "mx-auto w-full max-w-[var(--page-max)] px-4 py-5 md:px-6 lg:px-8 lg:py-6";
+// Cabeçalho de página no formato do cabeçalho de módulo do Váltrio (sx-mod-head): ícone da página num quadrado de 46px,
+// título de 24–30px, uma linha de descrição e as ações à direita. O ícone vem de `navegacao.ts` pela rota atual (o mesmo
+// do menu); `icone` substitui quando a tela não é uma página do menu.
+export function PageHeader({title,descricao,icone,children}:{title:string;descricao?:ReactNode;icone?:LucideIcon;children?:ReactNode}) {
+  const path=useRouterState({select:s=>s.location.pathname});
+  const Icone=icone??iconeDaPagina(path);
+  return <header className="sx-mod-head mb-5">{Icone&&<span aria-hidden className="sx-mod-icon"><Icone className="size-[22px]"/></span>}<div className="sx-mod-texto"><h1 className="sx-mod-title text-balance">{title}</h1>{descricao&&<p className="sx-mod-lead">{descricao}</p>}</div>{children&&<div className="sx-mod-actions">{children}</div>}</header>;
+}
+function iconeDaPagina(path:string):LucideIcon|undefined {
+  return NAVEGACAO.flatMap(g=>g.items).filter(i=>i.url==='/'?path==='/':path===i.url||path.startsWith(`${i.url}/`)).sort((a,b)=>b.url.length-a.url.length)[0]?.icon;
+}
+// Contêiner das páginas, como o corpo do Váltrio (sx-body): 24px de margem (16px no celular) e até 1480px de conteúdo.
+export const paginaClasse = "w-full max-w-[var(--page-max)] p-4 sm:p-6";
 
 /**
  * Seletor do caso (refinamento de 01/12/2026): um só controle para buscar e escolher o caso, no lugar do campo de busca
@@ -76,7 +86,7 @@ export function OfficePage(props:OfficePageProps) {
       :!c?<Empty text="Nenhum caso disponível." dica="Os casos aparecem aqui depois do primeiro atendimento ou do cadastro em Clientes."/>
       :<>
         {/* Barra do caso, fixa sob o cabeçalho: qual caso está aberto e em que etapa ele está. Uma linha em telas largas. */}
-        <div data-barra-caso className="sticky top-[var(--header-h)] z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-2 backdrop-blur-sm md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+        <div data-barra-caso className="sx-barra-caso sticky top-[var(--header-h)] z-20 -mx-4 mb-5 px-4 py-2.5 sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
               <SeletorCaso casos={office.cases} atual={c} onChange={setId}/>
@@ -94,21 +104,21 @@ export function OfficePage(props:OfficePageProps) {
 }
 // Estado vazio: diz o que falta e, quando houver, o próximo passo (dica) ou a ação. `compacto` para dentro de listas e
 // superfícies (uma linha, sem moldura tracejada).
-export function Empty({text,dica,acao,compacto=false}:{text:string;dica?:ReactNode;acao?:ReactNode;compacto?:boolean}) {if(compacto)return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 py-2 text-sm text-muted-foreground"><span>{text}</span>{dica&&<span className="text-xs">{dica}</span>}{acao}</div>;return <div className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-6 text-center text-muted-foreground"><FolderOpen aria-hidden className="size-6 text-graphite-400"/><p className="text-sm">{text}</p>{dica&&<p className="max-w-md text-xs">{dica}</p>}{acao&&<div className="mt-1">{acao}</div>}</div>;}
+export function Empty({text,dica,acao,compacto=false}:{text:string;dica?:ReactNode;acao?:ReactNode;compacto?:boolean}) {if(compacto)return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 py-2 text-sm text-muted-foreground"><span>{text}</span>{dica&&<span className="text-xs">{dica}</span>}{acao}</div>;return <div className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--sx-line-strong)] px-4 py-6 text-center text-[var(--sx-muted)]"><span aria-hidden className="grid size-10 place-items-center rounded-xl bg-[var(--sx-tint)] text-[var(--sx-accent-ink)]"><FolderOpen className="size-5"/></span><p className="text-sm">{text}</p>{dica&&<p className="max-w-md text-xs">{dica}</p>}{acao&&<div className="mt-1">{acao}</div>}</div>;}
 export function Section({title,children,acoes}:{title:string;children:ReactNode;acoes?:ReactNode}) {return <section className="mb-6 min-w-0">{acoes?<div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="section-title">{title}</h2><div className="flex flex-wrap items-center gap-2">{acoes}</div></div>:<h2 className="section-title mb-3">{title}</h2>}{children}</section>;}
 
 /**
- * Cabeçalho de bloco (redesenho de 03/12/2026, cartão do Studio Admin, MIT): faixa de 48px com borda embaixo, título de
- * seção (15px) com ícone opcional, uma linha de descrição opcional e as ações à direita. `nivel` 3 para blocos dentro de
+ * Cabeçalho de bloco no formato dos painéis do Váltrio (sx-panel): sem borda embaixo, título de 16px com ícone opcional,
+ * uma linha de descrição opcional e as ações à direita (base: cartão do Studio Admin, MIT). `nivel` 3 para blocos dentro de
  * uma seção que já tem título h2.
  */
 export function CabecalhoBloco({id,icone:Icone,titulo,descricao,nivel=2,children}:{id?:string|undefined;icone?:LucideIcon|undefined;titulo:ReactNode;descricao?:ReactNode;nivel?:2|3|undefined;children?:ReactNode}) {
   const Titulo=nivel===3?'h3':'h2';
   return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2">
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pb-3 pt-4">
       <div className="min-w-0">
-        <Titulo id={id} className="section-title flex items-center gap-2">{Icone&&<Icone aria-hidden className="size-4 shrink-0 text-primary"/>}{titulo}</Titulo>
-        {descricao&&<p className="mt-0.5 text-2xs text-muted-foreground">{descricao}</p>}
+        <Titulo id={id} className="section-title flex items-center gap-2">{Icone&&<Icone aria-hidden className="size-4 shrink-0 text-[var(--sx-accent)]"/>}{titulo}</Titulo>
+        {descricao&&<p className="mt-0.5 text-xs text-[var(--sx-muted)]">{descricao}</p>}
       </div>
       {children&&<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -131,14 +141,14 @@ export type ChipFiltro={id:string;rotulo:string;limpar:()=>void};
  * chip tem o botão "Remover filtro …" de 24px. Não aparece quando não há filtro (`ativo` cobre a busca, que já se vê no
  * próprio campo e não vira chip).
  */
-export function ChipsFiltro({chips,ativo=chips.length>0,limparTudo}:{chips:ChipFiltro[];ativo?:boolean;limparTudo:()=>void}) {
+export function ChipsFiltro({chips,ativo=chips.length>0,limparTudo,className}:{chips:ChipFiltro[];ativo?:boolean;limparTudo:()=>void;className?:string}) {
   if(!ativo)return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b bg-surface-subtle px-3 py-2">
+    <div className={cn("flex flex-wrap items-center gap-1.5 px-5 pb-3",className)}>
       {chips.map(ch=>(
-        <span key={ch.id} className="inline-flex h-7 items-center gap-0.5 rounded-md border bg-card pl-2 pr-0.5 text-2xs font-medium">
+        <span key={ch.id} className="inline-flex h-7 items-center gap-0.5 rounded-lg bg-[var(--sx-tint)] pl-2.5 pr-0.5 text-2xs font-medium text-[var(--sx-accent-ink)]">
           <span>{ch.rotulo}</span>
-          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 cursor-pointer place-items-center rounded-sm text-muted-foreground outline-none transition-colors duration-[var(--motion-quick)] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
+          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 cursor-pointer place-items-center rounded-md text-[var(--sx-accent-ink)] outline-none transition-colors duration-[var(--motion-quick)] hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
         </span>
       ))}
       <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-2xs text-primary" onClick={limparTudo}>Limpar filtros</Button>

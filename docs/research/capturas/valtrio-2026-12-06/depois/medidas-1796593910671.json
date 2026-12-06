@@ -1,0 +1,12 @@
+[
+  {
+    "rota": "/aprovacoes",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 900,
+    "alturaMain": 833,
+    "h1": "Aprovações"
+  }
+]

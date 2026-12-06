@@ -118,7 +118,7 @@ const ItemConversa=memo(function ItemConversa({c,nome,foto,selecionada,userId,tr
    data-conversa={c.id}
    aria-current={selecionada||undefined}
    onClick={()=>onOpen(c)}
-   className={cn('flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-colors duration-[var(--motion-quick)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0',selecionada?'bg-muted ring-1 ring-inset ring-border-strong':'hover:bg-surface-subtle')}
+   className={cn('flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left outline-none transition-[background-color,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0',selecionada?'bg-[var(--sx-tint)] shadow-[inset_3px_0_0_var(--sx-accent)]':'hover:bg-[var(--sx-canvas)]')}
   >
    <ClienteAvatar nome={nome} foto={foto} className="size-10 text-xs"/>
    <span className="min-w-0 flex-1">
@@ -168,7 +168,7 @@ function Atendimento(){const {data,isLoading,error}=useQuery(consultaCasos);
   <div className="attendance-workspace attendance-sem-conversa">
    <div className="attendance-list flex min-h-0 flex-col border-r bg-card">
     <div className="attendance-list-topo flex shrink-0 flex-col border-b">
-     <div className="attendance-list-titulo flex h-14 shrink-0 items-center border-b px-4"><h1 className="text-xl font-semibold leading-none">Atendimento</h1></div>
+     <div className="attendance-list-titulo flex h-14 shrink-0 items-center border-b px-4"><h1 className="text-lg font-medium leading-none tracking-[-0.015em]">Atendimento</h1></div>
      <div className="attendance-list-busca px-3 py-2.5"><div aria-hidden="true" className="skeleton-brilho h-9"/></div>
     </div>
     <EsqueletoConversas/>
@@ -231,7 +231,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
      <div className="attendance-list-topo flex shrink-0 flex-col border-b">
       {/* Faixa de 56px, na mesma altura do cabeçalho da conversa e das abas do painel do cliente. */}
       <div className="attendance-list-titulo flex h-14 shrink-0 items-center gap-1 border-b px-4">
-       <h1 className="mr-auto text-xl font-semibold leading-none">Atendimento</h1>
+       <h1 className="mr-auto text-lg font-medium leading-none tracking-[-0.015em]">Atendimento</h1>
        <Popover>
         <Hint label={filtrosAtivos?`Filtros: ${filtrosAtivos===1?'1 ativo':`${filtrosAtivos} ativos`}`:'Filtrar por etapa, etiqueta ou responsável'}>
          <PopoverTrigger asChild>

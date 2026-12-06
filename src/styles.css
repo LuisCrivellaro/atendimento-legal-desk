@@ -1,6 +1,8 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* Camada visual do Váltrio ADV (06/12/2026), convertida para a paleta Teal Ocean: docs/REDESENHO_VALTRIO_2026-12-06.md */
+@import "./styles/valtrio.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -154,8 +156,10 @@
    * Estrutura (redesenho Studio Admin de 03/12/2026, docs/DESIGN_SYSTEM.md): menu de altura total, 232px aberto e 56px
    * recolhido; cabeçalho de 48px dentro da coluna do conteúdo (a marca e a pessoa conectada ficam no menu).
    */
-  --header-h: calc(3rem + env(safe-area-inset-top, 0px));
-  --page-max: 1560px;
+  /* Barra superior do Váltrio (sx-top): 12px + busca de 42px + 12px + borda. */
+  --header-h: calc(4.1875rem + env(safe-area-inset-top, 0px));
+  /* Corpo do Váltrio (sx-body): até 1480px úteis, alinhado à esquerda junto ao menu. */
+  --page-max: 1528px;
   /* Camadas: conteúdo fixo < cabeçalho < barra de navegação < sobreposições (diálogos, menus) < avisos. */
   --z-sticky: 20;
   --z-header: 30;
@@ -207,21 +211,50 @@
   --brand-strong: var(--turquoise-700);
   /* Teal profundo: painel do login (nome histórico do token mantido). */
   --petrol: var(--turquoise-950);
-  /* 10px: cartões, painéis e diálogos (rounded-lg); botões e campos 8px (rounded-md); etiquetas 6px (rounded-sm). */
-  --radius: 0.625rem;
-  /* Fundo da área de trabalho quase branco: as superfícies brancas se separam pela borda fina e por uma sombra curta. */
-  --background: var(--graphite-25);
-  --foreground: var(--graphite-900);
+  /*
+   * Raios do Váltrio (06/12/2026): 12px base (rounded-lg: cartões do quadro, campos de busca); botões e campos 10px
+   * (rounded-md); 8px (rounded-sm). Painéis 20px (--radius-painel), indicadores 18px, etiquetas 6px.
+   */
+  --radius: 0.75rem;
+  --radius-painel: 1.25rem;
+  --radius-indicador: 1.125rem;
+  /*
+   * Papéis do Váltrio ADV convertidos para o Teal Ocean (06/12/2026, docs/REDESENHO_VALTRIO_2026-12-06.md):
+   * canvas → graphite-50, ink (texto e superfícies escuras) → teal profundo, destaque → teal escuro, brilho sobre
+   * escuro → turquesa. Os dois tons mais profundos abaixo continuam o teal profundo para o fundo do menu e do resumo.
+   */
+  --sx-deep: #041F22;
+  --sx-night: #031719;
+  --sx-white: #FFFFFF;
+  --sx-canvas: var(--graphite-50);
+  --sx-ink: var(--turquoise-950);
+  --sx-ink-2: var(--turquoise-900);
+  --sx-muted: var(--graphite-600);
+  --sx-subtle: var(--graphite-400);
+  --sx-accent: var(--turquoise-700);
+  --sx-accent-ink: var(--turquoise-800);
+  --sx-mid: var(--turquoise-600);
+  --sx-glow: var(--turquoise-500);
+  --sx-soft: var(--turquoise-300);
+  --sx-pale: var(--turquoise-200);
+  --sx-tint: var(--turquoise-100);
+  --sx-tint-2: var(--turquoise-50);
+  --sx-line: var(--graphite-200);
+  --sx-line-strong: var(--graphite-300);
+  /* Fundo da área de trabalho (canvas do Váltrio): as superfícies brancas se separam pela borda fina. */
+  --background: var(--sx-canvas);
+  --foreground: var(--turquoise-950);
   --card: #FFFFFF;
-  --card-foreground: var(--graphite-900);
+  --card-foreground: var(--turquoise-950);
   --popover: #FFFFFF;
-  --popover-foreground: var(--graphite-900);
+  --popover-foreground: var(--turquoise-950);
   /* Teal escuro de ação (6,3:1 com texto branco); no hover, o teal profundo (14,9:1). */
   --primary: var(--turquoise-700);
   --primary-hover: var(--turquoise-950);
   --primary-foreground: #FFFFFF;
-  --secondary: var(--turquoise-50);
-  --secondary-foreground: var(--turquoise-900);
+  /* Botão suave do Váltrio (sx-btn-soft): fundo teal claro e texto teal. */
+  --secondary: var(--turquoise-100);
+  --secondary-foreground: var(--turquoise-800);
   --muted: var(--graphite-100);
   --muted-foreground: var(--graphite-600);
   --accent: var(--turquoise-50);
@@ -264,10 +297,10 @@
   --border: var(--graphite-200);
   /* Borda de botão contornado e divisórias que precisam aparecer um pouco mais. */
   --border-strong: var(--graphite-300);
-  /* Fundo de cabeçalho de tabela, linha em foco e faixas leves. */
-  --surface-subtle: var(--graphite-25);
-  /* Fundo atrás de diálogos: grafite translúcido, sem escurecer a tela inteira. */
-  --overlay: rgb(25 32 32 / 45%);
+  /* Linha em foco, hover de lista e faixas leves (canvas do Váltrio). */
+  --surface-subtle: var(--sx-canvas);
+  /* Fundo atrás de diálogos e do menu aberto no celular: teal profundo translúcido (scrim do Váltrio). */
+  --overlay: rgb(3 23 25 / 55%);
   /* Borda de campo com 3,6:1 sobre branco, para o campo ser identificável. */
   --input: #7D8989;
   --ring: var(--turquoise-700);
@@ -285,7 +318,8 @@
   --sidebar-foreground: #DBEDF0;
   --sidebar-primary: var(--turquoise-500);
   --sidebar-primary-foreground: var(--turquoise-950);
-  --sidebar-accent: #15383C;
+  /* Hover dos itens do menu do Váltrio: branco a 6% sobre o teal profundo. */
+  --sidebar-accent: rgb(255 255 255 / 6%);
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-border: #2B4346;
   --sidebar-ring: var(--turquoise-500);
@@ -371,10 +405,12 @@
 }
 
 @layer base {
-  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  /* EB Garamond fica para o título da página e dos diálogos (voz da marca); seções e blocos em Inter, que lê melhor em 15px. */
-  h1 { font-family: var(--font-serif); letter-spacing: -0.005em; }
-  h2, h3 { font-family: var(--font-sans); letter-spacing: -0.006em; }
+  body { font-family: var(--font-sans); font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  /* Títulos no padrão do Váltrio: Inter de peso médio com espaçamento negativo. EB Garamond fica só no nome
+     "MANAGER ADV" ao lado da logo (.brand-lockup), que é identidade (docs/IDENTIDADE_VISUAL.md). */
+  h1 { font-family: var(--font-sans); font-weight: 500; letter-spacing: -0.025em; }
+  h2, h3 { font-family: var(--font-sans); letter-spacing: -0.01em; }
+  h1, h2, h3 { text-wrap: balance; }
   :focus-visible { outline-color: var(--ring); }
   ::selection { background: var(--turquoise-200); color: var(--graphite-900); }
   /* O cabeçalho fixo não cobre o elemento focado nem o destino de uma âncora. */
@@ -394,13 +430,13 @@
   table { font-variant-numeric: tabular-nums; }
 }
 
-/* Título de seção: Inter 15px seminegrito, sem faixa nem régua (as faixas repetidas viravam "caixas dentro de caixas"). */
+/* Título de painel do Váltrio (sx-h2): Inter 16px de peso médio, sem faixa nem régua. */
 @utility section-title {
   font-family: var(--font-sans);
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: var(--text-md--line-height);
-  letter-spacing: -0.006em;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+  letter-spacing: -0.01em;
   color: var(--foreground);
 }
 
@@ -597,21 +633,29 @@
 /* ── Componentes de página (docs/DESIGN_SYSTEM.md) ──────────────────────────────────────────────
    Classes compartilhadas pelas telas que montam tabelas e indicadores com HTML próprio. */
 @layer components {
-  /* Superfície de bloco: branco, borda leve, raio de 8px, sem sombra. Um nível só: nada de superfície dentro de superfície. */
-  .superficie { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+  /* Superfície de bloco = painel do Váltrio (sx-panel): branco, borda de 1px, raio de 20px, sem sombra. */
+  .superficie { background: var(--card); border: 1px solid var(--sx-line); border-radius: var(--radius-painel); }
 
-  /* Tabela de dados: cabeçalho de 36px fixo na rolagem, linhas de ~36px, texto de 13px, números alinhados. */
+  /* Tabela de dados = tabela do Váltrio (sx-table): cabeçalho de 12px sem fundo, linhas com 12px de respiro, hover no
+     canvas e entrada escalonada das linhas. O cabeçalho continua fixo na rolagem (por isso o fundo branco). */
   .tabela-dados { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-xs); line-height: var(--text-xs--line-height); }
-  .tabela-dados th { position: sticky; top: 0; z-index: 1; height: 2.25rem; padding: 0 0.75rem; text-align: left; vertical-align: middle; font-size: var(--text-2xs); font-weight: 500; color: var(--muted-foreground); background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
-  .tabela-dados td { padding: 0.5rem 0.75rem; vertical-align: middle; border-bottom: 1px solid var(--graphite-100); }
-  .tabela-dados tbody tr { transition: background-color var(--motion-quick) var(--ease-out); }
-  .tabela-dados tbody tr:hover { background: var(--surface-subtle); }
+  .tabela-dados th { position: sticky; top: 0; z-index: 1; height: 2.5rem; padding: 0 0.75rem; text-align: left; vertical-align: middle; font-size: var(--text-2xs); font-weight: 500; color: var(--muted-foreground); background: var(--card); border-bottom: 1px solid var(--sx-line); white-space: nowrap; }
+  .tabela-dados td { padding: 0.75rem; vertical-align: middle; border-bottom: 1px solid var(--sx-line); }
+  .tabela-dados tbody tr { transition: background-color var(--motion-quick) var(--ease-out); animation: sx-card-in 500ms var(--ease-out) backwards; }
+  .tabela-dados tbody tr:nth-child(2) { animation-delay: 50ms; }
+  .tabela-dados tbody tr:nth-child(3) { animation-delay: 100ms; }
+  .tabela-dados tbody tr:nth-child(4) { animation-delay: 150ms; }
+  .tabela-dados tbody tr:nth-child(5) { animation-delay: 200ms; }
+  .tabela-dados tbody tr:nth-child(6) { animation-delay: 250ms; }
+  .tabela-dados tbody tr:nth-child(n+7) { animation-delay: 300ms; }
+  .tabela-dados tbody tr:hover { background: var(--sx-canvas); }
   .tabela-dados tbody tr:last-child td { border-bottom: 0; }
   .tabela-dados .num { text-align: right; }
 
-  /* Faixa de indicadores: números lado a lado com divisórias finas, sem um cartão para cada número. */
-  .faixa-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); overflow: hidden; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
-  .indicador { display: flex; min-width: 0; flex-direction: column; gap: 0.125rem; padding: 0.625rem 1rem; box-shadow: -1px 0 0 var(--graphite-100), 0 -1px 0 var(--graphite-100); }
-  .indicador-valor { font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--foreground); }
-  .indicador-rotulo { font-size: var(--text-2xs); line-height: var(--text-2xs--line-height); color: var(--muted-foreground); }
+  /* Faixa de indicadores = indicadores do Váltrio (sx-kpi): um cartão por número, que sobe no hover. */
+  .faixa-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+  .indicador { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 0.375rem; padding: 1rem; overflow: hidden; background: var(--card); border: 1px solid var(--sx-line); border-radius: var(--radius-indicador); transition: transform 400ms var(--ease-out), box-shadow 400ms ease; }
+  .indicador:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -24px color-mix(in srgb, var(--sx-ink) 45%, transparent); }
+  .indicador-valor { order: 2; font-size: 1.75rem; line-height: 1; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--foreground); }
+  .indicador-rotulo { order: 1; font-size: var(--text-xs); line-height: 1.35; color: var(--muted-foreground); }
 }

@@ -177,6 +177,23 @@ quando ele marca consulta. Registro em `docs/ANNE_NOME_ETIQUETA_2026-12-04.md`; 
 - Status em 04/12/2026: testado localmente (suíte completa verde, build ok), **não publicado**; duas decisões da equipe
   no fim do registro.
 
+## Front-end do Váltrio ADV (06/12/2026)
+
+Rodada visual seguinte à do Studio Admin, pedida pela equipe: a interface aprovada no Váltrio ADV (`ValtrioADV-OG`, `apps/site`, tela
+`/sistema`) aplicada ao MANAGER ADV, só visual. Registro em `docs/REDESENHO_VALTRIO_2026-12-06.md`, matriz em
+`docs/FUNCTIONAL_INVENTORY.md`, tokens em `docs/IDENTIDADE_VISUAL.md` e padrões em `docs/DESIGN_SYSTEM.md` (seção
+"Camada do Váltrio ADV", que prevalece sobre as regras de tamanho acima quando a rodada estiver na `main`). Valem daqui
+em diante:
+- Classes do Váltrio em `src/styles/valtrio.css` (prefixo `sx-`); cores só pelos tokens `--sx-*`, que apontam para a
+  escala Teal Ocean. Nada do nome, da logo ou dos dados de demonstração do Váltrio entra no sistema.
+- Componente do Váltrio sem dado real no MANAGER ADV não entra (sino, "Equipe online", minigráfico inventado). Atalho
+  novo só para função que já existe ("Novo caso" abre o cadastro de Clientes).
+- Grade que depende da largura do conteúdo responde à coluna (container query), não à janela; coluna de grade com
+  `minmax(0, 1fr)`.
+- Status em 06/12/2026: na branch `feat/visual-valtrio` (worktree `.claude/worktrees/valtrio`), testado na demo local
+  (tipos, 1692 testes e build ok), commitado e enviado ao GitHub nessa branch; **fora da `main` e não publicado**;
+  decisões de apresentação pendentes da Dra. no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

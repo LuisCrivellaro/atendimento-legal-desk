@@ -1,12 +1,41 @@
 # Design system do MANAGER ADV (implementado)
 
-Versão do redesenho completo de 27/11/2026, atualizada no refinamento de 01/12/2026 (`REFINAMENTO_UI_2026-12-01.md`). Tudo o que está aqui existe no código: tokens em `src/styles.css`,
+Versão do redesenho completo de 27/11/2026, atualizada no refinamento de 01/12/2026 (`REFINAMENTO_UI_2026-12-01.md`) e na camada do Váltrio ADV de 06/12/2026 (seção logo abaixo, que prevalece). Tudo o que está aqui existe no código: tokens em `src/styles.css`,
 componentes base em `src/components/ui/`, estrutura em `src/routes/_authenticated/route.tsx`,
 `src/components/app-sidebar.tsx` e `src/components/office/shared.tsx`. A pesquisa e as justificativas da Etapa 02
 estão em `research/DESIGN_SYSTEM.md`; as regras de marca, em `IDENTIDADE_VISUAL.md` (que prevalece).
 
 Regra geral: **nenhuma cor, tamanho ou sombra solta em componente**. Se faltar um valor, crie o token em
 `src/styles.css`, registre no `@theme inline` e documente aqui.
+
+## Camada do Váltrio ADV (06/12/2026), que prevalece sobre as seções abaixo
+
+Registro em `REDESENHO_VALTRIO_2026-12-06.md`; tokens e contraste em `IDENTIDADE_VISUAL.md` ("Camada do Váltrio ADV").
+As classes do Váltrio foram portadas com o prefixo original `sx-` para `src/styles/valtrio.css` (importado por
+`styles.css`); os componentes base em `src/components/ui/` foram ajustados para o mesmo visual.
+
+| Peça | Padrão |
+|---|---|
+| Cores | Papéis do Váltrio em tokens `--sx-*` (canvas, ink, muted, accent, accent-ink, glow, tint, line…), todos apontando para a escala Teal Ocean. Fundo da área de trabalho `--sx-canvas` (`graphite-50`) |
+| Tipografia | h1/h2/h3 em Inter de peso médio com espaçamento negativo. Título de página (`.sx-mod-title`) 24–30px; título de painel (`section-title`, `.sx-h2`) 16px/500; título de diálogo e gaveta 18px/500. EB Garamond só no nome "MANAGER ADV" (`.brand-lockup`). Mínimo de 12px mantido |
+| Raios | `--radius` 12px: `rounded-lg` 12px (cartões do quadro, busca), `rounded-md` 10px (botões e campos), `rounded-sm` 8px; `--radius-painel` 20px (painéis, `.superficie`, `Card`, diálogos); `--radius-indicador` 18px; etiquetas 6px |
+| Barra superior (`.sx-top`) | 67px (`--header-h`): botão do menu, trilha "CS Lawyers › página" (`TrilhaPagina`), busca de 42px (até 440px a partir de 1024px; abaixo, só o ícone) e "Novo caso" (`.sx-btn-accent`, 40px) |
+| Menu lateral | 264px aberto, 56px recolhido. Degradê de `--sidebar` a `--sx-deep` com brilho no topo; cartão do escritório; itens com pílula que desliza até a página aberta (medida pelos offsets); contagens em `.sx-nav-count`; cartão da Anne (`.sx-assistant`, estado real); pessoa e Sair no rodapé. No celular, gaveta à esquerda |
+| Corpo | `paginaClasse`: até `--page-max` 1528px, alinhado ao menu, `p-4 sm:p-6` |
+| Cabeçalho de página | `PageHeader` = `.sx-mod-head`: ícone da página (46px, `.sx-mod-icon`, lido de `navegacao.ts`), título, descrição (`.sx-mod-lead`) e ações à direita |
+| Painel (`.sx-panel`, `.superficie`) | Branco, borda `--sx-line`, raio de 20px, sem sombra; `CabecalhoBloco` sem régua, título de 16px e descrição em `--sx-muted` |
+| Botões | Principal com sombra no tom do destaque e `active:scale-[0.97]`; `outline` com borda `--sx-line-strong`; `secondary` em `--sx-tint` com texto `--sx-accent-ink`; `ghost` com hover `--sx-tint`. Alturas 32/36/40px |
+| `Badge` | 22px, raio 6px, sem borda; `default` em `--sx-tint` |
+| Campos | 36px, sem sombra, foco com anel de 4px a 15% |
+| `Tabs` | Lista de 44px em `--sx-canvas` com borda; aba ativa numa pílula em `--primary` que desliza (texto branco; contagens a 80% de branco) |
+| `Switch` | 24×42px, botão de 20px |
+| Diálogos e gavetas | Raio de 20px, borda `--sx-line`, sombra profunda em `--sx-night`; fundo `--overlay` teal profundo a 55% |
+| Avisos | `.sx-toast`: escuros, canto inferior direito (superior direito no Atendimento) |
+| Tabela (`.tabela-dados`) | Cabeçalho de 40px sem fundo, células com 12px, hover em `--sx-canvas`, entrada escalonada das linhas |
+| Indicadores | `.faixa-indicadores`/`.indicador` e `.sx-kpi`: um cartão por número (raio de 18px), sobe 3px no hover |
+| Painel (`dashboard.tsx` + `assessor.tsx`) | Resumo do dia (`.sx-hello`), filtro por etapa (`.sx-chips` com `usePilula`), quatro indicadores (`.sx-kpis`), Fila de trabalho em abas Quadro (`.sx-board`) / Lista / Prazos (`.sx-deadlines`), Carteira de casos; lateral com Hoje no escritório, Agenda (`.sx-agenda`), Atividade (`.sx-live`/`.sx-feed`) e Casos por etapa (`.sx-stage-bar`). Quadro, indicadores e gráficos respondem à largura da coluna (`container: principal`), não à da janela |
+| Atendimento | Lista, conversa e painel do cliente em três cartões com borda e raio de 20px, 16px entre eles (8px no celular); item aberto em `--sx-tint` com faixa de 3px em `--sx-accent`; conversa no formato do WhatsApp mantida |
+| Movimento | Entradas de 400–600ms com `--ease-out` (`data-enter`, `sx-card-in`), pílulas em 500ms; tudo vai ao estado final com `prefers-reduced-motion` |
 
 ## Princípios aplicados
 
@@ -64,16 +93,16 @@ Conversa do Atendimento: `--chat-wallpaper` (fundo creme sob o papel de parede),
 
 | Papel | Tamanho / peso | Classe |
 |---|---|---|
-| Título da página (h1) | 24px, EB Garamond 600 | `PageHeader` (`text-2xl font-semibold`) |
-| Título de diálogo | 20px, EB Garamond 600 | já no `DialogTitle`/`AlertDialogTitle`/`SheetTitle` |
+| Título da página (h1) | 24–30px, Inter 500 (desde 06/12/2026; antes EB Garamond 600 de 24px) | `PageHeader` (`.sx-mod-title`) |
+| Título de diálogo | 18px, Inter 500 (desde 06/12/2026) | já no `DialogTitle`/`AlertDialogTitle`/`SheetTitle` |
 | Título de seção (h2/h3) | 15px, Inter 600 | `section-title` ou `text-md font-semibold` |
 | Texto de leitura | 14px | `text-sm` |
 | Texto secundário, tabelas | 13px | `text-xs` |
 | Metadados, rótulos de tabela, etiquetas | 12px (mínimo) | `text-2xs` |
 | Número de destaque | 22px, 600, algarismos tabulares | `.indicador-valor` |
 
-h1 usa EB Garamond (voz da marca); h2/h3 usam Inter por padrão (base em `styles.css`). Não usar tamanhos acima
-de 24px dentro das telas internas. Nada abaixo de 12px.
+Desde 06/12/2026 h1, h2 e h3 usam Inter (EB Garamond fica no nome "MANAGER ADV"). Acima de 24px só o título
+da página (até 30px) e a saudação do resumo do dia no Painel (26–36px). Nada abaixo de 12px.
 
 ## Espaço, raio, sombra, camadas
 
@@ -115,7 +144,7 @@ de 24px dentro das telas internas. Nada abaixo de 12px.
 | `Switch` | 20×36px; o botão mostra ✓ ligado e ✕ desligado (o estado não depende só da cor). Trilho desligado em `input` (contraste ≥ 3:1) |
 | `Table` | Cabeçalho 36px em `surface-subtle`, células `px-3 py-2`, texto 13px |
 | `Tooltip` | Grafite 900, texto 12px, `shadow-md` |
-| `Dialog`/`AlertDialog`/`Sheet` | Fundo `overlay`, superfície branca, `shadow-xl`, título em EB Garamond 20px. `Sheet` abre em 200ms e fecha em 150ms; o "Fechar" tem área de 32px |
+| `Dialog`/`AlertDialog`/`Sheet` | Fundo `overlay`, superfície branca, título em Inter 18px/500 (06/12/2026), raio de 20px. `Sheet` abre em 200ms e fecha em 150ms; o "Fechar" tem área de 32px |
 | Gaveta de ficha (`Sheet` à direita) | Fichas abertas a partir de uma lista (cadastro ProJuris 672px, ficha do cliente 896px): cabeçalho fixo com borda, só o corpo rola, a lista continua à vista com a linha aberta destacada e o foco volta a quem abriu (`useFocoDeRetorno`, `projuris-cadastro.tsx`). Fechar volta ao endereço da lista |
 | `Tabs` | Lista em `muted`, aba ativa branca com `shadow-xs` |
 

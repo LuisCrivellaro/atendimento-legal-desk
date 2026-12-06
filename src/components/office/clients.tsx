@@ -4,7 +4,7 @@
 // https://21st.dev/@kuratlielia/components/filter-toolbar, MIT, via `ChipsFiltro`) e a ficha do cliente abre num painel
 // lateral (Sheet do Radix), com a lista ainda à vista. O link direto `/clientes?clientId=<id>` (busca global, cadastro
 // novo) continua abrindo a ficha; fechar o painel volta para `/clientes`, como o antigo "Todos os clientes".
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PipelineSync } from './pipeline-sync';
 import { listarCasos, salvarCaso } from '@/lib/casos';
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,6 +40,11 @@ export function ClientsPage() {
   const {data,refetch,isFetching} = useSuspenseQuery(clientsQuery());
   const qc=useQueryClient(); const [search,setSearch]=useState(''); const [status,setStatus]=useState('todos'); const [source,setSource]=useState('todos'); const [form,setForm]=useState(false);
   const selected=useRouterState({select:s=>new URLSearchParams(s.location.searchStr).get('clientId')});
+  // "Novo caso" da barra superior chega como `?novo=1`: abre o mesmo cadastro do botão "Cadastrar cliente" e tira o
+  // parâmetro da URL, para o voltar do navegador e o recarregar não reabrirem o formulário.
+  const novo=useRouterState({select:s=>{const v=(s.location.search as {novo?:unknown}).novo;return v==='1'||v===1;}});
+  const navigate=useNavigate();
+  useEffect(()=>{if(!novo)return;setForm(true);void navigate({to:'/clientes',search:selected?{clientId:selected}:{},replace:true,viewTransition:false});},[novo,selected,navigate]);
   const client=data.clients.find(c=>c.id===selected||c.cases.some(k=>k.id===selected));
   const filtered=data.clients.filter(c=>matchesClient(c,search)&&(status==='todos'||c.active===(status==='ativo'))&&(source==='todos'||(source==='real'?c.cases.some(k=>k.real):c.cases.every(k=>!k.real))));
   const refresh=async()=>{await qc.invalidateQueries({queryKey:['clients-directory']});await qc.invalidateQueries({queryKey:['casos']});await qc.invalidateQueries({queryKey:['dashboard']});};

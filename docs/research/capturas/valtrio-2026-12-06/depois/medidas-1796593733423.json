@@ -1,0 +1,42 @@
+[
+  {
+    "rota": "/",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 3684,
+    "alturaMain": 3617,
+    "h1": "Boa noite, Dra. Carolina Santos"
+  },
+  {
+    "rota": "/atendimento",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Atendimento"
+  },
+  {
+    "rota": "/",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 3867,
+    "alturaMain": 3800,
+    "h1": "Boa noite, Dra. Carolina Santos"
+  },
+  {
+    "rota": "/atendimento",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 812,
+    "alturaMain": 745,
+    "h1": "Atendimento"
+  }
+]

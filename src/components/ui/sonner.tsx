@@ -9,10 +9,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:bg-card group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg group-[.toaster]:rounded-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+            // Desenho do aviso do Váltrio (fundo teal profundo, texto branco, raio 14px): estilos em styles/valtrio.css.
+            "group toast sx-toast",
+          description: "group-[.toast]:text-white/80",
+          actionButton: "group-[.toast]:bg-white group-[.toast]:text-[var(--sx-ink)]",
+          cancelButton: "group-[.toast]:bg-white/10 group-[.toast]:text-white",
         },
       }}
       {...props}

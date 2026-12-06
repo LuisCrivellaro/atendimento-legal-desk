@@ -50,13 +50,13 @@ function Settings({o}:{o:Office}){
   const largo=useLarguraMinima(1024);
   // Mesma leitura (mesma chave) do bloco "Integrações preparadas": só para marcar a aba quando a conferência falha.
   const prontidao=useProntidaoIntegracoes(o.user.id);
-  const aba='gap-2 [&_svg]:size-4 lg:h-9 lg:justify-start lg:px-3 lg:data-[state=active]:text-foreground';
+  const aba='gap-2 [&_svg]:size-4 lg:h-9 lg:justify-start lg:px-3';
   return (
     <Tabs value={secao} onValueChange={v=>setSecao(v as SecaoConfig)} orientation={largo?'vertical':'horizontal'} className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
       <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
         <div>
           {/* No celular as três abas quebram linha em vez de rolar: nenhuma fica escondida fora da tela. */}
-          <TabsList aria-label="Seções das configurações" className="h-auto max-w-full flex-wrap justify-start gap-y-1 lg:h-auto lg:w-full lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-0.5 lg:bg-transparent lg:p-0">
+          <TabsList aria-label="Seções das configurações" className="h-auto max-w-full flex-wrap justify-start gap-y-1 lg:h-auto lg:w-full lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-0.5 lg:border-0 lg:bg-transparent lg:p-0">
             <TabsTrigger value="perfil" className={aba}><UserRound aria-hidden/>Perfil e segurança</TabsTrigger>
             <TabsTrigger value="integracoes" className={aba}>
               <Plug aria-hidden/>Integrações

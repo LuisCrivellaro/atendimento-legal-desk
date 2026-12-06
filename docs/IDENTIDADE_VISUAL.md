@@ -16,11 +16,12 @@ diferente sobre cores ou marca, este prevalece.
     altura).
   - `public/favicon.ico` (16/32/48), `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`
     (fundo branco) e `public/site.webmanifest`: a logo centralizada num quadrado, sem distorção.
-- Uso atual: cabeçalho (logo 36px + "MANAGER ADV" em EB Garamond), painel esquerdo do login (logo + nome), favicon e
+- Uso atual: topo do menu lateral (logo + "MANAGER ADV" em EB Garamond), painel esquerdo do login (logo + nome), favicon e
   ícone do aplicativo.
 - "CS Lawyers | Advocacia" continua sendo o nome do **escritório**: aparece onde o texto fala do escritório (descrição,
-  "assistente virtual CS Lawyers", "Mensagens oficiais (CS Lawyers)"), nas mensagens aos clientes e no papel timbrado
-  das petições. Isso não muda o nome da plataforma.
+  "assistente virtual CS Lawyers", "Mensagens oficiais (CS Lawyers)", o cartão "CS Lawyers | Advocacia · Escritório" no
+  menu e o início da trilha da página), nas mensagens aos clientes e no papel timbrado das petições. Isso não muda o
+  nome da plataforma.
 
 ## Cor principal: paleta Teal Ocean
 
@@ -64,11 +65,42 @@ Todos os pares em uso foram conferidos (WCAG 2.x) e nenhum ficou abaixo do míni
 também corrigiu pares que antes ficavam abaixo de 4,5:1 (primário sobre `graphite-50`, sobre `muted` e sobre a bolha).
 
 Menu lateral sobre `#062C30`: `--sidebar-foreground #DBEDF0` (12,3:1), `--sidebar-muted #93B3B7` (6,6:1),
-`--sidebar-accent #15383C` (hover), `--sidebar-active #154449` (item ativo, texto branco 10,7:1), `--sidebar-border
-#2B4346`, `--sidebar-line #335559`. São os tons anteriores com a mesma luminosidade e croma, no matiz do `#062C30`.
+`--sidebar-accent` (hover), `--sidebar-active #154449` (item ativo, texto branco 10,7:1), `--sidebar-border #2B4346`,
+`--sidebar-line #335559`. São os tons anteriores com a mesma luminosidade e croma, no matiz do `#062C30`. Desde
+06/12/2026 o hover é branco a 6% (antes `#15383C`) e o item aberto ganha a pílula do Váltrio em `--sx-accent` com texto
+branco (6,28:1).
 
 As sombras (`--shadow-*`, balões da conversa) usam o teal profundo translúcido (`rgb(6 44 48 / x%)`), como antes usavam
 o `#082B2B`.
+
+## Camada do Váltrio ADV (06/12/2026)
+
+O front-end do Váltrio ADV foi convertido para o MANAGER ADV (`REDESENHO_VALTRIO_2026-12-06.md`). Cada papel de cor
+dele virou um token `--sx-*` em `src/styles.css`, apontando para a escala acima; nenhuma cor do Váltrio (azul) entrou.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--sx-canvas` | `--graphite-50` | fundo da área de trabalho (`--background`), hover de linha |
+| `--sx-ink`, `--sx-ink-2` | `--turquoise-950`, `--turquoise-900` | texto principal (`--foreground`), aba ativa escura, títulos |
+| `--sx-muted`, `--sx-subtle` | `--graphite-600`, `--graphite-400` | texto secundário; ícones apagados (`--sx-subtle` nunca em texto) |
+| `--sx-accent`, `--sx-accent-ink` | `--turquoise-700`, `--turquoise-800` | botão principal, aba ativa, pílulas; texto de destaque sobre fundo claro |
+| `--sx-mid`, `--sx-glow`, `--sx-soft`, `--sx-pale` | `--turquoise-600/500/300/200` | gráficos, brilho e textos de destaque sobre o escuro |
+| `--sx-tint`, `--sx-tint-2` | `--turquoise-100`, `--turquoise-50` | fundos suaves (botão secundário, etiquetas, item aberto da lista) |
+| `--sx-line`, `--sx-line-strong` | `--graphite-200`, `--graphite-300` | bordas de painel e de botão contornado |
+| `--sx-deep`, `--sx-night` | `#041F22`, `#031719` | fim do degradê do menu e do resumo do dia; sombra profunda de diálogo e gaveta |
+| `--sx-white` | `#FFFFFF` | texto sobre o escuro |
+
+Também mudaram: `--secondary` passou a `--turquoise-100` com texto `--turquoise-800`; `--sidebar-accent` (hover do
+menu) passou a branco a 6% sobre o teal profundo; `--overlay` passou a `rgb(3 23 25 / 55%)`. Raios: `--radius` de
+12px (botões e campos 10px, `rounded-sm` 8px), `--radius-painel` 20px e `--radius-indicador` 18px.
+
+Contraste dos pares novos (WCAG 2.x): `--sx-accent` sobre `--sx-tint` 5,67:1; `--sx-accent-ink` sobre `--sx-tint`
+7,72:1; branco sobre `--sx-accent` 6,28:1; branco a 80% (contagem dentro da aba ativa) sobre `--sx-accent` 4,64:1;
+`--sx-muted` sobre `--sx-canvas` 5,50:1 e sobre branco 5,95:1; `--sx-ink` sobre `--sx-canvas` 13,74:1; branco a 75%
+sobre `--sx-deep` 10:1; `--sx-glow` sobre `--sx-deep` 9,28:1. Nenhum par de texto ficou abaixo de 4,5:1.
+
+Tipografia: desde 06/12/2026 os títulos de página e de diálogo usam Inter de peso médio, como no Váltrio. EB Garamond
+fica no nome "MANAGER ADV" ao lado da logo e no texto das petições (decisão pendente da Dra., no registro da rodada).
 
 ## Neutros (branco, cinza e grafite)
 

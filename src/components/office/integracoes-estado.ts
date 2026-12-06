@@ -44,9 +44,10 @@ export const ESTADO_SAUDE: Record<EstadoSaude, { estado: EstadoServicoTipo; rotu
   falha: { estado: 'falha', rotulo: 'Falha' },
 };
 /** Último estado gravado pelo monitor (sênior/admin). Mesma consulta para o painel e a visão geral. */
-export function useSaudeAna() {
+export function useSaudeAna(opcoes?: { staleTime?: number }) {
   const ler = useServerFn(lerSaudeAna);
-  return useQuery({ queryKey: ['ana-saude'], queryFn: () => ler({ data: {} }) });
+  // O cartão da Anne no menu lateral lê o mesmo estado em todas as telas: o staleTime evita uma leitura por troca de tela.
+  return useQuery({ queryKey: ['ana-saude'], queryFn: () => ler({ data: {} }), ...(opcoes?.staleTime ? { staleTime: opcoes.staleTime } : {}) });
 }
 
 // ---------- Migração da agenda (só roda quando alguém confere) ----------

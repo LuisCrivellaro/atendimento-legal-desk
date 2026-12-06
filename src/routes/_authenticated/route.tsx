@@ -1,4 +1,6 @@
-import { createFileRoute, Outlet, redirect, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -100,15 +102,22 @@ function Layout() {
         onSair={sair}
       />
       <div className="office-coluna flex min-h-svh min-w-0 flex-1 flex-col">
-        <header className="office-header sticky top-0 z-30 border-b bg-card">
-          <div className="flex h-full items-center gap-2 px-3 md:px-4">
-            <SidebarTrigger className="size-8 shrink-0 text-muted-foreground hover:text-foreground" />
-            <span aria-hidden className="mx-1 hidden h-4 w-px bg-border md:block" />
+        {/* Barra superior no padrão do Váltrio (AppTopbar.astro): fixa, translúcida sobre o canvas, com o botão do menu, a
+            trilha (escritório › página), a busca rápida em forma de campo e a ação principal. */}
+        <header className="office-header sx-top sticky top-0 z-30">
+          <div className="flex h-full items-center gap-3 px-4 sm:gap-3.5 sm:px-6">
+            <SidebarTrigger className="sx-icon-btn sx-icon-btn--light size-10 shrink-0 rounded-[10px] p-0 [&_svg]:size-[18px]" />
             {/* Celular: o menu fica fechado, então a marca aparece aqui. */}
             <span className="md:hidden"><img src={logoManagerAdv} alt="" width={20} height={24} className="brand-logo h-6" /></span>
             <TrilhaPagina />
-            <div className="ml-auto flex min-w-0 items-center gap-2">
-              <QuickSearch podeContencioso={podeContencioso} />
+            <QuickSearch podeContencioso={podeContencioso} />
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Button asChild className="sx-btn-accent h-10 rounded-[10px] px-3.5 text-sm">
+                <Link to="/clientes" search={{ novo: '1' }} title="Cadastrar cliente e caso" aria-label="Novo caso: cadastrar cliente e caso">
+                  <Plus aria-hidden />
+                  <span className="hidden sm:inline">Novo caso</span>
+                </Link>
+              </Button>
             </div>
           </div>
           {navegando && <div className="barra-navegacao" role="progressbar" aria-label="Carregando a tela" />}

@@ -246,6 +246,65 @@ Mesma regra: ✅ igual ou melhor · ⚠️ mudou de lugar (a no máximo 1 clique
 | Integrações: visão geral, automações críticas, monitoramento 24h, migração da agenda, acesso aos serviços | ✅ mesmas ações e estados reais; "Mostrar todos os eventos" usa o `Switch`; "Descrição original" mostra 2 linhas com "mostrar mais" (antes fechada, texto intacto) |
 | Login: entrar, cadastrar, voltar, Google, Lovable | ✅ lógica idêntica; layout em duas colunas; saiu o traço animado decorativo |
 
+## Front-end do Váltrio ADV (06/12/2026, `REDESENHO_VALTRIO_2026-12-06.md`)
+
+Comparação com a `main` em `84ef55d` (a rodada do Studio Admin acima é o "antes"). Resultado: **nenhum ❌**. Conferido
+na demonstração local; as capturas de antes e depois estão em `research/capturas/valtrio-2026-12-06/`.
+
+### Estrutura global
+
+| Item | Depois |
+|---|---|
+| Logo CS + "MANAGER ADV" no topo do menu (link para o Painel) | ✅ mesma logo, sem alteração; menu de 264px em teal profundo com brilho suave |
+| Menu lateral: páginas, grupos, regra do Contencioso, badges, recolher (botão e Ctrl/⌘+B), recolher no Atendimento abaixo de 1536px | ✅ mesmos itens e regras, lidos de `navegacao.ts`; o item aberto ganha uma pílula que desliza; badges como contagem; no celular, gaveta à esquerda |
+| (novo) Identificação do escritório no menu ("CS Lawyers \| Advocacia") | ✅ só leitura; o sistema atende um escritório |
+| (novo) Cartão da Anne no rodapé do menu | ✅ estado real do monitoramento e hora da última mensagem enviada, com link para Integrações → monitoramento; só para sênior/admin |
+| Pessoa conectada (perfis, "Meu perfil e configurações", "Atalhos de teclado", Sair) | ✅ mesmo menu; Sair também como botão ao lado |
+| Trilha da página | ✅ "CS Lawyers › página" com o ícone da página; na ficha do processo, link de volta para Processos |
+| Busca rápida e paleta Ctrl/⌘+K, lista de atalhos ("?") | ✅ mesmo componente; campo de 42px, até 440px a partir de 1024px (abaixo disso, só o ícone) |
+| (novo) "Novo caso" na barra superior | ✅ abre o diálogo "Cadastrar cliente e caso" de Clientes (mesmo formulário e mesma gravação) |
+| Cabeçalho de cada página (título, descrição, ações) | ✅ mesmo texto e mesmas ações, agora com o ícone da página ao lado do título |
+| Barra de carregamento, "Pular para o conteúdo", confirmações | ✅ sem mudança |
+| Avisos (toasts) com "Tentar novamente" | ⚠️ escuros, no canto inferior direito (no Atendimento, superior direito); mesmas ações |
+
+### Painel (`/`)
+
+| Item | Depois |
+|---|---|
+| Saudação, data, "Escritório inteiro"/"Meus casos", hora da atualização e atualizar | ✅ no resumo do dia, no alto da tela |
+| (novo) Resumo do dia | ✅ frase com tarefas de hoje, urgentes e conversas aguardando resposta; "Ver aprovações" (link para Aprovações); "Prazos em aberto" (abre a aba Prazos); anel "checklists aprovadas" |
+| (novo) Filtro por etapa (Todos, Atendimento, Produção, Auditoria, Protocolo, Andamentos, com contagem) | ✅ filtra quadro, lista e prazos; aparece como etiqueta removível na lista |
+| (novo) Quatro indicadores (prazos fatais em 7 dias, checklists sem aprovação, conversas aguardando resposta, casos em auditoria) | ✅ números reais, cada um leva à tela onde se resolve |
+| "O que fazer hoje" (Urgente / Para hoje, "Ver todas", links) | ⚠️ aba "Quadro" da Fila de trabalho, com as mesmas tarefas e links; (novo) coluna "Próximos 7 dias" com prazos fatais de 3 a 7 dias e audiências/perícias marcadas |
+| 6 números do dia ("Hoje no escritório") | ✅ na lateral, com os mesmos links |
+| Agenda: prazos fatais, audiências e perícias, retornos de sexta | ⚠️ linha do tempo na lateral com filtros Tudo / Prazos fatais / Audiências e perícias / Retornos de sexta (com contagem); cada item abre o caso em Andamentos |
+| Agenda de prazos (12 primeiros, aviso quando há mais) | ⚠️ aba "Prazos" da Fila de trabalho; mostra os 12 mais próximos e (novo) "Ver todos os N prazos" |
+| Carteira de casos: 3 números | ✅ no bloco "Carteira de casos" |
+| 4 gráficos | ⚠️ três continuam no bloco "Carteira de casos"; o de casos por etapa virou as barras "Casos por etapa" da lateral, com os mesmos números |
+| (novo) "Atividade" | ✅ as seis movimentações mais recentes já carregadas, com link para o caso |
+| Filtros (busca, status, responsável, prioridade), contagem, chips e "Limpar filtros" | ✅ aba "Lista", mesmos filtros e mesma ordem |
+| Tabela ordenável com pendências expansíveis e link para Produção | ✅ aba "Lista" |
+| Carregando, erro com "Tentar novamente", vazio | ✅ |
+
+### Atendimento (`/atendimento`)
+
+| Item | Depois |
+|---|---|
+| Lista única de conversas, busca (Ctrl+K), filtros, Canal e Agente | ✅ a lista continua única; item aberto com fundo teal claro e faixa à esquerda |
+| Alerta de automações críticas paradas ("Detalhes") | ✅ logo abaixo da busca, sempre à vista |
+| Cabeçalho da conversa (modo Automático/Híbrido/Humano/Bloqueado, etapa, vídeo, mais ações, Trato feito, Próxima, painel) | ✅ mesmos controles e comportamento |
+| Próximo passo, Centro de avisos, mensagens, sugestões, mensagens prontas ("/"), anexos, compositor | ✅ sem mudança; bolhas e papel de parede do WhatsApp mantidos |
+| Painel do cliente (Cliente, Documentos, Consulta, ProJuris), alças de largura | ✅ lista, conversa e painel viram três cartões com borda e 16px entre eles; as alças continuam |
+| Celular: lista acima da conversa, painel do cliente em gaveta | ✅ igual |
+
+### Demais telas
+
+| Item | Depois |
+|---|---|
+| Produção, Aprovações, Auditoria, Protocolo, Andamentos, Clientes (e gavetas), Contencioso, Treinamento, Configurações, Integrações | ✅ mesma estrutura, mesmas ações e estados; mudaram só os componentes base (painéis de 20px, botões, campos, abas com pílula, etiquetas, diálogos, gavetas, menus) e o cabeçalho com ícone |
+| Abas de todas as telas (inclusive as verticais de Configurações) | ✅ mesmas abas; a ativa em teal com texto branco, contagens legíveis |
+| Diálogos e confirmações | ✅ mesmos textos e botões; título em Inter, raio de 20px |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google
