@@ -267,6 +267,20 @@ em diante:
 - Status em 07/12/2026: testado localmente e na demo, enviado à `main` do GitHub (publicação, a pedido da equipe); não
   testado com o WhatsApp real (lista do que conferir no fim do registro).
 
+## Arquivos do caso no Google Drive (07/12/2026)
+
+Pedido da equipe: deixar pronto o envio dos arquivos para o Drive e publicar no mesmo dia. Desde 09/11 só 3 PDFs tinham
+chegado ao Drive. Registro em `docs/ARQUIVOS_DRIVE_2026-12-07.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`.
+Valem daqui em diante:
+- Toda cópia passa por `sincronizarArquivosDrive` (`arquivos-drive.server.ts`): confere se a pasta gravada está na
+  lixeira, copia para "1- Start" o que falta (sem duplicar, pelo conteúdo) e grava o resultado no caso.
+- Arquivo recebido antes do Trato feito vai ao Drive quando a pasta é criada. Falha fica escrita no anexo; o monitor de
+  5 min tenta de novo (até 3 vezes) e depois avisa a equipe. Casos antigos com pasta entram sozinhos pelo monitor.
+- O webhook guarda até 16 MB (PDF, imagens com HEIC, Office/ODF, texto, vídeo), com o tipo conferido pelos bytes;
+  arquivo recusado fica com o motivo na mensagem. Áudio e figurinha não vão ao Drive.
+- Status em 07/12/2026: testado localmente (suíte completa, tipos e build ok), enviado à `main` do GitHub (publicação,
+  a pedido da equipe); não testado com o Drive nem o WhatsApp reais (conferência no fim do registro).
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

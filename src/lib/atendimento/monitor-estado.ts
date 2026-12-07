@@ -61,6 +61,7 @@ export const ROTULOS_ETAPA: Record<string, string> = {
   coleta: 'Contrato e documentos pendentes',
   vendedor: 'Follow-up comercial',
   'reservas-pendentes': 'Reservas provisórias lançadas no ProJuris',
+  'arquivos-drive': 'Arquivos do caso copiados ao Google Drive (pasta 1- Start)',
   'relatorio-diario': 'Relatório diário',
   'reconciliar-advogado': 'Verificação da fila do advogado (todas as conversas)',
   'relatorio-advogado': 'Relatório de pendências do advogado (09h/16h)',

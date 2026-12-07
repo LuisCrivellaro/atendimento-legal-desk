@@ -208,6 +208,8 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     { nome: 'consulta-processual-pendentes', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), limiteMs: 18000, executar: async () => (await import('./consulta-processual/recuperacao.server')).recuperarPedidosSemResposta(db, agora) },
     { nome: 'coleta', quando: (_a, _b) => aCada(30)('coleta'), executar: async () => (await import('./coleta.server')).enviarLembretesColeta(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'vendedor', quando: () => aCada(30)('vendedor'), executar: async () => (await import('./vendedor.server')).enviarFollowupsVendedor(db) as unknown as Promise<Record<string, unknown>> },
+    // Arquivos do caso → pasta 1- Start do Drive: novas tentativas e conferência dos casos com pasta (07/12/2026).
+    { nome: 'arquivos-drive', limiteMs: 12000, executar: async () => (await import('./arquivos-drive.server')).sincronizarPendentesDrive(db, agora, { prazoMs: 9000 }) },
     { nome: 'reservas-pendentes', executar: async () => ({ lancadas: await (await import('./projuris-agenda.server')).sincronizarReservasPendentes(db) }) },
     { nome: 'relatorio-diario', quando: () => (h >= 8 && h < 10 ? undefined : 'relatório só entre 8h e 10h'), executar: async () => (await import('./relatorio-diario.server')).enviarRelatorioDiario(db) as unknown as Promise<Record<string, unknown>> },
     // Fila do advogado (sem enviar nada): verificação incremental das conversas alteradas e, com o tempo que sobrar,

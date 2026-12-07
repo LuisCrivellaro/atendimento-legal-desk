@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enviarArquivo, garantirPastaCliente } from '@/lib/atendimento/google-drive.server';
+import { enviarArquivo, garantirPastaCliente, pastaUtilizavel } from '@/lib/atendimento/google-drive.server';
 
 describe('pastas e originais do Google Drive', () => {
   const folders = new Map<string, string>();
@@ -74,5 +74,35 @@ describe('pastas e originais do Google Drive', () => {
     }));
     const receipt = await enviarArquivo('cliente', 'RG_abcdef123456.pdf', 'application/pdf', new Uint8Array([65]), { chave: 'hash:pdf', tipo: 'RG', descricao: 'RG' });
     expect(receipt.id).toBe('pdf-existente'); expect(uploaded).toBe('');
+  });
+  it('original com o mesmo conteúdo já em Start (cópia antiga, sem marca) não é enviado de novo', async () => {
+    folders.set('cliente/1- Start', 'start-id');
+    const { createHash } = await import('node:crypto');
+    const md5 = createHash('md5').update(new Uint8Array([65, 66])).digest('hex');
+    const originalFetch = fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      const q = new URL(input).searchParams.get('q') ?? '';
+      if (q.startsWith("'start-id' in parents") && q.includes("mimeType!=")) return Response.json({ files: [{ id: 'outro', md5Checksum: 'ffff' }, { id: 'mesmo', md5Checksum: md5, webViewLink: 'https://drive.google.com/file/d/mesmo/view' }] });
+      return originalFetch(input, init);
+    }));
+    const recibo = await enviarArquivo('cliente', 'nome-diferente.png', 'image/png', new Uint8Array([65, 66]));
+    expect(recibo).toEqual({ id: 'mesmo', url: 'https://drive.google.com/file/d/mesmo/view' });
+    expect(uploaded).toBe('');
+  });
+  it('original novo leva a marca do conteúdo para não duplicar depois', async () => {
+    folders.set('cliente/1- Start', 'start-id');
+    await enviarArquivo('cliente', 'foto.jpg', 'image/jpeg', new Uint8Array([1, 2]));
+    expect(uploaded).toMatch(/"appProperties":\{"origemSha256":"[0-9a-f]{64}"\}/);
+  });
+  it('pasta do cliente na lixeira ou apagada não serve; falha passageira do Drive vira erro (nunca pasta nova)', async () => {
+    const resposta = (status: number, corpo: unknown) => vi.stubGlobal('fetch', vi.fn(async () => Response.json(corpo, { status })));
+    resposta(200, { id: 'p', trashed: true, mimeType: 'application/vnd.google-apps.folder' });
+    expect(await pastaUtilizavel('p')).toBe(false);
+    resposta(404, { error: 'not found' });
+    expect(await pastaUtilizavel('p')).toBe(false);
+    resposta(200, { id: 'p', trashed: false, mimeType: 'application/vnd.google-apps.folder' });
+    expect(await pastaUtilizavel('p')).toBe(true);
+    resposta(503, { error: 'indisponível' });
+    await expect(pastaUtilizavel('p')).rejects.toThrow();
   });
 });

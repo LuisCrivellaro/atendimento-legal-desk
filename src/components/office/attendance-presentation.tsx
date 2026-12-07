@@ -9,8 +9,7 @@
 // (https://reactbits.dev/micro/warm-tooltip, MIT + Commons Clause): só o comportamento, nenhum código copiado. Antes
 // cada dica criava o próprio provider e passar de um ícone para o vizinho esperava de novo.
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { RefreshCw, FolderOpen, Play, Upload, Check, ChevronRight, FileText } from 'lucide-react';
-import { toast } from 'sonner';
+import { RefreshCw, Play, Upload, Check, ChevronRight, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -32,6 +31,7 @@ import { AttendanceProjuris } from './attendance-projuris';
 import { ReturnTasks } from './return-tasks';
 import { AppointmentControls } from './appointment-controls';
 import { SecaoRecolhivel, TextoExpansivel } from './blocos';
+import { PastaDrive } from './pasta-drive';
 
 /** Aba do painel do cliente: altura da faixa (56px), sublinhado na cor de ação (6,3:1), largura pelo texto (styles.css). */
 const ABA = 'h-full rounded-none border-b-2 border-transparent text-xs font-medium text-muted-foreground transition-colors duration-[var(--motion-quick)] hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
@@ -163,17 +163,7 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
                 </dd>
                 <dt className="text-xs text-muted-foreground">Pasta</dt>
                 <dd className="min-w-0">
-                  <a
-                    href={c.pastaDrive?.url ?? '#'}
-                    target={c.pastaDrive ? '_blank' : undefined}
-                    rel="noreferrer"
-                    onClick={e => { if (!c.pastaDrive) { e.preventDefault(); toast.info('A pasta no Google Drive é criada ao apertar Trato feito.'); } }}
-                    title={`${c.nome} – ${c.atendimento} › Start`}
-                    className="flex min-w-0 items-center gap-1.5 rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <FolderOpen aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">{c.nome} – {c.atendimento} › Start</span>
-                  </a>
+                  <PastaDrive c={c} />
                 </dd>
               </dl>
             </section>

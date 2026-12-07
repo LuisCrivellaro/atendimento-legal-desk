@@ -22,6 +22,13 @@ export interface Mensagem {
   tipo?: "texto" | "documento" | "audio" | "imagem" | "video"; arquivo?: string | undefined; salvoStart?: boolean | undefined;
   /** Áudio: duração em segundos lida do arquivo pelo servidor (OGG/Opus) ou da gravação conferida no servidor. */
   duracaoSeg?: number | undefined;
+  /** Cópia ao Google Drive (só o servidor grava): tentativas automáticas e o aviso mostrado no anexo. */
+  copiaDrive?: import('./atendimento/arquivos-drive').CopiaDrive | undefined;
+  pendenciaDrive?: string | undefined;
+  /** Arquivo do cliente que o servidor não conseguiu guardar (motivo para a equipe pedir de novo). */
+  erroArquivo?: string | undefined;
+  /** Figurinha do WhatsApp: fica na conversa, fora do Drive e da análise de documentos. */
+  figurinha?: boolean | undefined;
   /** Situação da mensagem do escritório no canal: simulada (canal desligado), enviada, entregue ou lida. Só avança com confirmação do canal. */
   status?: StatusMensagem | undefined;
   /** Anexo da equipe: guardado até haver recibo do canal; reservado antes do envio para não duplicar. */
@@ -55,6 +62,8 @@ export interface Conversa {
   email?: string | undefined;
   etiquetaAcao?: import('./atendimento/intake-rules').EtiquetaAcao | undefined;
   pastaDrive?: { id: string; url: string } | undefined;
+  /** Situação das cópias ao Drive (só o servidor grava; o monitor de 5 min tenta de novo enquanto houver `proxima`). */
+  driveSincronia?: import('./atendimento/arquivos-drive').SincroniaDrive | undefined;
   tipoClienteAgenda?: import('./atendimento/intake-rules').TipoCliente;
   agenteAna?: import('./atendimento/ana-rules').AnaState;
   funilInternacional?: import('./atendimento/funil-internacional').FunilInternacional;
@@ -137,4 +146,4 @@ export const sugestoesIA: Record<string, string> = {
 };
 
 /** Transcrição/resumo da consulta anexados pela equipe (equipamento externo): recibo do armazenamento e do Drive. */
-export interface ArquivoConsulta { tipo: 'transcricao' | 'resumo'; nome: string; mime: string; path: string; hash: string; em: string; por: string; driveUrl?: string | undefined; pendenciaDrive?: string | undefined }
+export interface ArquivoConsulta { tipo: 'transcricao' | 'resumo'; nome: string; mime: string; path: string; hash: string; em: string; por: string; driveUrl?: string | undefined; pendenciaDrive?: string | undefined; copiaDrive?: import('./atendimento/arquivos-drive').CopiaDrive | undefined }

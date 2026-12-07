@@ -13,14 +13,13 @@ import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, espera
 import type { Conversa } from '@/lib/mock-data';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
+import { analisavel, extensaoDoTipo, LIMITE_ARQUIVO_BYTES, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
-const MIMES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-const LIMITE = 10 * 1024 * 1024;
 
 const Payload = z.object({
   event_type: z.string().max(60),
@@ -39,23 +38,38 @@ const Payload = z.object({
   }).passthrough(),
 }).passthrough();
 
-/** Baixa a mídia recebida (limite 10 MB), guarda o original no caso e copia ao Drive se a pasta existir. */
-async function guardarMidia(admin: any, url: string, nomeOriginal: string | undefined, tipo: string, caso: { id: string; owner_id: string; dados: unknown }) {
+type MidiaBaixada = { bytes: Uint8Array; informado: string } | { erro: string; passageiro: boolean };
+
+async function baixarMidia(url: string): Promise<MidiaBaixada> {
   try {
-    if (!/^https:\/\//.test(url)) return undefined;
     const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!r.ok || !r.body) return undefined;
-    const mime = ((r.headers.get('content-type') ?? '').split(';')[0] ?? '').trim();
-    if (!MIMES.includes(mime)) return undefined;
+    if (!r.ok || !r.body) return { erro: 'o WhatsApp não entregou o arquivo', passageiro: r.status >= 500 || r.status === 429 };
     const reader = r.body.getReader(); const partes: Uint8Array[] = []; let total = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > LIMITE) { await reader.cancel(); return undefined; } partes.push(value); }
+    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > LIMITE_ARQUIVO_BYTES) { await reader.cancel(); return { erro: 'arquivo acima de 16 MB', passageiro: false }; } partes.push(value); }
     const bytes = new Uint8Array(total); let o = 0; for (const p of partes) { bytes.set(p, o); o += p.length; }
-    const ext = mime === 'application/pdf' ? 'pdf' : mime.split('/')[1];
+    return { bytes, informado: r.headers.get('content-type') ?? '' };
+  } catch { return { erro: 'falha de rede ao baixar o arquivo', passageiro: true }; }
+}
+
+/**
+ * Baixa a mídia recebida (até 16 MB; PDF, imagem, vídeo, DOCX/XLSX/ODT e texto), guarda o original no caso e devolve o
+ * motivo quando não guarda (a equipe vê na mensagem). A cópia ao Drive vem depois, por `sincronizarArquivosDrive`.
+ */
+async function guardarMidia(admin: any, url: string, nomeOriginal: string | undefined, tipo: string, caso: { id: string; owner_id: string; dados: unknown }): Promise<{ nome: string; path: string; mime: string; bytes: number } | { erro: string }> {
+  try {
+    if (!/^https:\/\//.test(url)) return { erro: 'link do arquivo inválido' };
+    let baixada = await baixarMidia(url);
+    if ('erro' in baixada && baixada.passageiro) { await new Promise(r => setTimeout(r, 800)); baixada = await baixarMidia(url); }
+    if ('erro' in baixada) return { erro: baixada.erro };
+    const { bytes } = baixada; const total = bytes.length;
+    const mime = tipoDoArquivo(bytes, baixada.informado, nomeOriginal);
+    if (!mime || !total) return { erro: 'formato de arquivo não aceito' };
+    const ext = extensaoDoTipo(mime) ?? 'bin';
     const nome = (nomeOriginal || `${tipo}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`).replace(/[\\/]/g, '_').slice(0, 200);
     const path = `${caso.owner_id}/${caso.id}/${crypto.randomUUID()}/${nome}`;
     const up = await admin.storage.from('case-documents').upload(path, bytes, { upsert: false, contentType: mime });
-    if (up.error) return undefined;
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
+    if (up.error) return { erro: 'o armazenamento recusou o arquivo' };
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)), b => b.toString(16).padStart(2, '0')).join('');
     // Gravação condicional (mesma versão lida): sem ela, uma alteração da área de trabalho feita ao mesmo tempo
     // (pausa da IA, configurações, outro anexo) era apagada por esta cópia antiga.
     const arquivo = { id: crypto.randomUUID(), nome, path, hash, mime, bytes: total, revisado: false, contrato: false };
@@ -68,11 +82,8 @@ async function guardarMidia(admin: any, url: string, nomeOriginal: string | unde
       const w = await admin.from('office_workspace').update({ dados: { ...dados, casos }, updated_at: new Date().toISOString() }).eq('owner_id', caso.owner_id).eq('updated_at', ws.data.updated_at).select('owner_id');
       if (w.error || w.data?.length) break;
     }
-    let driveUrl: string | undefined;
-    const pasta = (caso.dados as { pastaDrive?: { id?: string } })?.pastaDrive?.id;
-    if (pasta) { try { const { enviarArquivo } = await import('@/lib/atendimento/google-drive.server'); driveUrl = (await enviarArquivo(pasta, nome, mime, bytes)).url; } catch { /* original preservado */ } }
-    return { nome, path, driveUrl, imagem: mime.startsWith('image/') };
-  } catch { return undefined; }
+    return { nome, path, mime, bytes: total };
+  } catch { return { erro: 'falha ao guardar o arquivo' }; }
 }
 
 type Admin = Parameters<typeof import('@/lib/atendimento/ana.server').atualizarConversa>[0];
@@ -359,12 +370,32 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           if (salvo) { nova.path = salvo.path; if (salvo.duracaoSeg !== undefined) nova.duracaoSeg = salvo.duracaoSeg; }
           await auditar('anexoRecebido', salvo ? 'Áudio WhatsApp guardado para a equipe ouvir' : 'Áudio WhatsApp não pôde ser baixado', salvo ? 'sucesso' : 'erro');
         }
-        if ((tipo === 'imagem' || tipo === 'arquivo') && data.media) {
+        // Arquivo do cliente (documento, foto, vídeo; figurinha fica só na conversa): original guardado no caso e, com a
+        // pasta do cliente criada, copiado para 1- Start no Drive. Falha nunca some: fica escrita na mensagem.
+        let mimeGuardado: string | undefined; let bytesGuardados = 0;
+        const figurinha = data.type === 'sticker';
+        if ((tipo === 'imagem' || tipo === 'arquivo' || tipo === 'video') && data.media) {
           const salvo = await guardarMidia(supabaseAdmin, data.media, data.filename, tipo, caso.data as { id: string; owner_id: string; dados: unknown });
-          if (salvo) { nova.arquivo = salvo.nome; nova.path = salvo.path; nova.salvoStart = true; nova.tipo = salvo.imagem ? 'imagem' : 'documento'; nova.driveUrl = salvo.driveUrl; }
-          await auditar('anexoRecebido', salvo ? `Anexo WhatsApp guardado${salvo.driveUrl ? ' e copiado ao Google Drive' : ''}` : 'Anexo WhatsApp não pôde ser baixado', salvo ? 'sucesso' : 'erro');
+          if ('erro' in salvo) nova.erroArquivo = `Arquivo não guardado (${salvo.erro}). Peça ao cliente para reenviar ou mandar em PDF.`;
+          else {
+            mimeGuardado = salvo.mime; bytesGuardados = salvo.bytes;
+            nova.arquivo = salvo.nome; nova.path = salvo.path; nova.salvoStart = true;
+            nova.tipo = salvo.mime.startsWith('image/') ? 'imagem' : salvo.mime.startsWith('video/') ? 'video' : 'documento';
+            if (figurinha) nova.figurinha = true;
+          }
+          await auditar('anexoRecebido', 'erro' in salvo ? `Anexo WhatsApp não guardado: ${salvo.erro}` : 'Anexo WhatsApp guardado', 'erro' in salvo ? 'erro' : 'sucesso');
         }
-        if(nova.path)await atualizarConversa(supabaseAdmin,caso.data.id,c=>({...c,mensagens:c.mensagens.map(m=>m.id===nova.id?{...m,...nova}:m)}));
+        if(nova.path||nova.erroArquivo)await atualizarConversa(supabaseAdmin,caso.data.id,c=>({...c,mensagens:c.mensagens.map(m=>m.id===nova.id?{...m,...nova}:m)}));
+        if (nova.path && tipo !== 'audio' && !nova.figurinha) {
+          try {
+            const { sincronizarArquivosDrive } = await import('@/lib/atendimento/arquivos-drive.server');
+            const r = await sincronizarArquivosDrive(supabaseAdmin, caso.data.id, { prazoMs: 15000, prepararPdfs: false });
+            if (r.situacao === 'ok') await auditar('anexoDrive', r.falharam ? 'Cópia ao Google Drive falhou; nova tentativa automática' : `Anexo copiado ao Google Drive${r.recriada ? ' (pasta do cliente recriada: a anterior estava na lixeira)' : ''}`, r.falharam ? 'erro' : 'sucesso');
+            else if (r.situacao === 'drive_indisponivel') await auditar('anexoDrive', 'Google Drive indisponível; nova tentativa automática', 'erro');
+          } catch (e) {
+            console.error('Cópia ao Drive não concluída', e instanceof Error ? e.message : 'erro');
+          }
+        }
         await auditar('mensagemRecebida', `WhatsApp ← ${mascararContato(numero)} · ${tipo}`, 'sucesso');
         if (tipo === 'audio') return Response.json({ ok: true, ignorado: 'audio' });
         try {
@@ -374,7 +405,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           await auditar('emailRecebido', 'Falha ao cadastrar e-mail ou marcar checklist; repetir processamento necessário', 'erro');
           return Response.json({ error: 'Falha ao registrar e-mail' }, { status: 500 });
         }
-        if (nova.path) {
+        // Identificação por IA só para PDF e imagem comum de até 10 MB; DOCX, vídeo e HEIC ficam para a equipe conferir.
+        if (nova.path && mimeGuardado && !nova.figurinha && analisavel(mimeGuardado, bytesGuardados)) {
           try {
             const { analisarAnexoDoCaso } = await import('@/lib/documentos.server');
             const result = await analisarAnexoDoCaso(supabaseAdmin, caso.data.id, caso.data.owner_id, nova.id);

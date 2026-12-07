@@ -69,6 +69,16 @@ export const analisarAnexoSalvo = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ casoId: z.string().uuid(), mensagemId: z.string().max(500), confirmarAlteracao: z.boolean().optional() }))
   .handler(async ({ data, context }) => {
+    // Antes da análise: pasta conferida (lixeira) e original copiado para 1- Start. Falha do Drive não impede a análise;
+    // fica marcada no anexo e o monitor de 5 min tenta de novo (07/12/2026).
+    const visivel = await context.supabase.from('casos').select('id').eq('id', data.casoId).maybeSingle();
+    if (visivel.data) {
+      try {
+        const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        const { sincronizarArquivosDrive } = await import('./atendimento/arquivos-drive.server');
+        await sincronizarArquivosDrive(supabaseAdmin, data.casoId, { prazoMs: 12000, prepararPdfs: false });
+      } catch (e) { console.error('Cópia ao Drive antes da análise não concluída', e instanceof Error ? e.message : 'erro'); }
+    }
     const { analisarAnexoDoCaso } = await import('./documentos.server');
     return analisarAnexoDoCaso(context.supabase, data.casoId, context.userId, data.mensagemId, data.confirmarAlteracao);
   });

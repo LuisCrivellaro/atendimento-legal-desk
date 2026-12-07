@@ -108,7 +108,8 @@ function Documento({ m, arquivo }: { m: Mensagem; arquivo?: CaseFile | undefined
   const ext = extensao(nome);
   const { url, erro } = useArquivo(m.path ?? arquivo?.path);
   const [aberto, setAberto] = useState(false);
-  const detalhe = [ext, tamanho(arquivo?.bytes), m.salvoStart ? 'Salvo na pasta Start' : ''].filter(Boolean).join(' · ');
+  // "Start" só com o recibo da cópia no Drive; antes disso o original está guardado no MANAGER ADV (07/12/2026).
+  const detalhe = [ext, tamanho(arquivo?.bytes), m.driveUrl ? 'Na pasta Start do Drive' : m.salvoStart ? 'Guardado no MANAGER ADV' : ''].filter(Boolean).join(' · ');
   const corpo = <>
     <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md text-avatar-ink', ext === 'PDF' ? 'bg-[var(--file-pdf)]' : 'bg-[var(--file-generic)]')}><FileText className="size-5" /></span>
     <span className="min-w-0 flex-1 text-left"><span className="block truncate font-medium" title={nome}>{nome}</span><span className="block text-2xs text-[var(--zap-meta)]">{detalhe}</span></span>
@@ -190,6 +191,8 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
         {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{TEXTO_FILTRO[m.filtroComercial.resultado]}</p>}
         {m.pdfStart && <div className="mt-1 min-w-0 px-0.5 text-2xs"><a href={m.pdfStart.url} target="_blank" rel="noreferrer" className="break-all text-primary underline">PDF em Start · {m.pdfStart.nome}</a><p className="text-muted-foreground">Tipo: {m.pdfStart.tipoDocumento} · Descrição: {m.pdfStart.descricao}</p></div>}
         {m.pendenciaPdf && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaPdf}</p>}
+        {m.pendenciaDrive && !m.driveUrl && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaDrive}</p>}
+        {m.erroArquivo && !m.path && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.erroArquivo}</p>}
         {m.confirmarTipo && <p className="mt-1 inline-block rounded-sm border border-pending-border bg-pending px-1.5 text-xs font-medium text-pending-foreground">Confirmar tipo de documento</p>}
         {/* Só anexos guardados pela equipe neste fluxo (Storage + "Start"), ainda sem recibo do canal. */}
         {out && m.arquivo && m.path && m.salvoStart && !m.idExterno && !m.status && <p className="mt-1 flex flex-wrap items-center gap-x-2 px-0.5 text-2xs">
