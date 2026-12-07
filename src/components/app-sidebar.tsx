@@ -251,7 +251,7 @@ function MenuPessoa({ perfil, onSair, aoNavegar }: { perfil?: PerfilMenu | undef
               size="lg"
               tooltip={perfil?.nome ?? "Conta"}
               aria-label={`Conta de ${perfil?.nome ?? "usuário"}: perfis, atalhos e sair`}
-              className="h-12 min-w-0 flex-1 gap-3 rounded-xl px-2 hover:bg-white/5 data-[state=open]:bg-white/10 group-data-[collapsible=icon]:!size-8"
+              className="h-12 min-w-0 flex-1 gap-3 rounded-xl px-2 hover:bg-white/5 data-[state=open]:bg-white/10 group-data-[collapsible=icon]:!size-8 pointer-coarse:group-data-[collapsible=icon]:!size-8 pointer-coarse:group-data-[collapsible=icon]:!p-0"
             >
               <span aria-hidden className="sx-avatar size-9 text-2xs group-data-[collapsible=icon]:size-8">
                 {perfil?.iniciais || "·"}

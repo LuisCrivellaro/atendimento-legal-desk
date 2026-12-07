@@ -31,7 +31,7 @@ export function BotaoCopiar({ valor, rotulo, className }: { valor: string; rotul
         aria-label={`Copiar ${rotulo}`}
         title={estado === "ok" ? "Copiado" : estado === "erro" ? "Não foi possível copiar" : `Copiar ${rotulo}`}
         className={cn(
-          "inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground transition-[color,background-color,opacity] duration-[var(--motion-quick)] hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 transition-[color,background-color,opacity] duration-[var(--motion-quick)] hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           className,
           estado && "opacity-100",
         )}

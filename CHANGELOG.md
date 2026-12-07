@@ -5,8 +5,9 @@ indicado.
 
 ## 07/12/2026: MANAGER ADV no celular
 
-Pedido da Dra. Carolina. Só visual e layout; o desktop ficou igual. Testado na demonstração, **não publicado**, não
-testado num celular de verdade. Detalhes, medidas e limitações em `docs/CELULAR_2026-12-07.md`.
+Pedido da Dra. Carolina. Só visual e layout; o desktop ficou igual. Testado na demonstração. A maior parte foi
+enviada à `main` (publicação) no commit a064764; o complemento ainda não. Não testado num celular de verdade. Detalhes,
+medidas e limitações em `docs/CELULAR_2026-12-07.md`.
 
 | Situação | Antes | Depois |
 |---|---|---|

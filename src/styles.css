@@ -701,8 +701,8 @@
   /* Campos de texto com 16px: abaixo disso o Safari do iPhone amplia a tela ao tocar no campo. Fora de camada para
      valer sobre os utilitários de tamanho (text-sm) usados nos campos. */
   input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit], [type=reset], [type=image]), textarea, select { font-size: 16px; }
-  /* Botões redondos do Váltrio (menu, Sair): 44px. */
-  .sx-icon-btn { width: 44px; height: 44px; }
+  /* Botões redondos do Váltrio (menu, Sair): 44px. No menu recolhido (coluna de 56px) o Sair continua com 40px. */
+  .sx-icon-btn:not([data-collapsible=icon] *) { width: 44px; height: 44px; }
   /* Seta de opções da mensagem: continua pequena no balão, sempre à vista, com área de toque de 44px. */
   .zap-opcoes { position: relative; }
   .zap-opcoes::after { content: ""; position: absolute; inset: -8px; }

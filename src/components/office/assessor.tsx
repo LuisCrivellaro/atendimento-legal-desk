@@ -446,7 +446,7 @@ export function AgendaLateral({ a }: { a: DadosAssessor }) {
               aria-pressed={ativo}
               onClick={() => setFiltro(f.id)}
               className={cn(
-                'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-2xs font-medium outline-none transition-colors duration-[var(--motion-quick)] focus-visible:ring-2 focus-visible:ring-ring',
+                'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-2xs font-medium outline-none pointer-coarse:h-10 transition-colors duration-[var(--motion-quick)] focus-visible:ring-2 focus-visible:ring-ring',
                 ativo ? 'border-transparent bg-[var(--sx-ink)] text-white' : 'border-[var(--sx-line)] bg-card text-[var(--sx-ink-2)] hover:border-[var(--sx-line-strong)]',
               )}
             >

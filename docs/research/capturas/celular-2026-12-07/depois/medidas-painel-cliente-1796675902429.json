@@ -1,0 +1,12 @@
+[
+  {
+    "rota": "/atendimento",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 812,
+    "alturaMain": 745,
+    "h1": "Atendimento"
+  }
+]
