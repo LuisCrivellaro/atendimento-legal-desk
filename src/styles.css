@@ -595,6 +595,8 @@
 .gravacao-ponto { animation: gravacao-pulso 1.2s var(--ease-out) infinite; }
 @keyframes gravacao-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .gravacao-barra { transform-origin: center; transition: transform 90ms linear, opacity 90ms linear; }
+/* Seletor de emoji do Atendimento: fonte colorida do sistema (Windows, macOS, Android), 20px na grade de 32px. */
+.emoji-glifo { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; font-size: 20px; line-height: 1; }
 
 /* ── Movimento (docs/research/MOTION_GUIDELINES.md) ─────────────────────────────────────────────
    Curto e funcional: confirma ações, explica mudanças de estado e mantém a continuidade. */

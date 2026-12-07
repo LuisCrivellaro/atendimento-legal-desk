@@ -12,6 +12,8 @@ como gravar nem enviar áudio.
 Status: testado localmente (testes novos, suíte completa, tipos e build) e conferido na demonstração local,
 **não publicado**, não testado com o WhatsApp real.
 
+No mesmo dia a equipe pediu também emoji no campo de resposta: seção "Emojis", no fim.
+
 ## Ouvir o áudio do cliente
 
 - O webhook do UltraMsg (tipos `audio` e `ptt`) baixa o arquivo assim que a mensagem chega, porque o link do provedor
@@ -141,3 +143,73 @@ ficava com 62 px. Agora a regra também vale dentro do invólucro.
 
 - Limite de 10 minutos por gravação (o UltraMsg aceita até 16 MB; 10 minutos em Opus dão cerca de 2,4 MB).
 - Velocidades 1×, 1,5× e 2× no player.
+
+## Emojis
+
+Pedido da equipe no mesmo dia, depois do áudio: "Agora coloca também a opção de colocar emoji." Status: testado
+localmente e conferido na demonstração, **não publicado**, não testado com o WhatsApp real.
+
+### Como funciona
+
+- O botão "Inserir emoji" (ícone de rosto sorrindo) fica no campo de resposta, entre o campo de texto e o microfone.
+  Na conversa estreita ele vai para a linha das ferramentas, ao lado do microfone. Durante a gravação de voz some
+  junto com as outras ferramentas.
+- O seletor abre acima do botão, com busca e sete categorias: Mais usados, Rostos, Gestos e pessoas, Corações e
+  símbolos, Trabalho e objetos, Natureza e clima, Comida e comemoração (192 emojis). A busca aceita nome ou palavra em
+  português, sem acento e pelo começo da palavra: "cora" acha os corações, "obrigado" acha 🙏 e "justiça" acha ⚖️ e
+  🏛️. Sem resultado, o seletor sugere outra palavra.
+- O emoji entra onde estava o cursor e nada do que foi digitado é apagado. Com um trecho selecionado, o emoji entra
+  depois da seleção e o trecho fica. Se o campo nunca foi clicado, o emoji vai para o fim. A inserção nunca corta ao
+  meio um emoji que já está no texto.
+- O seletor continua aberto depois de inserir, para pôr mais de um, e fecha com Esc, com o botão ou com um clique fora.
+- O emoji vai como texto Unicode pelo envio de sempre. Servidor, UltraMsg, fila de textos, regras de envio e Anne não
+  mudaram. O Telegram está aposentado; se voltar, o texto com emoji segue o mesmo caminho do texto comum.
+
+### Teclado e leitor de tela
+
+- Tab chega ao botão; Enter ou espaço abre o seletor com o foco na busca.
+- Seta para baixo entra na grade de 8 colunas. Setas, Home e End navegam, e a seta para cima ou para baixo passa de uma
+  categoria para a outra mantendo a coluna. Seta para cima na primeira linha volta para a busca.
+- Enter ou espaço insere o emoji em foco; Enter na busca insere o primeiro resultado.
+- Esc fecha e devolve o foco ao campo, com o cursor depois do último emoji. Um clique fora fecha sem puxar o foco de
+  volta, para não atrapalhar quem clicou em outra coisa.
+- Rótulos: botão "Inserir emoji", seletor "Emojis", busca "Buscar emoji", categorias com estado de selecionada e cada
+  emoji com o nome em português. A cada inserção o leitor de tela ouve "{nome} inserido".
+
+### Escolhas
+
+- Sem dependência nova: a lista é própria (`src/lib/atendimento/emojis.ts`), sem componente de fora.
+- Ficam de fora os emojis do Emoji 12 em diante, que o Windows 10 do escritório mostra como quadrado vazio. A grade usa
+  a fonte colorida do sistema (Segoe UI Emoji, Apple Color Emoji ou Noto Color Emoji) em 20 px, com botões de 32 px.
+- Cores só pelos tokens (`popover`, `secondary`, `muted-foreground`, `ring`); textos de 12 a 14 px; seletor de 320 px,
+  limitado a 92% da tela no celular.
+- Nada do campo saiu: anexar, agenda rápida, ações da etapa, mensagens prontas, sugerir com IA, "/" atalhos, Enter
+  para enviar, Shift+Enter para nova linha e o gravador de voz continuam iguais. Este campo de resposta não tinha nem
+  tem aviso de "Alterações não salvas" (esse aviso é dos formulários salvos por botão).
+
+### Arquivos
+
+| Arquivo | O que faz |
+|---|---|
+| `src/lib/atendimento/emojis.ts` | Lista por categoria, busca em português, inserção no cursor, navegação na grade |
+| `src/components/office/seletor-emoji.tsx` | Botão, seletor, teclado e aviso ao leitor de tela |
+| `src/routes/_authenticated/atendimento.tsx` | Seletor no compositor, entre o campo de texto e o microfone |
+| `src/styles.css` | `.emoji-glifo` (fonte colorida do sistema) |
+
+### Testes
+
+- `src/test/atendimento-emoji.test.tsx` (12 testes): inserção no meio, no começo e no fim; seleção mantida; sem
+  posição, vai para o fim; posição fora do texto; emoji existente não é cortado; busca sem acento, pelo começo da
+  palavra e com duas palavras; lista sem repetidos e só com emojis; navegação na grade com linhas incompletas e entre
+  categorias; teclado de ponta a ponta (abrir com foco na busca, setas, inserir no cursor, voltar à busca, Enter na
+  busca, Esc devolvendo o foco ao campo com o cursor no lugar); categoria levando ao primeiro emoji; busca sem
+  resultado; aviso ao leitor de tela.
+- Suíte completa: 142 arquivos e 1902 testes verdes; tipos ok; build ok; lint sem erro nos arquivos novos.
+- Demonstração local: no navegador, com teclado só, "Bom dia Paulo" com o cursor depois de "Bom dia" virou
+  "Bom dia😊 Paulo", o foco voltou ao campo com o cursor depois do emoji, e Enter enviou "Bom dia😊 Paulo" pelo envio
+  simulado de sempre. Seletor conferido aberto em 1440×900, 1024×768, 768×1024 e 390×844, e com busca ("cora").
+
+### O que falta testar com o WhatsApp real
+
+1. Uma mensagem com emoji chega ao cliente igual ao que foi digitado (WhatsApp no Android e no iPhone).
+2. No computador do escritório (Windows 10), os emojis da grade aparecem coloridos, sem quadrado vazio.

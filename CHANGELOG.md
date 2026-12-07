@@ -3,6 +3,15 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: emojis no campo de resposta do Atendimento
+
+Pedido da equipe logo depois do áudio. Testado localmente e na demonstração, **não publicado**. Detalhes na seção
+"Emojis" de `docs/ATENDIMENTO_AUDIO_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Pôr emoji na resposta | Só copiando de outro lugar ou pelo atalho do sistema operacional | Botão "Inserir emoji" ao lado do microfone: busca em português, categorias, inserção no cursor sem apagar o texto, uso completo pelo teclado |
+
 ## 07/12/2026: ouvir e gravar mensagens de voz no Atendimento
 
 Pedido da equipe: ouvir os áudios dos clientes e gravar áudio pelo MANAGER ADV. Testado localmente e na demonstração,

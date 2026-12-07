@@ -329,6 +329,21 @@ Função nova pedida pela equipe, não rodada visual.
 | Mensagem enviada: "Não enviada"/"Tentar novamente", envio incerto com confirmação | ✅ valem também para o áudio (reenvia o mesmo arquivo com o mesmo id) |
 | Anne com áudio do cliente | ✅ sem mudança: não responde nem transcreve áudio |
 
+### Emojis no campo de resposta (07/12/2026, seção "Emojis" do mesmo registro)
+
+Função nova pedida pela equipe logo depois do áudio. Conferido na demonstração em 1440×900, 1024×768, 768×1024 e
+390×844.
+
+| Item | Depois |
+|---|---|
+| (novo) Inserir emoji | ✅ botão "Inserir emoji" entre o campo de texto e o microfone; seletor com busca em português e 7 categorias; o emoji entra no cursor sem apagar o texto e vai pelo envio de sempre |
+| Compositor: anexar, agenda rápida, ações da etapa, mensagens prontas, sugerir com IA, campo de texto, enviar | ✅ todos continuam, na mesma ordem |
+| "/" atalhos, Enter para enviar, Shift+Enter para nova linha | ✅ iguais; o emoji inserido entra no texto como qualquer caractere |
+| Gravador de voz | ✅ igual; durante a gravação o botão de emoji fica oculto com as outras ferramentas |
+| Compositor em conversa estreita (campo de texto na linha de baixo) | ✅ igual; o botão de emoji fica na linha das ferramentas, ao lado do microfone (390 px: 7 botões numa linha) |
+| Aviso de "Alterações não salvas" | ✅ sem mudança: o campo de resposta nunca teve esse aviso (é dos formulários salvos por botão) |
+| Envio: regras, fila, UltraMsg, Anne | ✅ nenhum arquivo de servidor alterado |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google
