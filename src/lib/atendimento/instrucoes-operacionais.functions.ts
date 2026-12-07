@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
+import { nomeRegistrado } from './nome-cliente';
 import {
   consultasNoPeriodo, dataHoraSP, desativarInstrucao, editarInstrucao, lerInstrucoes, limitarHistorico, novaInstrucao, prepararInstrucao,
   situacaoInstrucao, type InstrucaoOperacional, type RegraOperacional,
@@ -65,7 +66,7 @@ async function consultasAfetadas(supabase: Db, owner: string, regras: RegraOpera
   if (rows.error) throw new Error('Não foi possível conferir as consultas já marcadas.');
   const marcadas = (rows.data ?? []).flatMap(r => {
     const c = r.dados as unknown as Conversa;
-    return c?.consultaAgendada && Date.parse(c.consultaAgendada) + 30 * 60000 > agora.getTime() ? [{ conversaId: r.id, inicio: c.consultaAgendada, nome: c.agenteAna?.dados?.nome || c.nome || 'Cliente' }] : [];
+    return c?.consultaAgendada && Date.parse(c.consultaAgendada) + 30 * 60000 > agora.getTime() ? [{ conversaId: r.id, inicio: c.consultaAgendada, nome: nomeRegistrado(c) || c.nome || 'Cliente' }] : [];
   });
   const dentro = new Set(consultasNoPeriodo(regras, marcadas).map(c => `${c.conversaId}|${c.inicio}`));
   return marcadas.filter(c => dentro.has(`${c.conversaId}|${c.inicio}`)).sort((a, b) => a.inicio.localeCompare(b.inicio));

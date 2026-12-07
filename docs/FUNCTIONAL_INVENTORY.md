@@ -305,6 +305,15 @@ na demonstração local; as capturas de antes e depois estão em `research/captu
 | Abas de todas as telas (inclusive as verticais de Configurações) | ✅ mesmas abas; a ativa em teal com texto branco, contagens legíveis |
 | Diálogos e confirmações | ✅ mesmos textos e botões; título em Inter, raio de 20px |
 
+## Nome do cliente (07/12/2026, `ANNE_NOME_IDENTIFICACAO_2026-12-07.md`)
+
+Correção da Anne, não rodada visual. Única mudança de tela:
+
+| Item | Depois |
+|---|---|
+| Canal e Agente → WhatsApp do escritório: "Nomes da agenda" (atualizar), entrada de novos contatos | ✅ iguais |
+| Canal e Agente → WhatsApp do escritório: "Nomes informados na conversa" | ✅ novo: "Conferir nomes" lista os nomes gravados que não são nome de pessoa; "Corrigir N" (com confirmação) remove só os que são resposta de conversa; sênior/admin |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

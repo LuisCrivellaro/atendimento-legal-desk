@@ -1,5 +1,6 @@
 import type { Conversa } from '../mock-data';
 import { dataAgenda, escolherHorarioAna, normalizarEscolhaHorario, pedidoHorarioEspecifico } from './ana-scheduling';
+import { nomeRegistrado } from './nome-cliente';
 
 /**
  * Estado do agendamento da conversa (regras puras, servidor e simulador).
@@ -47,7 +48,8 @@ const LIMITE_TRANSICOES = 12;
 export function estadoAgendamento(c: Pick<Conversa, 'consultaAgendada' | 'agenteAna'>, agora = new Date()): Omit<FluxoAgendamento, 'atualizadoEm' | 'transicoes'> {
   const a = c.agenteAna;
   const t = agora.getTime();
-  const nome = !!a?.dados?.nome?.trim();
+  // Nome que não é de pessoa (frase gravada antes de 07/12/2026) conta como nome ainda pendente.
+  const nome = !!nomeRegistrado(c);
   const ofertados = a?.agendaReal ? (a.horariosTeste ?? []).filter(s => Date.parse(s) > t) : [];
   const pendente = a?.horarioPendente && Date.parse(a.horarioPendente) > t ? a.horarioPendente : undefined;
   const consulta = c.consultaAgendada && a?.reservaCalendar?.inicio === c.consultaAgendada ? c.consultaAgendada : undefined;

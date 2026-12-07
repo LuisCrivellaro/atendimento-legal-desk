@@ -4,6 +4,7 @@ import { classificarMensagemComercial } from './filtro-comercial';
 import { encaminhamentoPendente, mensagensDaSolicitacao, primeiroNomeCliente, telefoneLegivel, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
 import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
 import { somenteDra } from './consulta-processual/encaminhamento';
+import { nomeRegistrado } from './nome-cliente';
 
 /**
  * Relatório curto de pendências ao Fernando (pedido da Dra. de 30/11/2026). Puro e determinístico, sem IA.
@@ -165,7 +166,7 @@ export function pendenciasFernando(conversas: { id: string; conversa: Conversa }
     if (somenteDra(e)) continue;
     const a = analisarPendencia(e, conversa, agora, canal);
     if (!a.incluir) continue;
-    const nomeCompleto = [e.nomeCliente, conversa.agenteAna?.dados?.nome, conversa.nome].find(nomeValido)?.trim();
+    const nomeCompleto = [e.nomeCliente, nomeRegistrado(conversa), conversa.nome].find(nomeValido)?.trim();
     const telefone = e.telefone || conversa.telefone || '';
     const chave = chaveTelefone(telefone) ?? (nomeCompleto ? fold(nomeCompleto) : id);
     const item: PendenciaFernando = { conversaId: id, chave, nomeCompleto, primeiroNome: primeiroNomeCliente(nomeCompleto), telefone, motivo: a.motivo, urgente: a.urgente, desde: e.criadoEm };
@@ -192,7 +193,7 @@ export function pendenciasExcluidas(conversas: { id: string; conversa: Conversa 
     if (!e) return [];
     const a: AnalisePendencia = somenteDra(e) ? { incluir: false, exclusao: 'dra_carolina' } : analisarPendencia(e, conversa, agora, canal);
     if (a.incluir) return [];
-    const nome = primeiroNomeCliente([e.nomeCliente, conversa.agenteAna?.dados?.nome, conversa.nome].find(nomeValido)) ?? telefoneLegivel(e.telefone || conversa.telefone || '');
+    const nome = primeiroNomeCliente([e.nomeCliente, nomeRegistrado(conversa), conversa.nome].find(nomeValido)) ?? telefoneLegivel(e.telefone || conversa.telefone || '');
     return [{ conversaId: id, nome, exclusao: a.exclusao, desde: e.criadoEm }];
   });
 }

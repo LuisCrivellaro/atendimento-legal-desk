@@ -1,6 +1,7 @@
 import type { Conversa } from '../../mock-data';
 import { formatarHorarioCliente } from '../../atendimento';
 import { automacoesAtivas, ROTULOS_ESTADO, ROTULOS_TIPO } from './automacoes';
+import { nomeRegistrado } from '../nome-cliente';
 
 /**
  * Memória estruturada da conversa, montada só com dados desta conversa (nunca de outro cliente) e com a
@@ -51,7 +52,7 @@ export function memoriaEstruturada(c: Conversa, opcoes: { checklist?: { nome: st
   if (a?.vinculoProjuris) add('vinculo_cadastro', a.vinculoProjuris.status === 'confirmado' ? 'confirmado' : 'pendente de confirmação da equipe', a.vinculoProjuris.status === 'confirmado' ? 'verificado' : 'inferido', a.vinculoProjuris.origem === 'telefone' ? 'telefone principal no cadastro' : 'CPF informado');
   if (c.tipoClienteAgenda) add('carteira_agenda', c.tipoClienteAgenda === 'cadastrado' ? 'cliente da casa' : 'cliente novo', 'verificado', 'cadastro ou confirmação da equipe');
   else if (a?.tipoCliente) add('carteira_agenda', a.tipoCliente === 'cadastrado' ? 'cliente da casa' : 'cliente novo', 'inferido', 'contexto da conversa');
-  add('nome', a?.dados?.nome, 'declarado', 'informado na conversa');
+  add('nome', nomeRegistrado(c), 'declarado', 'informado na conversa');
   add('assunto', a?.dados?.assunto, 'declarado', 'informado na conversa');
   add('email', c.email || a?.dados?.email, 'declarado', 'texto validado do cliente');
   if (a?.resultado?.intencao) add('ultima_intencao', a.resultado.intencao, 'inferido', 'classificação da IA');

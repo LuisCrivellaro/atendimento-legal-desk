@@ -1,6 +1,7 @@
 import type { Conversa, Mensagem } from '../mock-data';
 import type { AnaResult } from './ana-rules';
 import { origemMensagem } from './secretaria/origem';
+import { nomeApresentado, nomeRegistrado } from './nome-cliente';
 
 export interface TarefaRetorno {
   id: string; conversaId: string; responsavelId: string; assunto: string;
@@ -19,18 +20,25 @@ export function historicoContato(c: Conversa, canal: string): Mensagem[] {
     .sort((a, b) => ((Number.isFinite(a.t) && Number.isFinite(b.t)) ? a.t - b.t : 0) || a.i - b.i)
     .map(x => x.m);
 }
-/** Only explicit self-identification, never a name guessed from a legal question. */
-export function apresentacaoNome(texto: string): string {
-  const limpo = texto.trim().replace(/^(?:ol[aá]|oi|bom dia|boa tarde|boa noite)[\s,.!;:-]*/i, '');
-  const match = limpo.match(/^(?:[ée]\s+(?:o|a)\s+|sou\s+(?:(?:o|a)\s+)?|me chamo\s+|meu nome [ée]\s+)([A-Za-zÀ-ÿ'’-]+(?:\s+[A-Za-zÀ-ÿ'’-]+){0,7})[.!\s]*$/i);
-  return match?.[1]?.trim() ?? '';
-}
+/**
+ * Only explicit self-identification ("meu nome é…", "me chamo…", "aqui é a…"), never a name guessed from a legal
+ * question or a reply. Since 07/12/2026 the name stops at the first conversational word ("meu nome é Mariana Silva e
+ * gostaria de agendar" → "Mariana Silva"); see `nome-cliente.ts`.
+ */
+export const apresentacaoNome = (texto: string): string => nomeApresentado(texto);
+/**
+ * Name the Anne may use, in priority order: registry (ProJuris/local identification by phone), the name recorded in
+ * the conversation, an explicit self-introduction, and the case label of a registered client. A recorded value that
+ * is not a person's name (07/12/2026: "Siim está ótimo") is ignored, and the WhatsApp profile name never counts.
+ */
 export function nomeConhecido(c: Conversa, canal: string, cadastroNome = ''): string {
   if (cadastroNome.trim()) return cadastroNome.trim();
-  if (c.agenteAna?.dados?.nome?.trim()) return c.agenteAna.dados.nome.trim();
+  const registrado = nomeRegistrado(c);
+  if (registrado) return registrado;
   const introducao = historicoContato(c, canal).filter(m => m.de === 'cliente').map(m => apresentacaoNome(m.texto)).find(Boolean);
   if (introducao) return introducao;
-  return c.tipoClienteAgenda === 'cadastrado' ? c.nome.trim() : '';
+  const rotulo = c.nome?.trim() ?? '';
+  return c.tipoClienteAgenda === 'cadastrado' && rotulo && rotulo !== c.nomePerfilWhatsApp?.trim() && !/^whatsapp\s/i.test(rotulo) ? rotulo : '';
 }
 export function atendimentoIniciado(c: Conversa, canal: string, messageId: string) {
   return !!c.agenteAna?.apresentado || !!nomeConhecido(c, canal) || !!c.consultaAgendada || historicoContato(c, canal).some(m => m.id !== messageId && m.de === 'escritorio');

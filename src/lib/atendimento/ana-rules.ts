@@ -6,6 +6,7 @@ import type { TipoCliente } from './intake-rules';
 import { validarTextoEnvio } from './canal-envio';
 import { bloqueiaAgenda, pedidoHumano, escolherHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, hora, dataAgenda, partesAgenda } from './ana-scheduling';
 import { semPerguntaTriagemAna } from './ana-demanda';
+import { chaveTermo, nomeApresentado, nomeDePessoa, nomeNaResposta, pedidoDeNome } from './nome-cliente';
 
 export const anaSchema = z.object({
   acao: z.enum(['enviar', 'rascunho', 'nenhuma']), mensagem: z.string(), motivo_aprovacao: z.string(),
@@ -182,35 +183,74 @@ export function linhaDoisHorariosAna(horarios:string[],now=new Date()) {
 export function primeiraMensagemAna(horarios:string[],now=new Date()) {
   return `${SAUDACAO_CLIENTE_NOVO}\n${linhaDoisHorariosAna(horarios,now)}\n\n${PERGUNTA_HORARIO_ANA}`;
 }
+/**
+ * Aceite sem escolha depois dos horários oferecidos (07/12/2026): "Perfeito! 😊 Qual horário fica melhor para você:
+ * às 9h ou às 17h?" (mesmo dia) ou com o dia de cada horário quando são dias diferentes. Só horários reais já oferecidos.
+ */
+export function perguntaEscolhaHorarioAna(horarios:string[],now=new Date()) {
+  const hoje=dataAgenda(now.toISOString());
+  const grupos:{data:string;horas:string[]}[]=[];
+  for(const s of [...horarios].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(0,3)){const data=dataAgenda(s);const g=grupos.find(x=>x.data===data);if(g)g.horas.push(s);else grupos.push({data,horas:[s]});}
+  const ou=(xs:string[])=>xs.length<=2?xs.join(' ou '):`${xs.slice(0,-1).join(', ')} ou ${xs.at(-1)}`;
+  const opcoes=grupos.length===1?ou(grupos[0]!.horas.map(horaOferta)):ou(grupos.map(g=>`${diaOferta(g.data,hoje)} ${g.horas.map(horaOferta).join(' ou ')}`));
+  return `Perfeito! 😊 Qual horário fica melhor para você: ${opcoes}?`;
+}
+const ACEITE_FORTE=new Set(['sim','s','ok','okay','oki','okey','okei','blz','beleza','pode','perfeito','perfeita','perfeitamente','otimo','otima','combinado','combinada','claro','certo','certinho','bom','boa','bem','show','top','quero','fechado','fechou','isso','legal','excelente','maravilha','joia','confirmo','uhum','aham','serve','acordo','certeza','ctz','exato'].map(chaveTermo));
+const ACEITE=new Set([...ACEITE_FORTE,...['ss','ser','esta','ta','tah','fica','ficaria','tudo','gostaria','marcar','agendar','agenda','marca','esse','essa','horario','horarios','por','favor','pf','pfv','gentileza','entao','demais','opa','vamos','bora','tambem','tb','obrigado','obrigada','obg','e','muito','pra','mim','me','servem','sera','seria','de','com','manda','ai','sim'].map(chaveTermo)]);
+/**
+ * A mensagem só aceita a consulta, sem escolher horário nem perguntar nada: "Sim", "Siim está ótimo", "Pode ser",
+ * "Esse horário está bom", "Pode marcar", "Ok 👍". Lida pelo vocabulário normalizado (letras repetidas reduzidas);
+ * "não", número, data ou pergunta tiram do aceite. "Obrigada" sozinho é agradecimento, não aceite.
+ */
+export function aceiteSemEscolhaAna(texto:string):boolean {
+  if(/\d|\?/.test(texto))return false;
+  const semEmoji=texto.replace(/(?:\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}]|\u{200D}|\u{FE0F})/gu,' ');
+  const tokens=semEmoji.split(/[^\p{L}]+/u).map(chaveTermo).filter(Boolean);
+  if(!tokens.length)return /👍|👌|✅|🤝/u.test(texto);
+  return tokens.every(t=>ACEITE.has(t))&&tokens.some(t=>ACEITE_FORTE.has(t));
+}
 export function saudacaoInicialAna(texto:string) {
   return texto.startsWith('Olá!\n\nSeja bem vindo (a)😊')||texto.startsWith('Olá , \n\nSeja bem vindo (a)😊')||texto.startsWith('Olá,\n\nSeja bem vindo (a)😊');
 }
+/**
+ * A mensagem do escritório pediu o nome (07/12/2026). Até então qualquer saudação inicial contava como pedido, porque a
+ * saudação antiga terminava com "Qual o seu nome?"; a atual termina com os horários e "O que fica melhor para você?",
+ * e "Siim está ótimo" virou nome. Agora só a pergunta do nome conta (a saudação antiga continua contando por ter a
+ * pergunta). Detalhes em `nome-cliente.ts`.
+ */
 export function pediuNomeInicialAna(texto:string) {
-  // Compatível também com a saudação já enviada pela versão anterior.
-  return saudacaoInicialAna(texto)||texto.endsWith('nome completo?');
+  return pedidoDeNome(texto);
 }
 
-/** Backend: só aceita texto compatível com nome completo; horários, datas, dias, números, e-mails e saudações nunca viram nome. */
+/** Texto que é outra coisa (cumprimento, pedido de opções ou de pessoa, horário): nunca é lido como nome. */
+function outraIntencaoAna(texto:string) {
+  return apenasCumprimentoAna(texto)||pedidoOutrasOpcoesAna(texto)||pedidoHumano(texto)||horariosCitadosAna(texto).length>0;
+}
+
+/**
+ * Nome completo lido sem pedido explícito do nome (escolha de horário no mesmo turno, cadastro do funil): apresentação
+ * ("meu nome é…") ou nome e sobrenome. Respostas de conversa, horários, datas, números, e-mails e saudações nunca viram
+ * nome (`nomeDePessoa`).
+ */
 export function validarNome(texto:string):string {
-  const bruto=texto.trim();
-  if(/\d|@|\bhttps?:/i.test(bruto))return '';
-  const sem=bruto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  if(/\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|hoje|amanha|semana|dia|mes|hora|horas|h|as|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|meio|meia|oi|ola|bom|boa|tudo|bem)\b/.test(sem))return '';
-  const nome=nomeValidoAna(bruto);
-  return nome&&nome.split(/\s+/).length>=2&&nome.split(/\s+/).every(p=>p.length>=2||/^(?:e|y)$/i.test(p))?nome:'';
+  if(outraIntencaoAna(texto))return '';
+  return nomeApresentado(texto)||nomeDePessoa(texto,{minPalavras:2});
 }
-function nomeValidoAna(texto:string) {
-  const nome=texto.trim().replace(/^(?:sou\s+(?:a|o)\s+|me chamo\s+|meu nome (?:é|e)\s+)/i,'');
-  if(/\b(?:quero|preciso|gostaria|consulta|agendar|marcar|horário|horarios|obrigad[oa]|manh[aã]|tarde|sim|ok|pode|qualquer|melhor|prefiro|primeir[oa]|segund[oa])\b/i.test(nome))return '';
-  return nome.length<=80&&/^[A-Za-zÀ-ÿ'´`-]+(?:\s+[A-Za-zÀ-ÿ'´`-]+){0,7}$/.test(nome)&&!/^não\b/i.test(nome)?nome:'';
-}
+/**
+ * Nome na resposta à mensagem anterior do escritório:
+ * - pergunta do nome ("qual é o seu nome completo?"): aceita também só o primeiro nome ("Maria");
+ * - saudação oficial (pergunta o horário): só a mensagem inteira com nome e sobrenome ("Mariana Souza Lima"), como a
+ *   cliente que se apresenta ao responder; "Siim está ótimo", "Pode ser" e "Maria" sozinha não viram nome;
+ * - qualquer outra mensagem: nada (só a apresentação explícita, lida à parte).
+ */
 export function nomePrimeiroContatoAna(texto:string,anterior:string) {
-  if(!pediuNomeInicialAna(anterior)||apenasCumprimentoAna(texto)||pedidoOutrasOpcoesAna(texto)||pedidoHumano(texto))return '';
-  return validarNome(texto);
+  if(outraIntencaoAna(texto))return '';
+  if(pedidoDeNome(anterior))return nomeNaResposta(texto);
+  if(saudacaoInicialAna(anterior))return validarNome(texto);
+  return '';
 }
 /** Nome enviado enquanto um horário escolhido aguarda o nome completo, mesmo se outra mensagem entrou no meio. */
 export function nomeParaHorarioPendenteAna(texto:string) {
-  if(apenasCumprimentoAna(texto)||pedidoOutrasOpcoesAna(texto)||pedidoHumano(texto))return '';
   return validarNome(texto);
 }
 

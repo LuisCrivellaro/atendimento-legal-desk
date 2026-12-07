@@ -17,7 +17,7 @@ import {
   lerEntradaWhatsApp, salvarEntradaWhatsApp,
 } from '@/lib/atendimento/envio.functions';
 import type { Conversa } from '@/lib/mock-data';
-import { atualizarNomesWhatsApp, lerNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
+import { atualizarNomesWhatsApp, conferirNomesClientes, lerNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
 
 type ContatoLista = Awaited<ReturnType<typeof listarContatosTeste>>[number];
 
@@ -35,6 +35,12 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
   const agenda=useQuery({queryKey:['whatsapp-nomes'],queryFn:()=>lerNomes(),enabled:open});
   const [nomesBusy,setNomesBusy]=useState(false);
   const [nomesInfo,setNomesInfo]=useState('');
+  // Conferência dos nomes gravados nas conversas (07/12/2026): lista e corrige só o que é resposta de conversa.
+  const conferirNomes=useServerFn(conferirNomesClientes);
+  const [conferencia,setConferencia]=useState<Awaited<ReturnType<typeof conferirNomesClientes>>|null>(null);
+  const [conferindo,setConferindo]=useState(false);
+  const corrigiveis=conferencia?conferencia.suspeitos.filter(x=>x.diagnostico==='conversa'&&!x.corrigido).length:0;
+  const rodarConferencia=(corrigir:boolean)=>{setConferindo(true);void executar(corrigir?'Corrigir nomes':'Conferir nomes',async()=>{try{const r=await conferirNomes({data:{corrigir}});setConferencia(r);if(r.corrigidos)await qc.invalidateQueries();}finally{setConferindo(false);}});};
   const read = useServerFn(lerConfigCanal);
   const saveConfig = useServerFn(salvarConfigCanal);
   const readContatos = useServerFn(listarContatosTeste);
@@ -106,6 +112,19 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <div className="text-sm"><p className="font-medium">Nomes da agenda</p><p className="text-xs text-muted-foreground">{agenda.data?.sincronizadoEm?`Última atualização: ${new Date(agenda.data.sincronizadoEm).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}`:'Ainda não sincronizada'}</p>{nomesInfo&&<p role="status" className="text-xs text-muted-foreground">{nomesInfo}</p>}</div>
           <Button size="sm" variant="outline" disabled={!podeGerenciar||nomesBusy} onClick={()=>{setNomesBusy(true);void executar('Atualizar nomes da agenda',async()=>{try{const r=await atualizarNomes();setNomesInfo(`${r.atualizados} nomes da agenda sincronizados${r.ambiguos?`; ${r.ambiguos} números com nomes conflitantes, preservados`:''}.`);await qc.invalidateQueries({queryKey:['whatsapp-nomes']});}finally{setNomesBusy(false);}});}}>{nomesBusy?<Loader2 className="animate-spin"/>:<RefreshCw/>}Atualizar nomes</Button>
+        </div>
+        <div className="mb-4 border-b pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm"><p className="font-medium">Nomes informados na conversa</p><p className="text-xs text-muted-foreground">Confere se algum nome gravado é resposta de conversa, como “Siim está ótimo”.</p></div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={!podeGerenciar||conferindo} onClick={()=>rodarConferencia(false)}>{conferindo?<Loader2 className="animate-spin" />:<RefreshCw />}Conferir nomes</Button>
+              {corrigiveis>0&&<Button size="sm" variant="outline" disabled={!podeGerenciar||conferindo} onClick={async()=>{if(!(await confirmar({titulo:`Corrigir ${corrigiveis} ${corrigiveis===1?'nome':'nomes'}?`,descricao:'Sai só o nome que é resposta de conversa. Conversas, mensagens, casos e agendamentos ficam como estão, e a linha do tempo de cada conversa registra o que saiu. Os nomes marcados “conferir” não mudam.',confirmar:'Corrigir'})))return;rodarConferencia(true);}}>Corrigir {corrigiveis}</Button>}
+            </div>
+          </div>
+          {conferencia&&<div role="status" className="mt-2 text-xs text-muted-foreground">
+            <p>{conferencia.conferidas} conversas conferidas: {conferencia.suspeitos.length?`${conferencia.suspeitos.length} ${conferencia.suspeitos.length===1?'nome para olhar':'nomes para olhar'}`:'nenhum nome errado'}{conferencia.corrigidos?`, ${conferencia.corrigidos} corrigidos`:''}.</p>
+            {conferencia.suspeitos.length>0&&<ul className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">{conferencia.suspeitos.map(x=><li key={`${x.conversaId}-${x.campo}`}><span className="text-foreground">{x.rotulo||'Conversa sem nome'}</span>: “{x.valor}” · {x.corrigido?'corrigido':x.diagnostico==='conversa'?'resposta de conversa':'conferir'}</li>)}</ul>}
+          </div>}
         </div>
         <label className="flex items-center justify-between gap-4 text-sm">Atender todo mundo que escrever
           <Switch checked={entrada.data?.ativa ?? false} disabled={!podeGerenciar} aria-label="Atender todo mundo que escrever no WhatsApp do escritório"

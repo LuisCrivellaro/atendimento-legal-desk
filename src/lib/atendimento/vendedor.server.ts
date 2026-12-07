@@ -7,6 +7,7 @@ import { atualizarConversa } from './ana.server';
 import { decidirFollowupVendedor, textoFollowupVendedor } from './vendedor';
 import { listaHorariosAna, selecionarOpcoesAna, horizonteAgendaAna } from './ana-scheduling';
 import { aplicarInstrucoesAgenda, automacaoSuspensa, lerInstrucoes } from './instrucoes-operacionais';
+import { nomeRegistrado } from './nome-cliente';
 
 type Db = SupabaseClient<Database>;
 
@@ -47,7 +48,7 @@ export async function enviarFollowupsVendedor(db: Db, agora = new Date(), limite
     if (!busy) continue;
     const slots = selecionarOpcoesAna(busy, agora, 'novo', '', c.agenteAna?.horariosApresentados ?? [], true).slots;
     if (!slots.length) continue;
-    const texto = textoFollowupVendedor(c.agenteAna?.dados?.nome || '', listaHorariosAna(slots, agora, true));
+    const texto = textoFollowupVendedor(nomeRegistrado(c), listaHorariosAna(slots, agora, true));
     let reservado = false;
     await atualizarConversa(db, row.id, x => {
       reservado = false;

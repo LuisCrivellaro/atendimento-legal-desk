@@ -193,6 +193,25 @@ diante:
 - Status em 07/12/2026: testado localmente, **não publicado**, não testado contra o ProJuris nem o WhatsApp reais;
   quatro decisões no fim do registro.
 
+## Nome do cliente sem confusão com resposta (07/12/2026)
+
+Caso real: depois da saudação com horários, o cliente escreveu "Siim está ótimo" e a Anne respondeu "Obrigada, Siim
+está ótimo.". Registro em `docs/ANNE_NOME_IDENTIFICACAO_2026-12-07.md`; regra técnica no fim de
+`src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- Toda leitura de nome passa por `src/lib/atendimento/nome-cliente.ts` (servidor e simulador): leitura semântica
+  (palavras de conversa, letras repetidas, erro de digitação, abreviação), nunca lista de palavras exatas.
+- A saudação que oferece horários não é pedido de nome; aceite sem escolha ("Siim está ótimo", "Pode ser", "👍")
+  recebe "Perfeito! 😊 Qual horário fica melhor para você: às 9h ou às 17h?". O nome devolvido pelo modelo nunca
+  entra na memória; vocativo com nome não conferido sai da resposta.
+- Prioridade: cadastro (ProJuris/local, pelo telefone) → nome registrado que seja nome de pessoa → apresentação do
+  cliente → rótulo de cliente cadastrado. Nome de perfil do WhatsApp é só auxiliar.
+- Quem lê `agenteAna.dados.nome` usa `nomeRegistrado`; quem lê `nomeInformado` usa `nomeConfiavel`. Nome gravado
+  que é resposta de conversa sai com registro na linha do tempo (`sanearNomesConversa`); o duvidoso nunca é alterado.
+- Registros antigos: botão "Conferir nomes" (Canal e Agente → WhatsApp do escritório, sênior/admin); corrige só o
+  comprovado, com confirmação. Ainda não rodado em produção.
+- Status em 07/12/2026: testado localmente (97 testes novos, suíte completa verde, build ok), **não publicado**, não
+  testado com o WhatsApp nem o ProJuris reais.
+
 ## Front-end do Váltrio ADV (06/12/2026)
 
 Rodada visual seguinte à do Studio Admin, pedida pela equipe: a interface aprovada no Váltrio ADV (`ValtrioADV-OG`, `apps/site`, tela

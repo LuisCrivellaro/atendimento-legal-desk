@@ -4,7 +4,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { sincronizarNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.server';
 import { atualizarNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
 import { chaveNomeContato } from '@/lib/atendimento/nomes-contatos';
-vi.mock('@tanstack/react-start',()=>({createServerFn:()=>{const b={middleware:()=>b,handler:(fn:unknown)=>fn};return b;}}));
+vi.mock('@tanstack/react-start',()=>({createServerFn:()=>{const b={middleware:()=>b,inputValidator:()=>b,handler:(fn:unknown)=>fn};return b;}}));
 vi.mock('@/integrations/supabase/auth-middleware',()=>({requireSupabaseAuth:{}}));
 function banco() {
  let dados:Record<string,unknown>={training:{instrucoes:'Preservar'},casos:{legal:{peticao:'Original'}}};

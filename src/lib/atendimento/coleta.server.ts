@@ -12,6 +12,7 @@ import { decisaoRotina, type ContextoOperacional } from './secretaria/operaciona
 import { contextoRotina, reservarEnvioRotina } from './secretaria/rotinas';
 import { secretariaLigada } from './secretaria/secretaria.server';
 import { automacaoSuspensa } from './instrucoes-operacionais';
+import { nomeVerificado } from './biblioteca/selecao';
 
 type Db = SupabaseClient<Database>;
 
@@ -72,7 +73,8 @@ export async function enviarLembretesColeta(db: Db, agora = new Date(), relogio:
     const decisoes = decidirLembretesColeta({ contrato: c.contrato, contratoLink: c.contratoLink, contratoEnviadoEm: c.contratoEnviadoEm, emColeta: emColeta(c), faltantes, ultimoPedidoDocumentos: c.ultimoPedidoDocumentos, estado: c.agenteAna?.lembretesColeta, automacoes }, agora);
     if (!decisoes.length) continue;
     const textos = textosColeta(state?.respostasProntas);
-    const nome = c.agenteAna?.dados?.nome || c.nome;
+    // Nome registrado conferido ou rótulo do caso; nunca o nome de perfil do WhatsApp nem frase gravada como nome.
+    const nome = nomeVerificado(c) ?? '';
     for (const d of decisoes) {
       if (d.tipo === 'limite') {
         const texto = d.pendencia === 'contrato'

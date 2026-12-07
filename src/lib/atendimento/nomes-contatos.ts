@@ -1,4 +1,5 @@
 import { normalizarTelefone } from './telefone';
+import { nomeConfiavel } from './nome-cliente';
 
 export interface NomeContatoWhatsApp { telefone: string; agenda?: string; perfil?: string; interno?: string; foto?: string; fotoEm?: string; chatId?: string }
 export interface AgendaWhatsApp { contatos: Record<string, NomeContatoWhatsApp>; sincronizadoEm: string; ambiguos: number }
@@ -31,7 +32,7 @@ export function indexarNomesContatos(lista: ContatoUltraNome[]) {
  * (`nomeInformado`, contato-anne.ts) comes after the phone book and ProJuris and before the WhatsApp profile name.
  */
 export function nomeContatoExibido(c: { nome: string; telefone: string; nomePerfilWhatsApp?: string | undefined; nomeInformado?: { nome: string } | undefined }, contato?: NomeContatoWhatsApp, nomeProjuris?: string) {
-  return limparNomeContato(contato?.interno) || limparNomeContato(contato?.agenda) || limparNomeContato(nomeProjuris) || limparNomeContato(c.nomeInformado?.nome) || limparNomeContato(contato?.perfil) || limparNomeContato(c.nomePerfilWhatsApp) || limparNomeContato(c.nome) || c.telefone;
+  return limparNomeContato(contato?.interno) || limparNomeContato(contato?.agenda) || limparNomeContato(nomeProjuris) || limparNomeContato(nomeConfiavel(c.nomeInformado?.nome)) || limparNomeContato(contato?.perfil) || limparNomeContato(c.nomePerfilWhatsApp) || limparNomeContato(c.nome) || c.telefone;
 }
 export function mesclarNomesAgenda(anterior: AgendaWhatsApp | undefined, novos: Record<string, NomeContatoWhatsApp>, em: string, ambiguos: number): AgendaWhatsApp {
   const contatos = { ...anterior?.contatos };

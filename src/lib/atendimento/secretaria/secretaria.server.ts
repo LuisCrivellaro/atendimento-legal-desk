@@ -8,6 +8,7 @@ import { lerConfigSecretaria, secretariaAtiva, type ConfigSecretaria } from './c
 import { lerBiblioteca } from '../biblioteca/renderizar';
 import type { ContextoOperacional, PortasOperacionais } from './operacional';
 import { lerInstrucoes } from '../instrucoes-operacionais';
+import { nomeRegistrado } from '../nome-cliente';
 
 type Db = SupabaseClient<Database>;
 
@@ -49,7 +50,7 @@ export async function contextoSecretaria(db: Db, conversaId: string, canal = 'ul
 
 function clienteAgenda(c: Conversa) {
   const tipo = c.tipoClienteAgenda ?? c.agenteAna?.tipoCliente ?? 'novo';
-  return { nome: (c.agenteAna?.dados?.nome || c.nome || '').trim(), telefone: c.agenteAna?.telefone || c.telefone || '', tipo };
+  return { nome: (nomeRegistrado(c) || c.nome || '').trim(), telefone: c.agenteAna?.telefone || c.telefone || '', tipo };
 }
 
 /** Portas reais: banco com CAS, envio pela camada central (com conferência final) e agenda oficial. */

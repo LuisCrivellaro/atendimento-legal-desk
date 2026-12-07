@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '../../mock-data';
 import type { OfficeState } from '../../office';
+import { nomeRegistrado } from '../nome-cliente';
 
 /**
  * Painel das automações críticas (Integrações): relatório do Fernando e confirmação 40 min antes.
@@ -101,7 +102,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
           contato, bloqueadoPorTeste: bloqueadoPorTeste(cfg, contato), canalAtivo: canal.data?.canal_ativo === 'ultramsg',
         }, agora);
         const situacao = d.tipo === 'aguardar' ? 'prevista' : d.tipo === 'enviar' ? 'saindo agora' : d.tipo === 'ignorar' ? d.motivo : d.tipo === 'cancelar' ? `não sai: ${d.motivo}` : `não sai: ${d.motivo.replace(/_/g, ' ')}`;
-        return { conversaId: r.id, nome: primeiroNome(r.nome || r.dados.agenteAna?.dados?.nome), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
+        return { conversaId: r.id, nome: primeiroNome(r.nome || nomeRegistrado(r.dados)), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
       }).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
     }
     const cfgPrincipal = lerConfigSecretaria(((workspaces.find(w => w.owner_id === context.userId)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);

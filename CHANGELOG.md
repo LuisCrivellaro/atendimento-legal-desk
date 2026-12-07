@@ -3,6 +3,19 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: Anne não confunde resposta com nome do cliente
+
+Depois da saudação com horários, o cliente escreveu "Siim está ótimo" e a Anne respondeu "Obrigada, Siim está
+ótimo.": a saudação contava como pedido de nome e a conferência era uma lista de palavras exatas. Testado localmente,
+**não publicado**. Detalhes, testes e limitações em `docs/ANNE_NOME_IDENTIFICACAO_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| "Siim está ótimo", "Pode ser", "👍" depois dos horários | Viravam nome | A Anne pergunta qual horário: "Perfeito! 😊 Qual horário fica melhor para você: às 9h ou às 17h?" |
+| Nome devolvido pelo modelo | Entrava na memória | Ignorado |
+| Nome errado já gravado | Usado em respostas, relatórios e reservas | Ignorado e removido com registro na linha do tempo |
+| Conferir nomes gravados | Não havia | Botão "Conferir nomes" em Canal e Agente (sênior/admin); corrige só o comprovado, com confirmação |
+
 ## 07/12/2026: Anne só oferece horário conferido no ProJuris
 
 A Anne oferecia como livres horários ocupados: com o ProJuris fora ela lia o Google Agenda (que não tem as consultas

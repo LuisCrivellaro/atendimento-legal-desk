@@ -2,6 +2,7 @@
 // atendeu no dia anterior, separando quem a Dra. deve atender primeiro de quem só agendou consulta.
 import type { Conversa } from '../mock-data';
 import { dataAgenda, hora } from './ana-scheduling';
+import { nomeRegistrado } from './nome-cliente';
 
 export const WHATSAPP_RELATORIO_DRA = '5511998290007';
 export type GrupoRelatorio = 'prioridade' | 'agendamento' | 'andamento';
@@ -16,7 +17,7 @@ export function itemRelatorio(c: Conversa, dia: string): ItemRelatorio | undefin
   const doDia = c.mensagens.filter(m => m.dataHora && dataAgenda(m.dataHora) === dia);
   if (!doDia.some(m => daAna(m.autor))) return undefined;
   const a = c.agenteAna;
-  const nome = (a?.dados?.nome || c.nome || 'Sem nome').trim();
+  const nome = (nomeRegistrado(c) || c.nome || 'Sem nome').trim();
   const telefone = a?.telefone || '';
   const ultimaCliente = [...doDia].reverse().find(m => m.de === 'cliente')?.texto.replace(/\s+/g, ' ').slice(0, 140);
   const pendProcesso = (a?.pedidosProcesso ?? []).some(p => p.status === 'pendente');

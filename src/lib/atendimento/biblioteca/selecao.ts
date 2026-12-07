@@ -3,6 +3,7 @@ import { mensagemConfirmacaoAna } from '../ana-scheduling';
 import { origemMensagem } from '../secretaria/origem';
 import { renderizarOficial, type BibliotecaSalva, type Renderizacao } from './renderizar';
 import type { IdTemplate } from './mensagens-oficiais';
+import { nomeRegistrado } from '../nome-cliente';
 
 /**
  * A inteligência escolhe a situação; o texto vem da biblioteca. Cada função confere se o texto fixo combina com a
@@ -41,7 +42,7 @@ const ROTULO_AUTOMATICO = /^whatsapp\s/i;
 export function nomeVerificado(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerfilWhatsApp'>): string | undefined {
   const vinculo = c.agenteAna?.vinculoProjuris?.status === 'confirmado' ? c.agenteAna.vinculoProjuris.nome : undefined;
   const conversa = c.nome && !ROTULO_AUTOMATICO.test(c.nome) && c.nome !== c.nomePerfilWhatsApp ? c.nome.replace(/^\s*(?:RT|AC)\s*-\s*[^-]*-\s*/i, '') : undefined;
-  const fonte = [c.agenteAna?.dados?.nome, vinculo, conversa].find(n => !!n && n.trim().length >= 2);
+  const fonte = [nomeRegistrado(c), vinculo, conversa].find(n => !!n && n.trim().length >= 2);
   const primeiro = fonte?.trim().split(/\s+/)[0];
   if (!primeiro || !/^[\p{L}'-]{2,40}$/u.test(primeiro)) return undefined;
   return primeiro.charAt(0).toLocaleUpperCase('pt-BR') + primeiro.slice(1).toLocaleLowerCase('pt-BR');
