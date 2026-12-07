@@ -238,12 +238,58 @@ describe('rotina de confirmação 40 min (camada operacional, regra da Dra. de 2
     const pausada = criarDb({ casos: { 'c-conf': conversa(iso('14:30')) }, workspace: { ...defaultState, anaPausa: { ativa: true, motivo: 'teste', desde: SP('13:00').toISOString() } } });
     expect(await enviarConfirmacoesConsulta(pausada.db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1, avisos: 0 });
   });
-  it('6b. Anne conversacional desligada no canal e Anne pausada na conversa: a confirmação sai', async () => {
-    const desligado = criarDb({ casos: { 'c-conf': conversa(iso('14:30')) }, agente: false });
-    expect(await enviarConfirmacoesConsulta(desligado.db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1 });
+  it('6b. Anne pausada só nesta conversa (modo Desligada, pausa da conversa): a confirmação sai', async () => {
     const pausadaConversa = criarDb({ casos: { 'c-conf': conversa(iso('14:30'), { modoIA: 'Desligada' }) } });
     pausadaConversa.alterar('c-conf', x => ({ ...x, agenteAna: { ...x.agenteAna, pausa: true } }));
     expect(await enviarConfirmacoesConsulta(pausadaConversa.db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1 });
+  });
+  it('6b2. Anne pausada pelo botão geral (decisão da Dra. de 07/12/2026): não envia; aviso com texto pronto; não sai depois da retomada', async () => {
+    const opts = { casos: { 'c-conf': conversa(iso('14:30')) }, agente: false };
+    const { db, ler, tarefas, audit } = criarDb(opts);
+    expect(await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, avisos: 1 });
+    expect(mocks.enviar).not.toHaveBeenCalled();
+    expect(tarefas()[0]).toMatchObject({ status: 'bloqueada', motivo: 'anne_pausada' });
+    const aviso = ler().avisosEquipe?.[0];
+    expect(aviso).toMatchObject({ tipo: 'confirmacao40', prioridade: true, textoPronto: textoConfirmacao40(iso('14:30'), SP('13:50')).texto });
+    expect(aviso?.texto).toContain('Anne pausada, confirmação não enviada (não sai depois da retomada)');
+    expect(audit).toEqual([expect.objectContaining({ p_acao: 'confirmacaoConsulta', p_status: 'bloqueado' })]);
+    // Ainda pausada: nada se repete.
+    expect(await enviarConfirmacoesConsulta(db, SP('13:52'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, avisos: 0 });
+    // Retomada dentro da janela: a equipe pode já ter confirmado à mão, então a confirmação barrada não sai.
+    opts.agente = true;
+    const depois = await enviarConfirmacoesConsulta(db, SP('13:55'), undefined, SEM_ESPERA);
+    expect(depois).toMatchObject({ enviados: 0, avisos: 0, motivos: { 'barrada pela pausa da Anne': 1 } });
+    // Nem vira "perdida" com um segundo registro quando passa o prazo.
+    expect(await enviarConfirmacoesConsulta(db, SP('14:01'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, avisos: 0 });
+    expect(mocks.enviar).not.toHaveBeenCalled();
+    expect(tarefas()[0]).toMatchObject({ status: 'bloqueada', motivo: 'anne_pausada' });
+    expect(ler().avisosEquipe).toHaveLength(1);
+    expect(audit).toHaveLength(1);
+  });
+  it('6b3. pausa antes do horário da confirmação e retomada antes dele: a confirmação sai normalmente', async () => {
+    const opts = { casos: { 'c-conf': conversa(iso('14:30')) }, agente: false };
+    const { db } = criarDb(opts);
+    expect(await enviarConfirmacoesConsulta(db, SP('13:40'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, avisos: 0 });
+    opts.agente = true;
+    expect(await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 1 });
+  });
+  it('6b4. pausa clicada no instante do envio (porta central barra): tarefa barrada pela pausa, aviso com texto pronto, sem nova tentativa', async () => {
+    mocks.enviar.mockRejectedValueOnce(Object.assign(new Error('Anne pausada; nada foi enviado.'), { code: 'ana_envio_bloqueado' }));
+    const { db, ler, tarefas } = criarDb({ casos: { 'c-conf': conversa(iso('14:30')) } });
+    expect(await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0, falhas: 0, avisos: 1 });
+    expect(tarefas()[0]).toMatchObject({ status: 'bloqueada', motivo: 'anne_pausada' });
+    expect(ler().avisosEquipe?.[0]).toMatchObject({ textoPronto: textoConfirmacao40(iso('14:30'), SP('13:50')).texto });
+    // Retomada logo depois: a confirmação barrada não é enviada.
+    expect(await enviarConfirmacoesConsulta(db, SP('13:51'), undefined, SEM_ESPERA)).toMatchObject({ enviados: 0 });
+    expect(mocks.enviar).toHaveBeenCalledOnce();
+  });
+  it('6b5. consulta cancelada com a confirmação barrada pela pausa: o cancelamento continua registrado', async () => {
+    const opts = { casos: { 'c-conf': conversa(iso('14:30')) }, agente: false };
+    const { db, tarefas, alterar } = criarDb(opts);
+    await enviarConfirmacoesConsulta(db, SP('13:50'), undefined, SEM_ESPERA);
+    alterar('c-conf', x => ({ ...x, agenteAna: { ...x.agenteAna, situacaoConsulta: { estado: 'cancelada', inicio: iso('14:30'), em: iso('13:51'), por: 'equipe' } } }));
+    expect(await enviarConfirmacoesConsulta(db, SP('13:52'), undefined, SEM_ESPERA)).toMatchObject({ cancelados: 1 });
+    expect(tarefas()[0]).toMatchObject({ status: 'cancelada' });
   });
   it('6c. bloqueios específicos de envio: automação desligada pelo escritório, instrução suspendendo e modo de teste não enviam', async () => {
     const semAutomacao = criarDb({ casos: { 'c-conf': conversa(iso('14:30')) }, workspace: { ...defaultState, automations: { ...defaultAutomations, lembreteConsulta: false } } });

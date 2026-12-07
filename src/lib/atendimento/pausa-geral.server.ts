@@ -68,7 +68,7 @@ export async function pausarAnne(deps: { dbUsuario: Db; dbServidor: Db }, por: P
   const novo = registroAoPausar(por, agora, origem, registro);
   const gravado = await gravarRegistro(deps.dbServidor, novo, agora);
   const auditoria = await auditar(deps.dbUsuario, por, 'pausarAnneGeral',
-    `Anne pausada para todas as conversas (${origem === 'botao' ? 'botão geral' : 'Canal e Agente'}). Confirmação 40 min antes e relatório do Fernando continuam.${gravado ? '' : ' Registro de quem pausou não gravado.'}`);
+    `Anne pausada para todas as conversas (${origem === 'botao' ? 'botão geral' : 'Canal e Agente'}). Confirmação 40 min antes e relatório do Fernando também param.${gravado ? '' : ' Registro de quem pausou não gravado.'}`);
   console.log(JSON.stringify({ evento: 'anne_pausa_geral', acao: 'pausar', origem, registro: gravado, auditoria }));
   return { ok: true, jaEstava: false, estado: estadoPausaGeral({ ...config, agente_ativo: false }, gravado ? novo : undefined), auditoria };
 }

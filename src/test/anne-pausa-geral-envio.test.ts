@@ -18,8 +18,8 @@ import { executarPendenciasProcesso } from '@/lib/atendimento/consulta-processo.
 
 /**
  * Porta central de envio com a Anne pausada (07/12/2026): nenhum envio automático dela chega ao WhatsApp, nem o que já
- * estava na fila; a equipe e os pedidos da equipe continuam; a camada operacional crítica segue a regra atual até a
- * Dra. decidir. Dados fictícios; o UltraMsg é um dublê de `fetch`.
+ * estava na fila; a equipe e os pedidos da equipe continuam; a confirmação 40 min antes (camada operacional crítica)
+ * também para, por decisão da Dra. de 07/12/2026. Dados fictícios; o UltraMsg é um dublê de `fetch`.
  */
 const AGORA = new Date('2026-12-07T17:00:00.000Z');
 const TELEFONE = '5511999600306';
@@ -69,12 +69,19 @@ describe('porta central de envio com a Anne pausada', () => {
     expect(s.fetch).not.toHaveBeenCalled();
   });
 
-  it('pedidos da equipe feitos pelo sistema e a confirmação operacional continuam saindo', async () => {
-    for (const [motivo, extra] of [['reservaEquipe', {}], ['consulta_processo_revisora', {}], ['confirmacao40', { operacional: true }]] as const) {
+  it('pedidos da equipe feitos pelo sistema continuam saindo', async () => {
+    for (const motivo of ['reservaEquipe', 'consulta_processo_revisora']) {
       const s = preparar(false);
-      expect(await sistema(s, motivo, extra)).toMatchObject({ ok: true, canal: 'ultramsg', idExterno: '4321' });
+      expect(await sistema(s, motivo)).toMatchObject({ ok: true, canal: 'ultramsg', idExterno: '4321' });
       expect(s.fetch).toHaveBeenCalledOnce();
     }
+  });
+
+  it('confirmação 40 min antes (envio operacional) também é barrada (decisão da Dra. de 07/12/2026)', async () => {
+    const s = preparar(false);
+    await expect(sistema(s, 'confirmacao', { operacional: true })).rejects.toMatchObject({ code: 'ana_envio_bloqueado', message: 'Anne pausada; nada foi enviado.' });
+    expect(s.fetch).not.toHaveBeenCalled();
+    expect(s.audit).toEqual([expect.objectContaining({ p_acao: 'sistema:confirmacao', p_status: 'bloqueado' })]);
   });
 
   it('mensagem escrita pela equipe sai normalmente com a Anne pausada', async () => {

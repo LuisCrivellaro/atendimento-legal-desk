@@ -9,8 +9,9 @@
 // - quais envios do sistema são da Anne (param na pausa) e quais são da equipe (continuam);
 // - o aviso à equipe quando um cliente escreve durante a pausa (nada fica em silêncio sem a equipe saber).
 //
-// Fica fora da pausa, até decisão da Dra.: a camada operacional crítica (confirmação 40 min antes e relatório do
-// Fernando), que pela regra de 27–29/11/2026 não para com a Anne desligada (`operacional: true`).
+// A camada operacional crítica (confirmação 40 min antes e relatório do Fernando) também para: decisão da Dra. de
+// 07/12/2026, que substitui a regra de 27–29/11/2026 só neste ponto. A confirmação barrada vira aviso com texto pronto
+// e não sai depois da retomada.
 import type { Conversa } from '../mock-data';
 import type { AIMode } from '../atendimento';
 import { registrarAviso } from './avisos-equipe';
@@ -108,12 +109,12 @@ export const MOTIVOS_DA_EQUIPE: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * O envio é da Anne (e para com ela pausada)? Todo envio do sistema (`sistema:*`) é, salvo os pedidos da equipe acima e
- * a camada operacional crítica (`operacional`), que segue a regra registrada até a Dra. decidir. Mensagem escrita pela
- * equipe nunca passa por aqui como `sistema:` e sai normalmente.
+ * O envio é da Anne (e para com ela pausada)? Todo envio do sistema (`sistema:*`) é, salvo os pedidos da equipe acima,
+ * inclusive a camada operacional crítica (confirmação 40 min antes; decisão da Dra. de 07/12/2026). Mensagem escrita
+ * pela equipe nunca passa por aqui como `sistema:` e sai normalmente.
  */
-export function envioDaAnne(acao: string, operacional = false): boolean {
-  if (operacional || !acao.startsWith('sistema:')) return false;
+export function envioDaAnne(acao: string): boolean {
+  if (!acao.startsWith('sistema:')) return false;
   return !MOTIVOS_DA_EQUIPE.has(acao.slice('sistema:'.length));
 }
 

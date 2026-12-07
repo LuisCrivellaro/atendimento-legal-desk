@@ -110,8 +110,8 @@ interface EnvioBase {
   automacaoId?: string | undefined;
   /**
    * Camada operacional (confirmação de consulta, desde 27/11/2026): independe da Anne conversacional. A conferência
-   * final exige só a reserva vigente desta automação e deste texto; modo da conversa, equipe atendendo e agente
-   * desligado não barram (esses são bloqueios da conversa, não do envio).
+   * final exige só a reserva vigente desta automação e deste texto; modo da conversa e equipe atendendo não barram
+   * (esses são bloqueios da conversa, não do envio). A Anne pausada barra (decisão da Dra. de 07/12/2026).
    */
   operacional?: boolean | undefined;
   /** Chave da tarefa operacional, enviada ao provedor para a conferência antes de nova tentativa. */
@@ -182,9 +182,9 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
 
   if (config.canal_ativo === 'ultramsg') {
     // Anne pausada (botão geral ou "Agente de IA" desligado, 07/12/2026): nenhum envio automático dela sai, de rotina,
-    // fila ou resposta já gerada. Mensagens da equipe e pedidos da equipe feitos pelo sistema continuam; a camada
-    // operacional crítica segue a regra de 27–29/11/2026 até a Dra. decidir.
-    const anne = envioDaAnne(entrada.acao, entrada.operacional === true);
+    // fila ou resposta já gerada, nem a confirmação 40 min antes (decisão da Dra. de 07/12/2026). Mensagens da equipe e
+    // pedidos da equipe feitos pelo sistema continuam.
+    const anne = envioDaAnne(entrada.acao);
     const barrarPausa = async () => {
       await auditar(supabase, ator, entrada.acao, 'Anne pausada: envio automático barrado', 'bloqueado');
       throw Object.assign(new Error('Anne pausada; nada foi enviado.'), { code: 'ana_envio_bloqueado' });

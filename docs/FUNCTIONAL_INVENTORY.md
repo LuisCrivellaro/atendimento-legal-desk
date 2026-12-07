@@ -360,7 +360,9 @@ na demonstração em 1366×768, 768×1024 e 375×812, com a Anne ativa e pausada
 | Canal e Agente → chave "Agente de IA" | ✅ a mesma chave do botão (mesma permissão); texto de ajuda novo; a auditoria do salvamento diz "Anne ligada/desligada" |
 | Cartão da Anne no rodapé do menu (monitoramento) | ✅ sem mudança |
 | Mensagens da equipe (texto, voz, anexo), reserva e alteração de consulta pela equipe, checklist, funil, notícia aprovada pela revisora | ✅ continuam saindo com a Anne pausada |
-| Confirmação 40 min antes e relatório do Fernando | ✅ sem mudança (continuam com a Anne pausada); decisão pendente da Dra. |
+| Confirmação 40 min antes e relatório do Fernando | ✅ mudança autorizada: param com a Anne pausada (decisão da Dra. de 07/12/2026, "Sim, parar também"): a confirmação barrada vira aviso prioritário com o texto pronto e não sai depois da retomada; o relatório sai atrasado se a retomada ocorrer na janela de 2 h. Sem a pausa, iguais |
+| Integrações → Automações críticas | ✅ mesmos dados e ações; com a Anne pausada mostra selo "Pausadas com a Anne", aviso no topo e "não sai: Anne pausada" nas consultas do dia (antes dizia que a Anne "não afeta estas automações") |
+| Teste do painel, envio manual do relatório corrigido | ✅ continuam com a Anne pausada (ação de quem clica) |
 
 ## Fora do alcance do redesenho (não muda)
 

@@ -58,7 +58,7 @@ export function useControleAnne() {
       aplicar(r.estado);
       if (!r.ok) { toast.error(r.motivo); return; }
       if (r.jaEstava) toast.info('A Anne já estava pausada.');
-      else toast.success('Anne pausada em todas as conversas. Nenhuma resposta automática sai até alguém retomar.');
+      else toast.success('Anne pausada em todas as conversas. Nada automático sai até alguém retomar, nem a confirmação 40 min antes nem o relatório do Fernando.');
       if (!r.auditoria) toast.warning('A pausa valeu, mas o registro na auditoria falhou. Avise o administrador.');
     },
     onError: e => toast.error((e as Error).message || 'Não foi possível pausar a Anne. Tente de novo.'),
@@ -77,7 +77,7 @@ export function useControleAnne() {
   const pedirRetomar = async () => {
     const ok = await confirmar({
       titulo: 'Retomar a Anne em todas as conversas?',
-      descricao: 'Ela volta a responder sozinha as mensagens novas dos clientes. O que chegou durante a pausa continua com a equipe, com aviso na conversa. Antes de retomar, confira se o erro que levou à pausa foi resolvido.',
+      descricao: 'Ela volta a responder sozinha as mensagens novas dos clientes, e a confirmação 40 min antes e o relatório do Fernando voltam a sair. O que chegou durante a pausa, inclusive a confirmação barrada, continua com a equipe, com aviso na conversa. Antes de retomar, confira se o erro que levou à pausa foi resolvido.',
       confirmar: 'Retomar a Anne',
     });
     if (ok) retomar.mutate();
@@ -158,7 +158,7 @@ export function FaixaAnnePausada() {
           <p className="text-[15px] font-semibold leading-snug">A Anne está pausada em todas as conversas</p>
           <p className="text-[13px] leading-snug text-warning-800">
             {detalhe && <span className="font-medium">{detalhe}. </span>}
-            Nenhuma resposta automática sai; quem escrever fica com a equipe, com aviso na conversa.
+            Nada automático sai, nem a confirmação 40 min antes nem o relatório do Fernando; quem escrever fica com a equipe, com aviso na conversa.
           </p>
         </div>
         {a.podeControlar
@@ -193,9 +193,9 @@ export function CartaoAnne() {
               : a.erro || !e
               ? 'Não foi possível ler o estado agora. Tente de novo antes de concluir que ela está ativa ou pausada.'
               : pausada
-                ? <>{detalhePausa(e) && <span className="font-medium text-warning-900">{detalhePausa(e)}. </span>}Nenhuma resposta automática sai. Quem escrever fica com a equipe, com aviso na conversa. A confirmação 40 min antes da consulta e o relatório do Fernando continuam.</>
+                ? <>{detalhePausa(e) && <span className="font-medium text-warning-900">{detalhePausa(e)}. </span>}Nenhuma resposta automática sai. Quem escrever fica com a equipe, com aviso na conversa. A confirmação 40 min antes da consulta e o relatório do Fernando também param: cada confirmação barrada vira aviso na conversa, com o texto pronto para a equipe enviar.</>
                 : ativa
-                  ? 'Se ela errar e não houver ninguém para acompanhar, pause aqui: ela para na hora em todas as conversas. A equipe continua enviando normalmente.'
+                  ? 'Se ela errar e não houver ninguém para acompanhar, pause aqui: ela para na hora em todas as conversas, junto com a confirmação 40 min antes e o relatório do Fernando. A equipe continua enviando normalmente.'
                   : 'Ligue o WhatsApp em Canal e Agente, no Atendimento, para a Anne voltar a atender.'}
           </p>
           {!a.podeControlar && (pausada || ativa) && <p className="mt-1 text-xs text-[var(--sx-muted)]">{MOTIVO_SEM_PERMISSAO}</p>}

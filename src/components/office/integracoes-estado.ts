@@ -33,6 +33,8 @@ export function estadoCamada(d: DadosAutomacoes | undefined): { estado: EstadoSe
   const agora = new Date(d.agora);
   if (camadaAtrasada(c, agora)) return { estado: 'falha', rotulo: 'Parada' };
   if (execucaoCortada(d.inicio, c, agora)) return { estado: 'falha', rotulo: 'Execuções cortadas' };
+  // Anne pausada pelo botão geral: confirmação e relatório não saem até a retomada (decisão da Dra. de 07/12/2026).
+  if (d.canal.whatsapp === 'ultramsg' && !d.canal.anneConversacional) return { estado: 'atencao', rotulo: 'Pausadas com a Anne' };
   if ((c ? Object.values(c.partes).some(p => !p.ok) : false) || c?.whatsapp?.estado === 'desconectado') return { estado: 'atencao', rotulo: 'Com falhas' };
   return { estado: 'operacional', rotulo: 'Funcionando' };
 }

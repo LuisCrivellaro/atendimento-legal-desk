@@ -229,8 +229,35 @@ describe('camada operacional crítica: trava, isolamento, estado e alertas', () 
 describe('separação das camadas na decisão da confirmação (puro)', () => {
   const conv = (agente: Partial<NonNullable<Conversa['agenteAna']>> = {}): Pick<Conversa, 'consultaAgendada' | 'agenteAna' | 'telefone'> => ({ consultaAgendada: iso('14:30'), telefone: '5511900000001', agenteAna: { reservaCalendar: { id: 'pj:1', inicio: iso('14:30'), fim: iso('15:00') }, ...agente } });
   const entrada = (c = conv(), extra: Partial<Parameters<typeof decidirConfirmacaoOperacional>[0]> = {}) => ({ conversa: c, antecedenciaMin: 40, automacaoLigada: true, permissao: 'automatico' as const, suspensaPorInstrucao: false, contato: '5511900000001', bloqueadoPorTeste: false, canalAtivo: true, ...extra });
-  it('não impedem: equipe atendendo, Anne pausada, modo Humano, IA pausada (nada disso entra na decisão)', () => {
+  it('não impedem: equipe atendendo, Anne pausada só na conversa, modo Humano, IA pausada (nada disso entra na decisão)', () => {
     for (const a of [{ humano: true }, { pausa: true }, { humano: true, controleHumanoEm: iso('13:45') }]) expect(decidirConfirmacaoOperacional(entrada(conv(a)), SP('13:50')).tipo).toBe('enviar');
+  });
+  it('Anne pausada pelo botão geral (decisão da Dra. de 07/12/2026): bloqueia com texto pronto; cancelamento e espera vêm antes', () => {
+    const d = (e: ReturnType<typeof entrada>, quando = '13:50') => decidirConfirmacaoOperacional(e, SP(quando));
+    expect(d(entrada(conv(), { annePausada: true }))).toMatchObject({ tipo: 'bloquear', motivo: 'anne_pausada', texto: expect.stringContaining('14h30') });
+    expect(d(entrada(conv(), { annePausada: true }), '14:05')).toMatchObject({ tipo: 'bloquear', motivo: 'anne_pausada' });
+    expect(d(entrada(conv(), { annePausada: true }), '13:40').tipo).toBe('aguardar');
+    expect(d(entrada(conv({ situacaoConsulta: { inicio: iso('14:30'), estado: 'cancelada', em: '', por: '' } }), { annePausada: true })).tipo).toBe('cancelar');
+    expect(d(entrada(conv(), { annePausada: false })).tipo).toBe('enviar');
+  });
+  it('relatório do Fernando pulado com a Anne pausada pelo botão geral; nada vai ao WhatsApp', async () => {
+    const auditoria: Record<string, unknown>[] = [];
+    const canal = () => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ error: null, data: { canal_ativo: 'ultramsg', agente_ativo: false } }) }; return q; };
+    const base = {
+      from: (t: string) => { if (t === 'atendimento_canal_config') return canal(); throw new Error(`tabela inesperada: ${t}`); },
+      rpc: async (_n: string, args: Record<string, unknown>) => { auditoria.push(args); return { error: null }; },
+    };
+    const m = comMonitoramento(base as unknown as SupabaseClient<Database>);
+    const enviar = vi.fn();
+    const fetch = vi.fn(async () => { throw new Error('sem rede no teste'); });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const r = await executarCamadaOperacional(m.db, SP('09:01'), { origem: 'manual', segundoPlano: false, relatorio: { enviar }, estadoInstancia: async () => ({ ok: false, erro: 'teste' }) });
+      if ('ignorado' in r) throw new Error('ignorado');
+      expect(r.partes['relatorio-fernando']).toMatchObject({ ok: true, resumo: { pulado: 'Anne pausada (botão geral)' } });
+      expect(enviar).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
   it('impedem: cancelada, suspensa, permissão desligada/aprovação, instrução, modo de teste, Bloqueado da equipe, pendência de agenda, canal desligado', () => {
     const d = (e: ReturnType<typeof entrada>) => decidirConfirmacaoOperacional(e, SP('13:50'));

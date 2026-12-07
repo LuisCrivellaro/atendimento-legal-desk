@@ -53,13 +53,14 @@ export function AutomacoesCriticasPanel() {
   const confirmacoes = (d?.tarefas ?? []).filter(t => t.tipo === 'confirmacao_consulta' && !t.teste);
   const testes = (d?.tarefas ?? []).filter(t => t.teste).slice(0, 4);
   const geral = estadoCamada(d);
+  const annePausada = !!d && d.canal.whatsapp === 'ultramsg' && !d.canal.anneConversacional;
   return (
     <section id="automacoes-criticas" aria-labelledby="automacoes-criticas-titulo" className="superficie min-w-0 scroll-mt-20 overflow-hidden">
       <CabecalhoBloco
         id="automacoes-criticas-titulo"
         icone={Workflow}
         titulo="Automações críticas: confirmação 40 min antes e relatório do Fernando"
-        descricao="Rodam no servidor, sem o sistema aberto e independentes da Anne conversacional · atualiza a cada minuto"
+        descricao="Rodam no servidor, sem o sistema aberto, e param com a Anne pausada · atualiza a cada minuto"
       >
         {!q.error && <EstadoServico variante="pilula" estado={geral.estado} rotulo={geral.rotulo} />}
         <Button size="sm" variant="outline" disabled={agora.isPending || !d} onClick={() => agora.mutate()}><Play />{agora.isPending ? 'Executando…' : 'Executar agora'}</Button>
@@ -74,7 +75,7 @@ export function AutomacoesCriticasPanel() {
         </div>
       ) : !d ? <p role="status" className="p-4 text-sm text-muted-foreground">Carregando…</p> : <div className="text-sm">
         {/* Avisos críticos sempre à vista, no topo do bloco. */}
-        {(atrasada || cortada || zap === 'desconectado' || d.canal.whatsapp !== 'ultramsg') && (
+        {(atrasada || cortada || zap === 'desconectado' || d.canal.whatsapp !== 'ultramsg' || annePausada) && (
           <div className="border-b p-4">
             <div role="alert" className="flex gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-destructive-soft-foreground">
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -83,6 +84,7 @@ export function AutomacoesCriticasPanel() {
                 {cortada && <li><strong className="font-semibold">Execuções começam e não terminam (última iniciada {fmt(d.inicio?.em)}, {d.inicio?.segundoPlano ? 'em segundo plano' : 'dentro da chamada do agendador'}).</strong> O agendador está cortando a chamada antes do fim. Envios já reservados são conferidos e retomados na execução seguinte.</li>}
                 {zap === 'desconectado' && <li><strong className="font-semibold">WhatsApp desconectado no UltraMsg ({c?.whatsapp?.bruto}).</strong> Confirmações e relatório não saem até reconectar; as tarefas ficam em nova tentativa.</li>}
                 {d.canal.whatsapp !== 'ultramsg' && <li><strong className="font-semibold">WhatsApp desligado no Manager.</strong> Nada é enviado aos clientes nem ao Fernando.</li>}
+                {annePausada && <li><strong className="font-semibold">Anne pausada.</strong> Confirmações e relatório do Fernando não saem até ela ser retomada. Cada confirmação barrada vira aviso na conversa, com o texto pronto, e não sai depois da retomada.</li>}
               </ul>
             </div>
           </div>
@@ -92,7 +94,7 @@ export function AutomacoesCriticasPanel() {
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Última execução concluída</dt><dd className="font-medium tabular-nums">{fmt(c?.ultimaExecucao)}{c ? ` · ${(c.duracaoMs / 1000).toFixed(1)} s · ${c.segundoPlano ? 'segundo plano' : 'dentro da chamada'}` : ''}</dd></div>
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Próxima prevista</dt><dd className="font-medium tabular-nums">{fmt(proximaExecucao(c, new Date(d.agora)))}</dd></div>
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">WhatsApp (UltraMsg)</dt><dd className="font-medium">{zap === 'conectado' ? 'Conectado' : zap === 'desconectado' ? 'Desconectado' : zap === 'carregando' ? 'Conectando' : c?.whatsapp ? `Não confirmado (${c.whatsapp.bruto})` : 'Não verificado'}{c?.whatsapp ? ` · ${hora(c.whatsapp.verificadoEm)}` : ''}</dd></div>
-          <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Anne conversacional</dt><dd className="font-medium">{d.canal.anneConversacional ? 'Ligada' : 'Desligada'} <span className="font-normal text-muted-foreground">(não afeta estas automações)</span></dd></div>
+          <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Anne</dt><dd className="font-medium">{d.canal.anneConversacional ? 'Ativa' : <>Pausada <span className="font-normal text-muted-foreground">(estas automações também param)</span></>}</dd></div>
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Antecedência da confirmação</dt><dd className="font-medium">{d.antecedenciaMin} min antes</dd></div>
         </dl>
 

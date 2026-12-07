@@ -100,8 +100,9 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
           automacaoLigada: (state?.automations?.lembreteConsulta ?? defaultAutomations.lembreteConsulta) !== false,
           permissao: nivelPermissao(cfg, 'confirmacao_consulta'), suspensaPorInstrucao: !!automacaoSuspensa(state, 'confirmacoes', agora),
           contato, bloqueadoPorTeste: bloqueadoPorTeste(cfg, contato), canalAtivo: canal.data?.canal_ativo === 'ultramsg',
+          annePausada: canal.data?.agente_ativo === false,
         }, agora);
-        const situacao = d.tipo === 'aguardar' ? 'prevista' : d.tipo === 'enviar' ? 'saindo agora' : d.tipo === 'ignorar' ? d.motivo : d.tipo === 'cancelar' ? `não sai: ${d.motivo}` : `não sai: ${d.motivo.replace(/_/g, ' ')}`;
+        const situacao = d.tipo === 'aguardar' ? 'prevista' : d.tipo === 'enviar' ? 'saindo agora' : d.tipo === 'ignorar' ? d.motivo : d.tipo === 'cancelar' ? `não sai: ${d.motivo}` : d.motivo === 'anne_pausada' ? 'não sai: Anne pausada' : `não sai: ${d.motivo.replace(/_/g, ' ')}`;
         return { conversaId: r.id, nome: primeiroNome(r.nome || nomeRegistrado(r.dados)), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
       }).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
     }

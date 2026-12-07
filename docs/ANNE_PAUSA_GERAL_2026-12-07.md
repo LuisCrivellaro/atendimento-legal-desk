@@ -25,6 +25,12 @@ O botão aparece em três lugares, todos com o mesmo estado, lido do servidor:
   indisponível" e oferece "Tentar de novo"; nunca mostra ativa ou pausada sem ter lido.
 - Em Canal e Agente, a chave "Agente de IA" continua igual e agora explica que desligá-la é o mesmo que o botão do
   topo.
+- Os textos do cartão, da faixa, da mensagem de confirmação ao pausar e da janela de retomada dizem que a confirmação
+  40 min antes e o relatório do Fernando param junto (decisão de 07/12/2026, seção seguinte).
+- No painel Integrações → Automações críticas, com a Anne pausada: selo âmbar "Pausadas com a Anne", aviso no topo do
+  bloco ("Anne pausada. Confirmações e relatório do Fernando não saem até ela ser retomada…"), linha "Anne: Pausada
+  (estas automações também param)" e, na lista de consultas do dia, "não sai: Anne pausada". Antes o painel dizia que a
+  Anne "não afeta estas automações".
 
 ## Como a pausa funciona no servidor
 
@@ -46,6 +52,8 @@ O botão e a chave "Agente de IA" de Canal e Agente gravam o mesmo campo, então
 | Webhook do WhatsApp e agrupamento de mensagens (`processarAna`) | Nada sai, nem os textos fixos que não usam o modelo (confirmação de presença, oferta de horários, consulta processual). A mensagem fica com a equipe (próxima seção). |
 | Resposta que estava sendo escrita quando ela foi pausada | A chave é relida antes de enviar: a resposta não sai e a equipe é avisada. |
 | Porta central de envio (`enviarComRegras`) | Todo envio automático da Anne (`sistema:*`) é barrado com auditoria "Anne pausada: envio automático barrado". A chave é lida no começo e de novo logo antes da chamada ao UltraMsg. Vale para o que já estava na fila ou agendado. |
+| Confirmação 40 min antes da consulta (camada operacional crítica) | Não é enviada. A tarefa fica "bloqueada" com o motivo `anne_pausada`, a conversa ganha um aviso prioritário com o texto pronto para enviar com um clique ("Consulta de hoje às 14h30: Anne pausada, confirmação não enviada (não sai depois da retomada)…") e a auditoria registra. Vale também para a pausa clicada no instante do envio (a porta central barra e a tarefa vai para o mesmo estado). |
+| Relatório do Fernando às 09h e 16h | A parte `relatorio-fernando` da camada crítica é pulada ("Anne pausada (botão geral)", visível no painel). |
 | Rotinas que já paravam com a chave desligada | Lembrete do dia da consulta (modelo 01), cobrança de documentos, avisos de eventos processuais, funil do vendedor e recuperação de pedidos de andamento; o motor da secretaria digital também bloqueia as automações conversacionais (`agente_desligado`). Sem mudança. |
 | Pendências da consulta processual | O aviso automático ao cliente ("em conferência") espera a retomada; o lembrete à revisora continua. |
 | Recuperação do monitor de 5 min e volta da pausa da IA | Mensagem que chegou na pausa nunca volta para a fila. |
@@ -55,9 +63,26 @@ O botão e a chave "Agente de IA" de Canal e Agente gravam o mesmo campo, então
 - Tudo o que a equipe envia: texto, nota de voz e anexo.
 - Envios do sistema feitos a pedido da equipe: reserva e alteração de consulta pela equipe, checklist trabalhista,
   pagamento do funil confirmado pela equipe e notícia processual aprovada pela revisora.
-- Mensagens internas da equipe (lembrete à revisora, relatórios internos).
-- A camada operacional crítica, pela regra de 27–29/11/2026: confirmação 40 min antes da consulta e relatório do
-  Fernando às 09h e 16h. Esta é a decisão pendente 1.
+- Lembrete interno à revisora. O relatório do Fernando, também interno, para (seção seguinte).
+- Teste do painel de Automações críticas e envio manual do relatório: são ações de quem clica, como uma mensagem da
+  equipe.
+
+### Confirmação 40 min antes e relatório do Fernando (decisão de 07/12/2026)
+
+Pergunta feita à Dra. no fim da primeira entrega: "A pausa geral também deve parar a confirmação 40 min e o relatório
+do Fernando?". Resposta: "Sim, parar também". Isso muda a regra de 27–29/11/2026 (a camada crítica não parava com a
+Anne desligada) só neste ponto; os demais bloqueios e liberações da camada continuam iguais.
+
+- Confirmação: a consulta cujo horário de confirmação cai durante a pausa não recebe a confirmação automática. A equipe
+  recebe o aviso com o texto oficial pronto e confirma à mão (um clique no aviso ou telefone).
+- Depois da retomada, a confirmação barrada não é enviada, nem dentro da janela: a equipe pode já ter confirmado à
+  mão, e duas confirmações para o mesmo horário confundiriam o cliente. Também não vira "perdida" com um segundo aviso quando
+  passa o prazo. Consulta cancelada depois continua sendo registrada como cancelada.
+- Pausa que começa e termina antes do horário da confirmação não muda nada: ela sai na hora normal.
+- Relatório do Fernando: não sai durante a pausa. Retomada dentro da janela do horário (2 h, até 17h30), ele sai
+  atrasado, com a lista montada na hora do envio (é mensagem interna, sem risco para cliente). Depois da janela, aquele
+  horário fica sem relatório.
+- A chave "Agente de IA" de Canal e Agente é a mesma pausa, então desligá-la também para a confirmação e o relatório.
 
 ## Mensagens que chegam durante a pausa (escolha registrada)
 
@@ -89,6 +114,14 @@ Nada fica em silêncio sem a equipe saber:
   chave), `styles.css` (altura do Atendimento com a faixa; anel do ponto verde, só transform e opacidade, parado com
   movimento reduzido).
 
+### Arquivos da segunda entrega (camada crítica)
+
+`operacional/confirmacao.ts` (motivo `anne_pausada` e texto do aviso), `confirmacao-consulta.server.ts` (lê a pausa,
+não reabre a tarefa barrada, trata a pausa no instante do envio), `operacional/camada.server.ts` (relatório pulado),
+`pausa-geral.ts` e `envio.functions.ts` (a porta central barra também o envio operacional),
+`operacional/automacoes.functions.ts`, `automacoes-criticas.tsx` e `integracoes-estado.ts` (painel),
+`anne-controle.tsx` e `pausa-geral.server.ts` (textos e auditoria).
+
 ## Testes e conferência
 
 - `src/test/anne-pausa-geral.test.ts` (13): estado (a chave manda, o registro só diz quem e quando), quais envios
@@ -98,12 +131,26 @@ Nada fica em silêncio sem a equipe saber:
 - `src/test/anne-pausa-geral-ana.test.ts` (5): pausada, nem "ok" à confirmação nem pergunta recebem resposta, sem
   chamar o modelo; aviso único na segunda mensagem; pausa durante a geração e no último instante; depois de retomar,
   a resposta volta.
-- `src/test/anne-pausa-geral-envio.test.ts` (7): porta central barra a Anne (inclusive pausa durante as
-  conferências), deixa sair pedidos da equipe, confirmação operacional e mensagem da equipe; pendências da consulta
-  processual.
+- `src/test/anne-pausa-geral-envio.test.ts` (8): porta central barra a Anne (inclusive pausa durante as
+  conferências e a confirmação 40 min antes), deixa sair pedidos da equipe e mensagem da equipe; pendências da
+  consulta processual.
+- `src/test/confirmacao-consulta.test.ts` (4 novos e 1 reescrito, depois da decisão): pausada, a confirmação não sai,
+  vira aviso com texto pronto e auditoria; não se repete; não sai depois da retomada nem vira "perdida"; pausa antes do
+  horário e retomada a tempo não mudam nada; pausa no instante do envio; cancelamento ainda registrado. A pausa só na
+  conversa (modo Desligada) continua sem impedir a confirmação.
+- `src/test/automacoes-criticas.test.ts` (2 novos): decisão pura com a pausa (cancelamento e espera vêm antes) e
+  relatório do Fernando pulado na camada, sem chamada ao WhatsApp.
 - `src/test/anne-controle.test.tsx` (7): cartão, faixa e cabeçalho; pausar sem confirmação e retomar só confirmando;
   sem permissão; carregando; falha de leitura.
-- Tipos, suíte completa (146 arquivos, 1934 testes, 32 deles novos) e build de produção sem erro.
+- Primeira entrega: tipos, suíte completa (146 arquivos, 1934 testes, 32 deles novos) e build de produção sem erro.
+- Segunda entrega (camada crítica): 7 testes novos e 4 ajustados à regra nova. Tipos sem erro nos arquivos desta
+  entrega; build de produção sem erro; suíte completa com 1940 de 1941 testes passando. O único que falhou
+  (`whatsapp-documentos.test.ts`) testa o recebimento de documentos pelo webhook, que outra sessão estava alterando
+  na mesma pasta naquele momento (alterações ainda não gravadas em `whatsapp.ts` e nos arquivos do Drive, com erros de
+  tipo próprios); nada desta entrega passa por esse caminho, e a suíte estava toda verde no commit da primeira entrega.
+- Demonstração local depois da decisão: cartão ativo e pausado, faixa, mensagem ao pausar e janela de retomada com os
+  textos novos; no celular (375×812) a faixa ficou com 179 px e o Atendimento continua sem rolagem dupla (página =
+  altura da janela).
 - Demonstração local (porta 8090) em 1366×768, 768×1024 e 375×812, ativa e pausada: pausar pelo cabeçalho, faixa em
   todas as telas, Atendimento sem rolagem dupla (área + faixa = altura da janela), confirmação e retomada. Corrigidos
   na conferência: a logo do cabeçalho do celular encolhia para 7 px com o botão novo; a duração mostrava "há 0 min"
@@ -116,18 +163,15 @@ Nada fica em silêncio sem a equipe saber:
   antes da chamada, mas uma chamada em curso não tem como ser cancelada.
 - Na tela de outra pessoa, o estado muda em até 30 s (ou ao voltar para a aba). O servidor para na hora.
 - Retomar não responde quem escreveu durante a pausa; a equipe responde pelos avisos.
-- Com a regra atual, o cliente que recebe a confirmação 40 min antes e responde durante a pausa não tem a presença
-  registrada pela Anne; a resposta vira aviso para a equipe.
+- Confirmação que caiu na pausa fica com a equipe: se ninguém confirmar à mão, o cliente não recebe confirmação.
+- Cliente que recebeu a confirmação antes da pausa e responde durante ela não tem a presença registrada pela Anne; a
+  resposta vira aviso para a equipe.
+- Desligar a chave "Agente de IA" em Canal e Agente agora também para a confirmação e o relatório (é a mesma chave).
 
 ## Decisões pendentes da Dra.
 
-1. A pausa geral também deve parar a confirmação 40 min antes da consulta e o relatório do Fernando?
-   - Hoje (regra de 27–29/11/2026, mantida): os dois continuam. Quem tem consulta marcada recebe a confirmação oficial
-     mesmo com a Anne pausada; a resposta do cliente vira aviso para a equipe. O Fernando continua recebendo o
-     relatório.
-   - Se a pausa parar a confirmação: uma confirmação que cair na pausa não é enviada depois (passa a "perdida" com
-     aviso prioritário), então a equipe confirma à mão cada consulta do período. O relatório do Fernando é interno e
-     pode continuar ou parar junto, à escolha dela.
+1. Respondida em 07/12/2026 ("Sim, parar também"): a pausa para a confirmação 40 min antes e o relatório do Fernando
+   (seção "Confirmação 40 min antes e relatório do Fernando").
 2. Atendentes também podem pausar? Hoje só advogada sênior e administrador pausam e retomam.
 3. Enviar um aviso automático ao cliente que escrever durante a pausa? Precisa de texto aprovado por ela; hoje nada é
    enviado.

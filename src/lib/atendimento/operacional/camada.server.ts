@@ -9,7 +9,8 @@ type Db = SupabaseClient<Database>;
 
 /**
  * Camada operacional crítica (correção de 27–29/11/2026): confirmação de consulta 40 min antes e relatório do
- * Fernando às 09h/16h, separados da Anne conversacional e do monitor pesado.
+ * Fernando às 09h/16h, separados da Anne conversacional e do monitor pesado. Os dois param com a pausa geral da Anne
+ * (`agente_ativo` desligado; decisão da Dra. de 07/12/2026).
  *
  * - Quem dispara: o job de 1 minuto (`/api/public/atendimento/automacoes-operacionais`) e, como reserva, o monitor de
  *   5 minutos (`monitorar-ana`), que roda esta camada antes de tudo. As duas rotas respondem ao agendador na hora e
@@ -101,9 +102,12 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
     {
       nome: 'relatorio-fernando', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => {
         // WhatsApp desligado no Manager (modo demonstração) é bloqueio de envio: nada sai, fica registrado no painel.
-        const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
+        const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).maybeSingle();
         if (cfg.error) throw new Error('Configuração do canal indisponível.');
         if (cfg.data?.canal_ativo !== 'ultramsg') return { pulado: 'WhatsApp desligado no Manager' };
+        // Anne pausada pelo botão geral (decisão da Dra. de 07/12/2026): o relatório também para. Retomada dentro da
+        // janela de 2 h do horário, ele sai atrasado, com a lista montada na hora; depois dela, o horário fica sem envio.
+        if (cfg.data?.agente_ativo === false) return { pulado: 'Anne pausada (botão geral)' };
         // Dentro da chamada (cortada em poucos segundos), a verificação da fila fica com 1 s: o envio vem antes dela.
         return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1000, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
       },

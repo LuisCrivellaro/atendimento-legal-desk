@@ -23,7 +23,8 @@ type Db = SupabaseClient<Database>;
  * Confirmação de consulta 40 minutos antes (camada operacional, correção de 27/11/2026).
  *
  * Roda na camada operacional crítica (`operacional/camada.server.ts`), a cada execução do agendador (1 min; ou
- * 5 min pelo monitor), sem navegador aberto, sem mensagem nova e sem depender da Anne conversacional. Para cada
+ * 5 min pelo monitor), sem navegador aberto, sem mensagem nova e sem depender da Anne conversacional (mas para com a
+ * pausa geral da Anne, decisão da Dra. de 07/12/2026: aviso com texto pronto, sem envio depois da retomada). Para cada
  * consulta de hoje: decide (`decidirConfirmacaoOperacional`), registra uma tarefa persistente com chave idempotente
  * (telefone + início: a mesma consulta no ProJuris e no Google, ou em duas conversas do mesmo número, sai uma vez),
  * reserva na conversa (CAS), envia pelo ponto único de envio (destino liberado e vinculado, conferência da reserva) e
@@ -52,6 +53,8 @@ async function conferirNoUltramsg(alvo: { numero: string; texto: string; desdeMs
 }
 
 const automacaoIdDe = (inicio: string) => `confirmacao_consulta:${inicio}`;
+/** Motivo da tarefa barrada pela pausa geral da Anne (07/12/2026). */
+const MOTIVO_PAUSA = 'anne_pausada' satisfies MotivoBloqueioConfirmacao;
 const idAviso = (inicio: string) => `confirmacao40:${inicio}`;
 
 export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), relogio: () => number = () => Date.now(), deps: DepsConfirmacao = {}) {
@@ -60,11 +63,12 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
   const contar = (motivo: string) => { resultado.motivos[motivo] = (resultado.motivos[motivo] ?? 0) + 1; };
   const conferir = deps.conferir ?? conferirNoUltramsg;
   const esperar = deps.esperar ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
-  // Só o canal decide se dá para enviar; o agente conversacional ligado/desligado não importa aqui.
-  const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
+  // Canal e pausa geral da Anne (`agente_ativo`; decisão da Dra. de 07/12/2026: a pausa para também esta confirmação).
+  const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).maybeSingle();
   if (cfg.error) throw new Error('Configuração indisponível.');
   // Sem a linha de configuração, o canal conta como desligado (nada sai; a equipe é avisada nas consultas devidas).
   const canalAtivo = cfg.data?.canal_ativo === 'ultramsg';
+  const annePausada = cfg.data?.agente_ativo === false;
 
   // Só consultas de ontem em diante (datas em ISO: a comparação por texto vale). Sem o limite, a lista de todas as
   // consultas já marcadas cresce sem fim e o banco a corta em 1.000 linhas, deixando de fora as de hoje.
@@ -104,6 +108,7 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
       contato,
       bloqueadoPorTeste: bloqueadoPorTeste(configSec, contato),
       canalAtivo,
+      annePausada,
       biblioteca: lerBiblioteca((state as { bibliotecaMensagens?: unknown } | undefined)?.bibliotecaMensagens),
     }, agora);
     if (decisao.tipo === 'ignorar' || decisao.tipo === 'aguardar') { contar(decisao.motivo); continue; }
@@ -125,6 +130,11 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
       } else contar('outra execução enviando');
       continue;
     }
+
+    // Barrada pela pausa geral da Anne: fica com a equipe, que recebeu o aviso com o texto pronto. Não sai depois da
+    // retomada (a equipe pode já ter confirmado à mão) nem vira "perdida" com um segundo registro. Cancelamento da
+    // consulta continua sendo registrado.
+    if (tarefa.status === 'bloqueada' && tarefa.motivo === MOTIVO_PAUSA && decisao.tipo !== 'cancelar') { contar('barrada pela pausa da Anne'); continue; }
 
     if (decisao.tipo === 'cancelar') {
       contar(decisao.motivo);
@@ -161,7 +171,7 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
     if (envios > 0) await esperar(INTERVALO_ENVIOS_MS);
     envios++;
     const r = await executarEnvio(db, tarefa, row.id, contato ?? '', decisao.texto, decisao.modelo, state, agora);
-    if (r === 'enviada') resultado.enviados++; else if (r === 'incerta') resultado.incertos++; else if (r === 'falhou' || r === 'retentando') resultado.falhas++;
+    if (r === 'enviada') resultado.enviados++; else if (r === 'incerta') resultado.incertos++; else if (r === 'falhou' || r === 'retentando') resultado.falhas++; else if (r === 'barrada') resultado.avisos++;
   }
   return resultado;
 }
@@ -190,7 +200,7 @@ async function bloquear(db: Db, t: TarefaOperacional, conversaId: string, inicio
   if (status === 'perdida') return perder(db, t, conversaId, inicio, texto, agora);
   if (!(await mudarSeAberta(db, t, 'bloqueada', agora, motivo))) return false;
   const aviso = textoAvisoBloqueio(motivo, hora(inicio));
-  const pronto = motivo === 'bloqueio_equipe' || motivo === 'aprovacao' ? texto : undefined;
+  const pronto = motivo === 'bloqueio_equipe' || motivo === 'aprovacao' || motivo === MOTIVO_PAUSA ? texto : undefined;
   await avisar(db, conversaId, inicio, aviso, pronto, agora).catch(() => undefined);
   await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'confirmacaoConsulta', p_resumo: aviso.slice(0, 160), p_status: 'bloqueado' });
   return true;
@@ -206,7 +216,7 @@ async function perder(db: Db, t: TarefaOperacional, conversaId: string, inicio: 
   return true;
 }
 
-type Desfecho = 'enviada' | 'retentando' | 'incerta' | 'falhou' | 'cancelada' | 'ocupada';
+type Desfecho = 'enviada' | 'retentando' | 'incerta' | 'falhou' | 'cancelada' | 'ocupada' | 'barrada';
 
 async function executarEnvio(db: Db, tarefa: TarefaOperacional, conversaId: string, contato: string, texto: string, modelo: { id: string; versao: number } | undefined, state: OfficeState | undefined, agora: Date): Promise<Desfecho> {
   const token = `${agora.getTime()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -255,7 +265,16 @@ async function executarEnvio(db: Db, tarefa: TarefaOperacional, conversaId: stri
     return 'enviada';
   } catch (error) {
     const e = error as { message?: string; ambiguo?: boolean; erroProvedor?: string; code?: string };
-    const provedor = e.code === 'envio_canal_falhou' || e.erroProvedor !== undefined;
+    // Anne pausada entre a decisão e o envio (a porta central relê a chave logo antes do WhatsApp): nada saiu. A tarefa
+    // fica barrada pela pausa, com o mesmo aviso e o texto pronto, e não volta a tentar depois da retomada.
+    if (e.code === 'ana_envio_bloqueado' && /Anne pausada/.test(e.message ?? '')) {
+      await salvarTarefa(db, reservada, avancar(reservada, 'bloqueada', agora, { token: undefined, processandoDesde: undefined, motivo: MOTIVO_PAUSA }, 'Anne pausada no instante do envio'));
+      const aviso = textoAvisoBloqueio(MOTIVO_PAUSA, hora(inicio));
+      await avisar(db, conversaId, inicio, aviso, texto, agora).catch(() => undefined);
+      await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'confirmacaoConsulta', p_resumo: aviso.slice(0, 160), p_status: 'bloqueado' });
+      return 'barrada';
+    }
+    const provedor =e.code === 'envio_canal_falhou' || e.erroProvedor !== undefined;
     const falha = provedor ? { erro: e.erroProvedor || e.message, ambiguo: e.ambiguo === true }
       : { erro: e.message ?? 'Envio não concluído.', ambiguo: false };
     // Antes do provedor (leitura indisponível, conversa alterada): temporária; regra do destino: definitiva.

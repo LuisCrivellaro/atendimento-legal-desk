@@ -60,10 +60,11 @@ describe('regras puras da pausa geral', () => {
     expect(lerRegistroPausaGeral({ pausada: 'sim' })).toBeUndefined();
   });
 
-  it('envios da Anne param; os da equipe e a camada operacional crítica continuam', () => {
+  it('envios da Anne param, inclusive a confirmação 40 min antes; os pedidos da equipe continuam', () => {
     for (const motivo of ['ana', 'lembrete', 'consulta_processo', 'coleta', 'reengajamento']) expect(envioDaAnne(`sistema:${motivo}`)).toBe(true);
     for (const motivo of ['reservaEquipe', 'alteracaoConsultaEquipe', 'checklist_trabalhista', 'funil-pagamento-confirmado', 'consulta_processo_revisora']) expect(envioDaAnne(`sistema:${motivo}`)).toBe(false);
-    expect(envioDaAnne('sistema:confirmacao40', true)).toBe(false);
+    // Decisão da Dra. de 07/12/2026: a camada operacional crítica também para com a Anne pausada.
+    expect(envioDaAnne('sistema:confirmacao')).toBe(true);
     expect(envioDaAnne('enviarMensagemCanal')).toBe(false);
     expect(envioDaAnne('respostaEquipe')).toBe(false);
   });
@@ -132,7 +133,7 @@ describe('pausar e retomar no servidor', () => {
     expect(b.config()).toMatchObject({ agente_ativo: false, atualizado_por: DRA.id, atualizado_em: AGORA.toISOString() });
     expect(b.registro()).toMatchObject({ versao: 1, pausada: true, desde: AGORA.toISOString(), porId: DRA.id, porNome: DRA.nome, origem: 'botao' });
     expect(b.audit).toEqual([expect.objectContaining({ p_ator: DRA.nome, p_perfil: 'advogada_senior', p_acao: 'pausarAnneGeral', p_status: 'sucesso' })]);
-    expect(String(b.audit[0]?.['p_resumo'])).toContain('Confirmação 40 min antes e relatório do Fernando continuam');
+    expect(String(b.audit[0]?.['p_resumo'])).toContain('Confirmação 40 min antes e relatório do Fernando também param');
     expect(await lerEstadoPausa(b.db)).toEqual(r.ok ? r.estado : null);
 
     const de_novo = await pausarAnne({ dbUsuario: b.db, dbServidor: b.db }, { ...DRA, nome: 'Outra Pessoa' }, new Date(AGORA.getTime() + 60000));
