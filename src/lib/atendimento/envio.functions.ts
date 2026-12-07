@@ -267,7 +267,16 @@ export const enviarMensagemCanal = createServerFn({ method: 'POST' })
 export const enviarMensagemEquipe = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().uuid(), texto: z.string().min(1).max(4096), automatico: z.boolean().optional(), reenvioConferido: z.boolean().optional() }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }) => enviarTextoEquipe(context, data));
+
+/**
+ * Corpo de `enviarMensagemEquipe`, reutilizado pela correção de mensagem (`corrigirMensagemEquipe`, 07/12/2026): o texto
+ * corrigido sai pelo mesmo caminho (reserva com o id do navegador, enviarComRegras e recibo do canal).
+ */
+export async function enviarTextoEquipe(
+  context: { supabase: Db; userId: string; claims?: unknown },
+  data: { conversaId: string; mensagemId: string; texto: string; automatico?: boolean | undefined; reenvioConferido?: boolean | undefined },
+) {
     const t0 = Date.now();
     const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
     const problema = validarTextoEnvio(data.texto);
@@ -310,7 +319,7 @@ export const enviarMensagemEquipe = createServerFn({ method: 'POST' })
       console.log(JSON.stringify({ evento: 'envio_equipe_falhou', ambiguo, totalMs: Date.now() - t0 }));
       return { ok: false as const, erro, ambiguo };
     }
-  });
+}
 
 /**
  * Mensagem de voz gravada pela equipe no Atendimento (07/12/2026). O navegador grava, converte para OGG/Opus e guarda

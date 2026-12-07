@@ -9,6 +9,10 @@ export interface Mensagem {
   iaExecucao?: import('./atendimento/ana-execution').ExecucaoAna;
   ocultaPara?: string[];
   apagadaParaTodos?: {em:string;por:string};
+  /** Correção da equipe (07/12/2026, `apagar-mensagem.ts`): id da mensagem original que este texto substituiu. */
+  correcaoDe?: string | undefined;
+  /** Original corrigida: id da mensagem nova com o texto corrigido (o texto original continua guardado). */
+  corrigidaPor?: string | undefined;
   pdfStart?: { id: string; url: string; nome: string; tipoDocumento: string; descricao: string; bytes: number } | undefined;
   pendenciaPdf?: string | undefined;
   analiseDocumento?: import('./documentos-rules').ResultadoAnalise | undefined; checklistAtualizado?: boolean | undefined; pendenciaChecklist?: string | undefined; erroAnalise?: string | undefined;

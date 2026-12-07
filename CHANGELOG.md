@@ -3,6 +3,17 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: editar e apagar mensagens enviadas pela equipe
+
+Pedido da equipe. Testado localmente e na demonstração, **não publicado**, não testado com o WhatsApp real. Detalhes
+em `docs/ATENDIMENTO_EDITAR_APAGAR_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Apagar mensagem da equipe | Só pelo celular do escritório (o menu existia só nas mensagens da Anne) | Seta no balão ou botão direito: "Apagar para mim" e "Apagar para todos" (com confirmação; "apagada" só com o aviso do WhatsApp) |
+| Corrigir mensagem da equipe | Mandar outra mensagem à mão | "Editar" nos primeiros 15 minutos: o texto volta ao campo, a correção sai como mensagem nova e a original é apagada para todos (o UltraMsg não edita) |
+| Opção que não pode ser usada | Escondida ou só esmaecida | Esmaecida com o motivo logo abaixo (prazo, mensagem simulada, perfil) |
+
 ## 07/12/2026: emojis no campo de resposta do Atendimento
 
 Pedido da equipe logo depois do áudio. Testado localmente e na demonstração, **não publicado**. Detalhes na seção

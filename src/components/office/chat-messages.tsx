@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, MoreHorizontal, Trash2, AlertCircle } from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, ChevronDown, Pencil, Trash2, AlertCircle } from 'lucide-react';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
-import {mensagemDoAgente,podeApagarParaTodos} from '@/lib/atendimento/apagar-mensagem';
+import { mensagemDaEquipe, motivoNaoApagaParaTodos, motivoNaoEdita, temMenuMensagem } from '@/lib/atendimento/apagar-mensagem';
 import { cn } from '@/lib/utils';
 import { agruparMensagens, horaMensagem, rotuloStatus } from '@/lib/atendimento';
 import { readFile } from '@/lib/office-store';
@@ -133,15 +133,47 @@ function Enviando() {
   return <svg role="img" aria-label="Enviando" viewBox="0 0 16 16" className="inline size-3.5 shrink-0 text-[var(--zap-icon)]"><title>Enviando</title><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 4.6V8l2.3 1.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 }
 
+/** Opção travada com o motivo logo abaixo, em texto legível (o item desabilitado fica esmaecido; o motivo, não). */
+function OpcaoComMotivo({ icone: Icone, rotulo, motivo, perigo, onSelect }: { icone: typeof Trash2; rotulo: string; motivo: string | null; perigo?: boolean; onSelect: () => void }) {
+  return <>
+    <DropdownMenuItem disabled={!!motivo} onSelect={onSelect} className={cn(perigo && !motivo && 'text-destructive focus:text-destructive')}><Icone />{rotulo}</DropdownMenuItem>
+    {motivo && <p className="px-2 pb-1.5 pl-8 text-xs leading-snug text-muted-foreground">{motivo}</p>}
+  </>;
+}
+
+/**
+ * Menu da mensagem do escritório, como no WhatsApp: a seta aparece ao passar o mouse (ou no foco do teclado) e o botão
+ * direito sobre o balão abre o mesmo menu. "Editar" só nas mensagens de texto da equipe; cada opção pede confirmação
+ * na tela antes de qualquer mudança. Os prazos são conferidos na hora em que o menu abre (e de novo no servidor).
+ */
+function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Mensagem; aberto: boolean; onAberto: (v: boolean) => void; gestor: boolean; onDelete: (m: Mensagem, paraTodos: boolean) => void; onEdit?: ((m: Mensagem) => void) | undefined }) {
+  const equipe = mensagemDaEquipe(m);
+  const agora = new Date();
+  const soGestor = 'Só a advogada sênior ou o administrador.';
+  // "Editar" leva o foco ao campo de resposta: o menu não devolve o foco à seta ao fechar (antes, o que se digitava em
+  // seguida ia para a seta e reabria o menu).
+  const focoNoCampo = useRef(false);
+  return <DropdownMenu open={aberto} onOpenChange={onAberto}>
+    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="zap-opcoes float-right -mr-1 ml-2 size-6 text-[var(--zap-meta)] hover:text-foreground" aria-label={equipe ? 'Opções da mensagem' : 'Opções da mensagem da Anne'}><ChevronDown className="size-4" /></Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={e => { if (focoNoCampo.current) { e.preventDefault(); focoNoCampo.current = false; } }}>
+      {equipe && onEdit && <OpcaoComMotivo icone={Pencil} rotulo="Editar" motivo={gestor ? motivoNaoEdita(m, agora) : soGestor} onSelect={() => { focoNoCampo.current = true; onEdit(m); }} />}
+      <DropdownMenuItem onSelect={() => onDelete(m, false)}><Trash2 />Apagar para mim</DropdownMenuItem>
+      <OpcaoComMotivo icone={Trash2} rotulo="Apagar para todos" perigo motivo={gestor ? motivoNaoApagaParaTodos(m, agora) : soGestor} onSelect={() => onDelete(m, true)} />
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
 /** Quantas mensagens desenhar de cada vez: conversas longas abrem rápido e carregam o histórico ao subir. */
 const JANELA_MENSAGENS = 80;
 
 /** `janela`: quantas mensagens desenhar ao abrir (padrão 80; as medições usam Infinity para reproduzir o comportamento antigo). */
-type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
+type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
 
 // memo: digitar no campo de texto não redesenha a conversa (as props só mudam quando a conversa muda).
-export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEnviarAnexo,onReenviar,obterUrlAudio,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
+export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
   const todos = useMemo(() => agruparMensagens(c.mensagens.filter(m=>!userId||!m.ocultaPara?.includes(userId))), [c.mensagens, userId]);
+  // Menu aberto (id da mensagem): um por vez, aberto pela seta ou pelo botão direito sobre o balão.
+  const [menuAberto, setMenuAberto] = useState<string | null>(null);
   const [mostrar, setMostrar] = useState(janela);
   const ocultas = Math.max(0, todos.length - mostrar);
   const itens = ocultas ? todos.slice(ocultas) : todos;
@@ -174,16 +206,19 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
     const envio = out && !status ? m.envio : undefined;
     // "Enviando" há mais que o prazo de um envio: o servidor caiu no meio. Pode ter chegado; a equipe confere e reenvia.
     const travada = envio?.estado === 'enviando' && Date.now() - Date.parse(envio.reservadoEm ?? '') > ENVIO_EM_ANDAMENTO_MS;
-    const meta = <span className="inline-flex items-center gap-1"><span>{horaMensagem(m)}</span>{status ? <StatusTique status={status} /> : envio?.estado === 'enviando' && !travada ? <Enviando /> : envio?.estado === 'falhou' || travada ? <AlertCircle role="img" aria-label="Não enviada" className="size-3.5 text-destructive" /> : null}</span>;
+    const meta = <span className="inline-flex items-center gap-1">{m.correcaoDe && <span title="Texto corrigido pela equipe, enviado como mensagem nova no lugar da original">Corrigida</span>}<span>{horaMensagem(m)}</span>{status ? <StatusTique status={status} /> : envio?.estado === 'enviando' && !travada ? <Enviando /> : envio?.estado === 'falhou' || travada ? <AlertCircle role="img" aria-label="Não enviada" className="size-3.5 text-destructive" /> : null}</span>;
     const temMeta = !!(m.dataHora || m.hora || status || envio);
     const emissor = out ? nomeEmissor(m.autor) : undefined;
-    if(m.apagadaParaTodos)return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-end py-2', nova)}><p className="zap-bubble zap-out px-3 py-2 text-sm italic text-muted-foreground">Mensagem apagada <span className="ml-2 text-2xs">{horaMensagem(m)}</span></p></div></div>;
+    if(m.apagadaParaTodos)return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-end py-2', nova)}><p className="zap-bubble zap-out px-3 py-2 text-sm italic text-muted-foreground">{m.corrigidaPor ? 'Mensagem apagada (corrigida abaixo)' : 'Mensagem apagada'} <span className="ml-2 text-2xs">{horaMensagem(m)}</span></p></div></div>;
     // Imagem sem legenda: horário vai por cima da foto, como no WhatsApp.
     const metaNaFoto = imagem && !m.texto && !!(m.path ?? arquivo?.path);
+    const comMenu = !!onDelete && temMenuMensagem(m);
+    // Botão direito abre o menu da mensagem; com texto selecionado fica o menu do navegador (copiar).
+    const aoMenuContexto = comMenu ? (e: React.MouseEvent) => { if (window.getSelection()?.toString().trim()) return; e.preventDefault(); setMenuAberto(m.id); } : undefined;
     return <div key={m.id}>{sep}<div data-message="true" className={cn('flex items-start gap-2', out ? 'justify-end' : 'justify-start', inicio ? 'pt-2' : 'pt-0.5', nova)}>
       {!out && (inicio ? <ClienteAvatar nome={c.nome} className="mt-0.5" /> : <span className="w-8 shrink-0" aria-hidden="true" />)}
-      <div className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
-        {onDelete&&mensagemDoAgente(m)&&<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="zap-opcoes float-right -mr-1 ml-2 size-6 text-[var(--zap-meta)] hover:text-foreground" aria-label="Opções da mensagem da Anne"><MoreHorizontal className="size-3.5"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={()=>onDelete(m,false)}><Trash2/>Apagar para mim</DropdownMenuItem>{canDeleteForEveryone&&<DropdownMenuItem disabled={!podeApagarParaTodos(m)} onSelect={()=>onDelete(m,true)}><Trash2/>Apagar para todos</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
+      <div onContextMenu={aoMenuContexto} className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
+        {comMenu && onDelete && <MenuMensagem m={m} aberto={menuAberto === m.id} onAberto={v => setMenuAberto(v ? m.id : null)} gestor={canDeleteForEveryone} onDelete={onDelete} onEdit={onEdit} />}
         {emissor && <p className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
         {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <Imagem m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <Documento m={m} arquivo={arquivo} />}
         {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}

@@ -14,7 +14,7 @@ import { registrarMedida } from '@/lib/atendimento/medicoes';
 import { nomesConversasProjuris } from '@/lib/projuris-clientes.functions';
 import { lerNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
 import { chaveNomeContato, nomeContatoExibido } from '@/lib/atendimento/nomes-contatos';
-import { Handshake, Trash2 } from 'lucide-react';
+import { Handshake, Pencil, Trash2 } from 'lucide-react';
 import { Kbd } from '@/components/ui/kbd';
 import { consultarDadosMensagem } from '@/lib/atendimento/quick-reply-calendar.functions';
 import { useCalendarQuickReply } from '@/hooks/use-calendar-quick-reply';
@@ -88,7 +88,8 @@ import { ChatMessages, ClienteAvatar } from '@/components/office/chat-messages';
 import { ProcessReviews, VinculoPendente } from '@/components/office/process-reviews';
 import { CentroAvisos } from '@/components/office/centro-avisos';
 import type { ChipFiltro } from '@/components/office/shared';
-import {apagarMensagemAgente} from '@/lib/atendimento/apagar-mensagem.functions';
+import {apagarMensagemAgente,corrigirMensagemEquipe} from '@/lib/atendimento/apagar-mensagem.functions';
+import {problemaTextoEdicao} from '@/lib/atendimento/apagar-mensagem';
 export const Route=createFileRoute('/_authenticated/atendimento')({head:()=>({meta:[{title:'Atendimento — Manager ADV'},{name:'description',content:'Fila de respostas, consultas, documentos e atendimento CS Lawyers.'},{property:'og:title',content:'Atendimento — Manager ADV'},{property:'og:description',content:'Fila de respostas, consultas, documentos e atendimento CS Lawyers.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),
  // Links: /atendimento?conversa=<id> abre a conversa direto; /atendimento?fila=advogado abre a lista já filtrada na fila
  // do advogado (link único do relatório das 09h/16h, desde 30/11/2026).
@@ -357,6 +358,18 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;n
  const send=(t:string,automatic=false)=>{if(!t.trim())return;if(!mensagemPermitida(t)){toast.error('Registre o link do contrato antes de enviar.');return;}const t0=performance.now();follow.current=true;enfileirarEnvio({conversaId:c.id,texto:t,autor:automatic?'IA (automático)':(meuNome||user.email||'Atendente')},(p,conf)=>execRef.current(p,conf));setText('');setSuggestion('');setAlerts([]);registrarMedida('envio.exibicaoLocal',performance.now()-t0);};
  const reenviar=useCallback(async(m:Mensagem)=>{const conferido=!!m.envio?.ambiguo;if(conferido&&!(await confirmar({titulo:'Reenviar a mensagem?',descricao:'O envio anterior pode ter chegado ao cliente. Confirme só se você conferiu a conversa no WhatsApp e a mensagem não chegou.',confirmar:'Conferi, reenviar'})))return;if(m.tipo==='audio'&&m.path){void enviarAudioRef.current({id:m.id,path:m.path},conferido);return;}reenviarMensagem({id:m.id,conversaId:c.id,texto:m.texto,autor:m.autor??'Atendente'},(p,conf)=>execRef.current(p,conf),conferido);},[c.id]);
  const aoApagar=useCallback((m:Mensagem,paraTodos:boolean)=>setExcluir({m,paraTodos}),[]);const aoEnviarAnexo=useCallback((m:Mensagem)=>setAnexoEnviar({m}),[]);
+ // Editar mensagem da equipe (07/12/2026): o texto vai para o campo de resposta, a pessoa corrige e confirma numa
+ // janela que diz o que acontece de fato (o UltraMsg não edita: a correção sai como mensagem nova e a original é
+ // apagada para todos, só com a confirmação do WhatsApp). O rascunho que estava no campo volta ao sair da edição.
+ const corrigir=useServerFn(corrigirMensagemEquipe);const [editando,setEditando]=useState<Mensagem|null>(null);const [confirmandoEdicao,setConfirmandoEdicao]=useState(false);const [corrigindo,setCorrigindo]=useState(false);const rascunhoAntes=useRef('');
+ // O que a janela de confirmação mostra é exatamente o que vai ao servidor (e não muda enquanto ela fecha).
+ const [pedidoEdicao,setPedidoEdicao]=useState<{original:Mensagem;corrigida:string}|null>(null);
+ // Janela de apagar: mantém a última mensagem enquanto fecha (antes o título e o texto trocavam na animação).
+ const ultimoExcluir=useRef(excluir);if(excluir)ultimoExcluir.current=excluir;const excluirVisivel=excluir??ultimoExcluir.current;
+ const aoEditar=useCallback((m:Mensagem)=>{setEditando(atual=>{if(!atual)rascunhoAntes.current=textRef.current?.value??'';return m;});setText(m.texto);requestAnimationFrame(()=>{const el=textRef.current;if(!el)return;el.focus();el.setSelectionRange(el.value.length,el.value.length);});},[]);
+ const sairDaEdicao=()=>{setEditando(null);setConfirmandoEdicao(false);setText(rascunhoAntes.current);rascunhoAntes.current='';requestAnimationFrame(()=>textRef.current?.focus());};
+ const pedirEdicao=()=>{if(!editando)return;const problema=problemaTextoEdicao(editando.texto,text);if(problema){toast.warning(problema);textRef.current?.focus();return;}setPedidoEdicao({original:editando,corrigida:text.trim()});setConfirmandoEdicao(true);};
+ const enviarCorrecao=async()=>{if(!pedidoEdicao||corrigindo)return;setCorrigindo(true);try{const r=await corrigir({data:{conversaId:c.id,mensagemId:pedidoEdicao.original.id,novaId:crypto.randomUUID(),texto:pedidoEdicao.corrigida}});follow.current=true;await recarregarConversa(qc,c.id).catch(()=>undefined);sairDaEdicao();if(!r.ok)toast.error(r.erro);else if(r.originalApagada)toast.success('Mensagem corrigida. O WhatsApp confirmou a exclusão da original.');else toast.warning(r.erro??'A correção foi enviada, mas a original não foi apagada.');}catch(e){/* Recusa antes de qualquer envio: nada mudou; a edição continua aberta. */setConfirmandoEdicao(false);toast.error(e instanceof Error?e.message:'Não foi possível editar a mensagem.');}finally{setCorrigindo(false);}};
  const suggest=async(auto=false)=>{setBusy(true);await executar('Sugerir resposta com IA',async()=>{const current=latest.current;const last=current.mensagens.at(-1);if(auto&&last)await save({...current,mensagens:current.mensagens.map(m=>m.id===last.id?{...m,iaProcessada:true}:m)});const r=await ai({data:{casoId:c.id,kind:'resposta'}});setSuggestion(r.texto);setAlerts(r.alertas);if(auto&&r.alertas.length){await save({...latest.current,iaRetida:r.texto});}else if(auto){await send(r.texto,true);}});setBusy(false);};
  useEffect(()=>{const m=c.mensagens.at(-1);if(!canalData||canalData.config.canal_ativo!=='desligado'||!o.state||mode==='Desligada'||!m?.dataHora||m.de!=='cliente'||m.iaProcessada||!needsReply(c)||lastAI.current===m.id)return;lastAI.current=m.id;void suggest(mode==='Automática');},[c.mensagens.at(-1)?.id,mode,!!o.state,canalData?.config.canal_ativo]);
  // Lembretes de contrato, faltantes e confirmação da consulta rodam no servidor (rotinas com segredo); o navegador não envia mais nada sozinho.
@@ -525,24 +538,43 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;n
     </Dialog>
     <div className="relative flex min-h-0 flex-1 flex-col">
      <div ref={messagesViewport} onScroll={()=>{const el=messagesViewport.current;if(!el)return;const dist=el.scrollHeight-el.scrollTop-el.clientHeight;follow.current=dist<48;setLonge(dist>240);if(follow.current){setNovas(0);void markVisibleRead();}}} aria-label="Mensagens da conversa" className="attendance-messages min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-[4%]">
-      <ChatMessages c={exibida} arquivos={o.state?.casos[c.id]?.arquivos} userId={user.id} canDeleteForEveryone={canEdit} onDelete={aoApagar} onEnviarAnexo={aoEnviarAnexo} onReenviar={reenviar} obterUrlAudio={obterUrlAudio} mostrarOrigem={secretariaOn}/>
+      <ChatMessages c={exibida} arquivos={o.state?.casos[c.id]?.arquivos} userId={user.id} canDeleteForEveryone={canEdit} onDelete={aoApagar} onEdit={aoEditar} onEnviarAnexo={aoEnviarAnexo} onReenviar={reenviar} obterUrlAudio={obterUrlAudio} mostrarOrigem={secretariaOn}/>
      </div>
      {/* Ir para a última mensagem (como no WhatsApp Web): aparece ao subir na conversa e conta as mensagens do cliente que chegaram nesse meio-tempo. */}
      {(longe||novas>0)&&<button type="button" onClick={()=>{const el=messagesViewport.current;if(!el)return;el.scrollTo({top:el.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}} aria-label={novas>0?`Ir para ${novas===1?'a mensagem nova':`as ${novas} mensagens novas`}`:'Ir para a última mensagem'} title="Ir para a última mensagem" className="entrada-suave absolute bottom-3 right-4 z-10 grid size-10 cursor-pointer place-items-center rounded-full border bg-card text-graphite-700 shadow-md transition-colors duration-[var(--motion-quick)] hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ChevronDown aria-hidden className="size-5"/>{novas>0&&<span aria-hidden className="absolute -right-1 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-2xs font-semibold tabular-nums text-primary-foreground">{novas>99?'99+':novas}</span>}</button>}
     </div>
     <Dialog open={!!excluir} onOpenChange={v=>{if(!v&&!apagando)setExcluir(null);}}>
      <DialogContent>
-      <DialogHeader><DialogTitle>{excluir?.paraTodos?'Apagar para todos?':'Apagar para mim?'}</DialogTitle></DialogHeader>
-      <p className="text-sm text-muted-foreground">{excluir?.paraTodos?'A exclusão será solicitada ao WhatsApp e pode ser recusada. Não cancela agendamentos nem impede que o cliente já tenha lido a mensagem.':'A mensagem desaparecerá apenas desta conta no Atendimento. Ela continuará no WhatsApp do cliente.'}</p>
-      <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle p-3 text-sm">{excluir?.m.texto}</p>
+      <DialogHeader><DialogTitle>{excluirVisivel?.paraTodos?'Apagar para todos?':'Apagar para mim?'}</DialogTitle></DialogHeader>
+      <p className="text-sm text-muted-foreground">{excluirVisivel?.paraTodos?'A exclusão será solicitada ao WhatsApp e pode ser recusada. Não cancela agendamentos nem impede que o cliente já tenha lido a mensagem.':'A mensagem desaparecerá apenas desta conta no Atendimento. Ela continuará no WhatsApp do cliente.'}</p>
+      <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle p-3 text-sm">{excluirVisivel?.m.texto||excluirVisivel?.m.arquivo||'Mensagem sem texto'}</p>
       <DialogFooter>
        <Button variant="outline" disabled={apagando} onClick={()=>setExcluir(null)}>Cancelar</Button>
        <Button variant="destructive" disabled={apagando} onClick={async()=>{if(!excluir)return;setApagando(true);try{await apagar({data:{conversaId:c.id,mensagemId:excluir.m.id,paraTodos:excluir.paraTodos}});await recarregarConversa(qc,c.id);setExcluir(null);toast.success(excluir.paraTodos?'Exclusão confirmada pelo WhatsApp.':'Mensagem apagada para esta conta.');}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível apagar a mensagem.');}finally{setApagando(false);}}}>{apagando?<Loader2 className="animate-spin"/>:<Trash2/>}Apagar</Button>
       </DialogFooter>
      </DialogContent>
     </Dialog>
+    <Dialog open={confirmandoEdicao} onOpenChange={v=>{if(!v&&!corrigindo)setConfirmandoEdicao(false);}}>
+     <DialogContent>
+      <DialogHeader><DialogTitle>Editar mensagem?</DialogTitle></DialogHeader>
+      <p className="text-sm text-muted-foreground">O UltraMsg não permite editar uma mensagem já enviada. Ao confirmar, o texto corrigido é enviado como mensagem nova e a original é apagada para todos. O cliente vê "Mensagem apagada" no lugar da original e pode já ter lido a primeira versão.</p>
+      <div className="grid gap-2 text-sm">
+       <div><p className="mb-1 text-xs font-medium text-muted-foreground">Original</p><p className="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle p-3 text-muted-foreground">{pedidoEdicao?.original.texto}</p></div>
+       <div><p className="mb-1 text-xs font-medium text-muted-foreground">Corrigida</p><p className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3">{pedidoEdicao?.corrigida}</p></div>
+      </div>
+      <DialogFooter>
+       <Button variant="outline" disabled={corrigindo} onClick={()=>setConfirmandoEdicao(false)}>Voltar</Button>
+       <Button disabled={corrigindo} onClick={()=>void enviarCorrecao()}>{corrigindo?<Loader2 className="animate-spin"/>:<Check/>}Enviar correção e apagar a original</Button>
+      </DialogFooter>
+     </DialogContent>
+    </Dialog>
     {/* Compositor fixo embaixo: rascunho da IA, sugestões, campos a preencher e a linha de ferramentas + campo + enviar. */}
     <footer className="shrink-0 border-t bg-card">
+     {editando&&<section aria-label="Editando mensagem" className="entrada-suave flex items-start gap-2 border-b border-l-4 border-l-primary bg-surface-subtle px-3 py-2">
+      <Pencil aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary"/>
+      <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-foreground">Editando mensagem</p><p className="truncate text-xs text-muted-foreground" title={editando.texto}>{editando.texto}</p></div>
+      <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" aria-label="Cancelar edição" disabled={corrigindo} onClick={sairDaEdicao}><X/></Button>
+     </section>}
      {calendarReply.loading&&<p role="status" className="flex items-center gap-2 px-3 pt-2 text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin"/>Consultando Google Calendar…</p>}
      {suggestion&&(
       <section aria-label="Rascunho da IA" className="entrada-suave border-b border-info-border bg-info-soft px-3 py-2">
@@ -569,16 +601,18 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;n
       <div className={cn('compositor-campos',gravandoAudio?'hidden':'contents')}>
       {slashOpen&&<SlashList items={slashItems} index={quickIndex} onPick={pickSlash} onHover={setQuickIndex}/>}
       <input ref={file} type="file" aria-label="Anexo do atendimento" className="hidden" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f);e.target.value='';}}/>
-      <Hint label="Anexar arquivo ou imagem"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Anexar arquivo ou imagem" disabled={busy} onClick={()=>file.current?.click()}><Paperclip/></Button></Hint>
+      <Hint label="Anexar arquivo ou imagem"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Anexar arquivo ou imagem" disabled={busy||!!editando} onClick={()=>file.current?.click()}><Paperclip/></Button></Hint>
       <AgendaRapida c={c} disabled={busy} onOffer={()=>setAction('horarios')} onInsert={t=>{const base=text.trimEnd();setText(base?`${base}\n${t}`:t);requestAnimationFrame(()=>textRef.current?.focus());}}/>
       <Hint label="Ações da etapa: horários, documentos, contrato, cobrança…"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Ações da etapa" onClick={()=>setShowQuick(true)}><ListChecks/></Button></Hint>
       <QuickReplyPanel open={replyPanel} onOpenChange={setReplyPanel} replies={replies} c={c} onPick={pickReply} onEdit={r=>{setReplyPanel(false);setEditing(r);setEditorOpen(true);}} onCreate={()=>{setReplyPanel(false);setEditing(null);setEditorOpen(true);}}/>
       {!fonteAgente&&<Hint label="Sugerir com IA"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Sugerir com IA" disabled={busy} onClick={()=>suggest()}><Sparkles/></Button></Hint>}
-      <Textarea ref={textRef} aria-label="Mensagem" disabled={calendarReply.loading} value={text} onPaste={e=>{if(e.clipboardData.files.length&&receberArquivos(e.clipboardData.files))e.preventDefault();}} onChange={e=>{setText(e.target.value);setSlashClosed(false);setQuickIndex(0);}} onKeyDown={e=>{if(slashOpen){if(e.key==='ArrowDown'){e.preventDefault();setQuickIndex(i=>Math.min(i+1,slashItems.length-1));return;}if(e.key==='ArrowUp'){e.preventDefault();setQuickIndex(i=>Math.max(i-1,0));return;}if(e.key==='Escape'){e.preventDefault();setSlashClosed(true);return;}if((e.key==='Enter'||e.key==='Tab')&&slashItems[quickIndex]){e.preventDefault();pickSlash(slashItems[quickIndex]);return;}/* Atalho sem resultado: Enter não envia "/texto" ao cliente. */if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();return;}}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();trySend();}}} placeholder="Mensagem ou / para atalhos" className="min-h-10 max-h-40 flex-1 resize-none rounded-lg bg-card px-3 py-2.5 text-sm leading-5 shadow-none [field-sizing:content] md:text-sm" rows={1}/>
+      <Textarea ref={textRef} aria-label="Mensagem" disabled={calendarReply.loading} value={text} onPaste={e=>{if(e.clipboardData.files.length&&receberArquivos(e.clipboardData.files))e.preventDefault();}} onChange={e=>{setText(e.target.value);setSlashClosed(false);setQuickIndex(0);}} onKeyDown={e=>{if(slashOpen){if(e.key==='ArrowDown'){e.preventDefault();setQuickIndex(i=>Math.min(i+1,slashItems.length-1));return;}if(e.key==='ArrowUp'){e.preventDefault();setQuickIndex(i=>Math.max(i-1,0));return;}if(e.key==='Escape'){e.preventDefault();setSlashClosed(true);return;}if((e.key==='Enter'||e.key==='Tab')&&slashItems[quickIndex]){e.preventDefault();pickSlash(slashItems[quickIndex]);return;}/* Atalho sem resultado: Enter não envia "/texto" ao cliente. */if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();return;}}if(editando&&e.key==='Escape'){e.preventDefault();sairDaEdicao();return;}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(editando)pedirEdicao();else trySend();}}} placeholder="Mensagem ou / para atalhos" className="min-h-10 max-h-40 flex-1 resize-none rounded-lg bg-card px-3 py-2.5 text-sm leading-5 shadow-none [field-sizing:content] md:text-sm" rows={1}/>
       <SeletorEmoji campo={textRef} valor={text} aoMudar={setText} desabilitado={calendarReply.loading}/>
       </div>
-      <GravadorAudio nomeCliente={nomeExibicao} canalReal={canalReal} desabilitado={busy||calendarReply.loading} aoEnviar={enviarAudio} onAtivo={setGravandoAudio}/>
-      {!gravandoAudio&&<Button size="icon" className="size-10 shrink-0" aria-label="Enviar mensagem" disabled={calendarReply.loading||!text.trim()} onClick={trySend}><Send/></Button>}
+      <GravadorAudio nomeCliente={nomeExibicao} canalReal={canalReal} desabilitado={busy||calendarReply.loading||!!editando} aoEnviar={enviarAudio} onAtivo={setGravandoAudio}/>
+      {!gravandoAudio&&(editando
+       ?<Button size="icon" className="size-10 shrink-0" aria-label="Confirmar edição" title="Confirmar edição" disabled={corrigindo||!text.trim()||text.trim()===editando.texto.trim()} onClick={pedirEdicao}>{corrigindo?<Loader2 className="animate-spin"/>:<Check/>}</Button>
+       :<Button size="icon" className="size-10 shrink-0" aria-label="Enviar mensagem" disabled={calendarReply.loading||!text.trim()} onClick={trySend}><Send/></Button>)}
      </div>
     </footer>
     <AttendanceMenu open={showQuick} onOpenChange={setShowQuick} c={c} busy={busy} primary={primary} choose={chooseQuick} initialSearch=''/>

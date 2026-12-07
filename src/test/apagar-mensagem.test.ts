@@ -6,7 +6,7 @@ const m:Mensagem={id:'m',de:'escritorio',texto:'Mensagem enviada',hora:'',dataHo
 afterEach(()=>vi.unstubAllGlobals());
 describe('apagar mensagem do agente',()=>{
  it('só mensagem do agente pode ser apagada',()=>{expect(mensagemDoAgente(m)).toBe(true);expect(mensagemDoAgente({...m,de:'cliente'})).toBe(false);expect(mensagemDoAgente({...m,autor:'Equipe'})).toBe(false);});
- it('exclusão externa exige recibo WhatsApp não simulado e não apagado',()=>{expect(podeApagarParaTodos(m)).toBe(true);expect(podeApagarParaTodos({...m,status:'simulada'})).toBe(false);expect(podeApagarParaTodos({...m,idExterno:''})).toBe(false);expect(podeApagarParaTodos({...m,apagadaParaTodos:{em:'agora',por:'user'}})).toBe(false);});
+ it('exclusão externa exige recibo WhatsApp não simulado e não apagado',()=>{const agora=new Date('2026-11-04T10:00:00Z');expect(podeApagarParaTodos(m,agora)).toBe(true);expect(podeApagarParaTodos({...m,status:'simulada'},agora)).toBe(false);expect(podeApagarParaTodos({...m,idExterno:''},agora)).toBe(false);expect(podeApagarParaTodos({...m,apagadaParaTodos:{em:'agora',por:'user'}},agora)).toBe(false);});
  it('resolve ID WhatsApp único no chat do contato, não envia ID da fila',async()=>{
   const fetcher=vi.fn().mockResolvedValueOnce(Response.json([{id:'true_5511999600306@c.us_ABC',body:m.texto,fromMe:true,timestamp:1793728800}])).mockResolvedValueOnce(Response.json({deleted:true}));vi.stubGlobal('fetch',fetcher);
   await apagarNoWhatsApp(m,'5511999600306',{instancia:'test',token:'token-test'});

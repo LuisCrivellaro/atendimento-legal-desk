@@ -281,6 +281,20 @@ Valem daqui em diante:
 - Status em 07/12/2026: testado localmente (suíte completa, tipos e build ok), enviado à `main` do GitHub (publicação,
   a pedido da equipe); não testado com o Drive nem o WhatsApp reais (conferência no fim do registro).
 
+## Editar e apagar mensagens da equipe (07/12/2026)
+
+Pedido da equipe: editar e apagar a mensagem enviada, como no WhatsApp. Registro em
+`docs/ATENDIMENTO_EDITAR_APAGAR_2026-12-07.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em
+diante:
+- O UltraMsg só apaga (`messages/delete`); não há edição. "Editar" é uma correção às claras, dita na confirmação:
+  confere a original no chat do contato, envia o texto corrigido pelo caminho normal da equipe e só depois apaga a
+  original para todos. O cliente não vê a marca "Editada" do WhatsApp: vê "Mensagem apagada" e a correção.
+- Menu na seta do balão e no botão direito, só em mensagens do escritório; opção travada mostra o motivo. Editar: texto
+  da equipe, até 15 min. Apagar para todos (Anne e equipe): recibo do canal, até 2 dias. As duas só para sênior/admin.
+- "Apagada" só com a confirmação do UltraMsg; o texto original continua guardado na conversa.
+- Status em 07/12/2026: testado localmente e na demo (suíte completa, tipos e build ok), **não publicado**, não testado
+  com o WhatsApp real; três decisões da equipe no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
