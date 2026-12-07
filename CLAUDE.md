@@ -183,8 +183,8 @@ A equipe percebeu horários oferecidos que não estavam livres. Registro em `doc
 regras no fim de `src/lib/atendimento/AGENTS.md` (item "Agenda") e em `src/lib/projuris/AGENTS.md`. Valem daqui em
 diante:
 - Disponibilidade só de leitura bem-sucedida do ProJuris. `ocupadosAgenda` devolve null na falha (o Google Agenda não
-  é mais reserva da leitura) e nenhum chamador transforma null em agenda vazia: a Anne diz que vai confirmar a agenda,
-  não guarda oferta e avisa a equipe (`agenda-indisponivel:`).
+  é mais reserva da leitura) e nenhum chamador transforma null em agenda vazia: a Anne não guarda oferta e avisa a
+  equipe (`agenda-indisponivel:`). A frase "vou confirmar a agenda" saiu no mesmo dia (seção seguinte).
 - Ocupação com `intervaloOcupado` (dia inteiro = dia todo; demais, no mínimo 30 min) mais audiências em aberto
   (classificação AUDIENCIA em `tarefa.calendario`; leitura complementar que não para a oferta, log
   `anne_agenda_audiencias`, campos ainda não conferidos na API real).
@@ -192,6 +192,26 @@ diante:
   consulta provisória que não entra no ProJuris gera aviso (`pendencia-projuris:`).
 - Status em 07/12/2026: testado localmente, **não publicado**, não testado contra o ProJuris nem o WhatsApp reais;
   quatro decisões no fim do registro.
+
+## Horários reais na primeira mensagem da Anne (07/12/2026)
+
+Caso real: "Olá Dra. Carolina! Gostaria de mais informações." recebeu a saudação e "Vou confirmar os horários livres
+na agenda e te retorno por aqui.", e ninguém retornou. Registro em `docs/ANNE_OFERTA_HORARIOS_2026-12-07.md`; regras
+no fim de `src/lib/atendimento/AGENTS.md` (itens "Agenda" e "First-message slot offer"). Valem daqui em diante:
+- Primeiro contato de cliente novo (informações, cumprimento, "vim pelo site", dúvida jurídica, "falar com uma
+  advogada") recebe a saudação oficial com os horários reais lidos antes da resposta. Só pedido de pessoa, atendente
+  ou equipe vai para a equipe.
+- A leitura começa junto com o modelo, tem prazo de 25 s e uma nova rodada em falha passageira; na falha vale a cópia
+  da última leitura boa (`copia-agenda.ts`, até 15 min, gravada pela Anne e pelo monitor de 5 min). A reserva sempre
+  relê o ProJuris ao vivo.
+- Sem leitura ou sem horário em 45 dias úteis, a Anne passa o atendimento de fato para a equipe
+  (`TEXTO_ENCAMINHAMENTO_AGENDA_ANA`, avisos `agenda-indisponivel:`/`agenda-sem-horario:`). Nunca promete voltar.
+- Toda resposta passa por `violacaoOfertaAna` (`oferta-horarios.ts`) antes de sair: promessa de retorno, consulta da
+  agenda narrada ou pergunta de horário sem opções viram horários reais (cliente novo sem consulta) ou ficam retidas
+  com aviso `promessa-agenda:`.
+- Status em 07/12/2026: testado localmente (50 testes novos e o cenário D62, suíte completa verde, build ok), enviado
+  à `main` do GitHub (publicação, como combinado com a equipe); não testado com o ProJuris nem o WhatsApp reais.
+  Conferência em produção e quatro decisões da Dra. no fim do registro.
 
 ## Nome do cliente sem confusão com resposta (07/12/2026)
 

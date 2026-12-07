@@ -17,7 +17,8 @@ describe('Prompt de 04/11 — dia, 3 opções, autorização e relatório', () =
     const now = new Date(sp('2026-11-04', '13:00'));
     const s = parManhaTardeAna([sp('2026-11-04', '15:30'), sp('2026-11-05', '09:00'), sp('2026-11-05', '10:00'), sp('2026-11-05', '14:00'), sp('2026-11-05', '17:00')]);
     expect(s).toEqual([sp('2026-11-04', '15:30'), sp('2026-11-05', '09:00'), sp('2026-11-05', '17:00')]);
-    expect(linhaDoisHorariosAna(s, now)).toBe('Temos horários hoje (quarta-feira, 04/11) às 15h30, ou quinta-feira (05/11) às 9h ou às 17h');
+    // Modelo de 07/12/2026: o dia seguinte sai como "amanhã (quinta-feira, 05/11)".
+    expect(linhaDoisHorariosAna(s, now)).toBe('Temos horários hoje (quarta-feira, 04/11) às 15h30, ou amanhã (quinta-feira, 05/11) às 9h ou às 17h');
   });
   it('cadastrados na sexta (só tarde) continuam com 2 horários', () => {
     expect(parManhaTardeAna([sp('2026-11-06', '13:30'), sp('2026-11-06', '14:00'), sp('2026-11-06', '15:00')])).toHaveLength(2);

@@ -5,8 +5,13 @@ import { listaHorariosAna, selecionarOpcoesAna } from '@/lib/atendimento/ana-sch
 const r = (extra: Partial<AnaResult> = {}): AnaResult => ({ acao: 'enviar', mensagem: 'texto do modelo', motivo_aprovacao: '', intencao: 'duvida_geral', urgente: false, encaminhar_humano: false, dados_coletados: { nome: '', cpf: '', assunto: '', email: '' }, proximo_passo: '', ...extra });
 
 describe('Saudação oficial do cliente novo (03/11/2026)', () => {
-  it('texto exato definido pela Dra.', () => {
-    expect(saudacaoClienteNovo(r(), 'oi', {apresentado:false,agendaReal:false,horarios:[]} ).acao).toBe('rascunho');
+  // 07/12/2026: sem horário conferido, antes saía rascunho (cliente sem resposta) ou a promessa "Vou confirmar os
+  // horários livres na agenda e te retorno por aqui"; agora a saudação diz que a equipe continua e a conversa vai para ela.
+  it('sem horário conferido: saudação exata e atendimento com a equipe, nunca promessa de retorno', () => {
+    const x = saudacaoClienteNovo(r(), 'oi', {apresentado:false,agendaReal:false,horarios:[]});
+    expect(x.acao).toBe('enviar');
+    expect(x.encaminhar_humano).toBe(true);
+    expect(x.mensagem).toBe(`${SAUDACAO_CLIENTE_NOVO}\n\nSeu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui.`);
   });
   it('reconhece só cumprimentos, com ou sem pontuação e emoji', () => {
     for (const t of ['oi', 'Olá!', 'boa tarde', 'Oi, boa noite! tudo bem?', 'bom dia 😊', 'opa', 'e aí']) expect(apenasCumprimentoAna(t), t).toBe(true);

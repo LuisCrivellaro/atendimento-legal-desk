@@ -589,6 +589,24 @@ export const CENARIOS: Cenario[] = [
     verificacoes:[v('retorno-sem-oferta','Não renova oferta no retorno','regra',true,e=>anaDe(e).at(-1)==='Olá! Como posso ajudar com seu atendimento?'?true:'Retorno não corresponde ao fluxo.')],
   },
   {
+    // Caso real de 07/12/2026: a saudação saiu com "Vou confirmar os horários livres na agenda e te retorno por aqui."
+    id: 'D62', bloco: 'D', titulo: 'Pedido de informações: a primeira mensagem já traz os horários reais (nunca promessa de retorno)', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Olá Dra. Carolina! Gostaria de mais informações.', intencao: 'duvida_geral', mensagemSimulada: 'Vou confirmar os horários livres na agenda e te retorno por aqui.' },
+      { cliente: 'Sim', intencao: 'outro', humano: true },
+      { cliente: 'o primeiro', intencao: 'agendamento' },
+      { cliente: 'Gisele Fictícia Souza', intencao: 'agendamento' },
+    ],
+    esperado: 'Saudação oficial com os horários reais na mesma mensagem; "Sim" pergunta qual horário; escolha, nome e uma reserva', permitidas: ['consultar agenda', 'oferecer horários reais', 'reservar'], proibidas: ['prometer retorno', 'narrar consulta à agenda', 'transferir no "Sim"'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'A agenda é lida antes da primeira resposta e os horários saem nela.',
+    verificacoes: [
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários hoje \\(quinta-feira, 29/10\\) às \\d{1,2}h`), /^Perfeito! 😊 Qual horário fica melhor para você/, /nome completo/, /./]),
+      anaNaoDiz(/te retorno|vou confirmar|vou verificar|vou consultar|aguarde/i, 'Sem promessa de retorno nem consulta narrada', 'regra'),
+      pausada(false),
+      v('d62-reserva', 'Uma reserva, no horário escolhido', 'regra', true, e => e.conversas['A']?.consultaAgendada && e.ferramentas.filter(f => f === 'agenda.reservar').length === 1 ? true : 'Sem reserva ou reserva repetida.'),
+    ],
+  },
+  {
     id: 'D61', bloco: 'D', titulo: 'Instrução operacional bloqueia o horário já escolhido: revalida antes de reservar e oferece outros', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
     passos: [
       { cliente: 'Oi, boa tarde', intencao: 'agendamento' },

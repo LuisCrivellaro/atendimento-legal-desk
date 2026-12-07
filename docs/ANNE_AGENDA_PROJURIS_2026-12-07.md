@@ -24,7 +24,7 @@ Google) e que depois não entrava no ProJuris por conflito ficava tentando a cad
 
 | Situação | Antes | Agora |
 |---|---|---|
-| ProJuris fora quando o cliente pede horários | Google Agenda ou agenda vazia; horários oferecidos como livres | Nenhum horário. O cliente recebe "Vou confirmar os horários livres na agenda e te retorno por aqui." (no primeiro contato, depois da saudação oficial). A equipe recebe um aviso prioritário (um por conversa enquanto estiver aberto) |
+| ProJuris fora quando o cliente pede horários | Google Agenda ou agenda vazia; horários oferecidos como livres | Nenhum horário. O cliente recebia "Vou confirmar os horários livres na agenda e te retorno por aqui." (no primeiro contato, depois da saudação oficial) e a equipe, um aviso prioritário. **Substituído no mesmo dia** (`docs/ANNE_OFERTA_HORARIOS_2026-12-07.md`): a frase prometia um retorno que ninguém fazia; agora a Anne usa a cópia da última leitura (até 15 min) ou passa o atendimento de fato para a equipe |
 | Funil internacional, pagamento confirmado com ProJuris fora | Horários de uma agenda vazia | Erro para a equipe, nada enviado; tentar de novo |
 | Audiência no ProJuris | Ignorada | Ocupa 1 hora a partir do horário; sem horário, o dia inteiro |
 | Compromisso sem hora de fim | Não ocupava o horário da mesma hora | Ocupa pelo menos 30 minutos |
@@ -72,8 +72,9 @@ arquivos alterados. Nada foi testado contra o ProJuris real nem pelo WhatsApp re
   `bun tools/projuris-teste-conexao/teste-cliente.ts agenda` (linha 7: classificação e formatos das audiências; só
   contagens e formatos, nunca títulos ou nomes).
 - **Leitura dos compromissos lenta.** O ProJuris devolve todos os compromissos em aberto, sem paginação e sem filtro
-  de período. Se essa leitura passar a falhar com frequência, a Anne vai responder "Vou confirmar os horários..." mais
-  vezes. O log `anne_agenda_indisponivel` mostra quantas vezes isso acontece.
+  de período. Se essa leitura passar a falhar com frequência, mais primeiros contatos vão para a equipe (desde a
+  correção seguinte, em vez de "Vou confirmar os horários..."). O log `anne_agenda_indisponivel` mostra quantas vezes
+  isso acontece e se havia cópia recente da agenda.
 - A resposta retida e o aviso dependem de alguém da equipe olhar o Atendimento; a Anne não refaz a oferta sozinha
   quando o ProJuris volta.
 
@@ -82,5 +83,6 @@ arquivos alterados. Nada foi testado contra o ProJuris real nem pelo WhatsApp re
 1. Audiências e compromissos de qualquer responsável ocupam a agenda da Dra. (os compromissos já eram assim). Filtrar
    pelo responsável, por exemplo para que uma audiência do Fernando não bloqueie a consulta da Dra.?
 2. Audiência com horário ocupa 1 hora; sem horário, o dia inteiro. Outro tempo?
-3. Texto novo ao cliente: "Vou confirmar os horários livres na agenda e te retorno por aqui."
+3. ~~Texto novo ao cliente: "Vou confirmar os horários livres na agenda e te retorno por aqui."~~ Resolvida no mesmo
+   dia: a frase saiu (`docs/ANNE_OFERTA_HORARIOS_2026-12-07.md`, decisão 1 de lá para o texto novo).
 4. Com o ProJuris fora, a Anne refaz a oferta sozinha quando ele voltar, ou fica com a equipe (como agora)?

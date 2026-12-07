@@ -4,8 +4,9 @@
 // resta apenas um evento mínimo para gerar o link do Google Meet (o Meet não existe sem evento do Google).
 // Recibos antigos (id de evento do Google) continuam legíveis/canceláveis pelo módulo legado até a migração.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/integrations/supabase/types';
+import type { Database, Json } from '@/integrations/supabase/types';
 import { idReservaCalendar, type ReservaCalendar } from './calendar-booking';
+import { atualizarCopiaAgenda, ID_COPIA_AGENDA, lerCopiaAgenda, leituraParaCopia, ocupadosDaCopia, type CopiaAgenda, type LeituraCopia } from './copia-agenda';
 import { registrarAviso } from './avisos-equipe';
 import { DURACAO_REUNIAO, horarioPermitido } from './schedule-rules';
 import { telefoneAgenda, type TipoCliente } from './intake-rules';
@@ -34,9 +35,11 @@ export interface PortasAgenda {
   };
   /** Conferência final antes de qualquer escrita (ex.: instruções operacionais vigentes); lança para recusar. */
   revalidar?: (inicio: string) => Promise<void>;
+  /** Prazo total da leitura dos compromissos (testes); padrão `PRAZO_LEITURA_AGENDA_MS`. */
+  prazoMs?: number;
 }
 
-async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar'>> & { cliente: ClienteAgenda | undefined }> {
+async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs'>> & { cliente: ClienteAgenda | undefined }> {
   const google = await import('./google-calendar.server');
   return {
     cliente: p.cliente,
@@ -61,46 +64,124 @@ export const PRAZO_AUDIENCIAS_MS = 8000;
  * Audiências em aberto (leitura complementar, 07/12/2026). A consulta geral da agenda ainda não foi conferida contra
  * o ProJuris real; por isso falha, demora ou formato desconhecido não param a oferta (ficam no log
  * `anne_agenda_audiencias`) e a agenda segue com os compromissos, como antes desta leitura existir.
+ * `ok` diz se a leitura terminou bem (só então ela entra na cópia da agenda).
  */
-async function audienciasOcupadas(inicioMs: number, fimMs: number, cliente: ClienteAgenda | undefined): Promise<{ inicioMs: number; fimMs: number }[]> {
+async function audienciasOcupadas(inicioMs: number, fimMs: number, cliente: ClienteAgenda | undefined): Promise<{ periodos: { inicioMs: number; fimMs: number }[]; ok: boolean }> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
   const prazo = new Promise<'prazo'>(r => { relogio = setTimeout(() => r('prazo'), PRAZO_AUDIENCIAS_MS); });
   try {
     const lidas = await Promise.race([listarAudiencias(inicioMs, fimMs, cliente), prazo]);
     if (lidas === 'prazo') {
       console.warn(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'prazo' }));
-      return [];
+      return { periodos: [], ok: false };
     }
     console.log(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'ok', itens: lidas.itens, audiencias: lidas.audiencias.length }));
-    return lidas.audiencias;
+    return { periodos: lidas.audiencias, ok: true };
   } catch (e) {
     console.warn(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'falha', tipo: (e as { tipo?: string }).tipo ?? 'erro', status: (e as { status?: number }).status ?? null }));
-    return [];
+    return { periodos: [], ok: false };
   } finally {
     clearTimeout(relogio);
   }
 }
 
 /**
+ * Prazo total da leitura dos compromissos para oferecer horários (07/12/2026). Cobre a primeira tentativa inteira do
+ * cliente HTTP (15 s) e mais uma; passou disso, vale a cópia recente da agenda ou o atendimento vai para a equipe. Sem
+ * prazo, três esperas de 15 s somavam quase um minuto dentro da resposta ao WhatsApp.
+ */
+export const PRAZO_LEITURA_AGENDA_MS = 25000;
+/** Rodadas de leitura (cada uma já com as 3 tentativas do cliente HTTP) quando a falha é passageira. */
+export const RODADAS_LEITURA_AGENDA = 2;
+export const ESPERA_NOVA_RODADA_MS = 1500;
+const FALHAS_PASSAGEIRAS = new Set(['tempo', 'indisponivel', 'limite']);
+
+/** Compromissos com novas tentativas (só falha passageira: tempo, rede, 5xx, 429) e prazo total. */
+async function compromissosComPrazo(inicioMs: number, fimMs: number, cliente: ClienteAgenda | undefined, prazoMs: number): Promise<CompromissoPJ[]> {
+  const limite = Date.now() + prazoMs;
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<never>((_, rejeitar) => { relogio = setTimeout(() => rejeitar(Object.assign(new Error('Prazo da leitura da agenda esgotado.'), { tipo: 'prazo' })), prazoMs); });
+  const tentar = async () => {
+    for (let rodada = 1; ; rodada++) {
+      try {
+        return await listarCompromissos(inicioMs, fimMs, cliente);
+      } catch (e) {
+        const tipo = (e as { tipo?: string }).tipo ?? 'erro';
+        if (!FALHAS_PASSAGEIRAS.has(tipo) || rodada >= RODADAS_LEITURA_AGENDA || limite - Date.now() < ESPERA_NOVA_RODADA_MS + 2000) throw e;
+        console.warn(JSON.stringify({ evento: 'anne_agenda_nova_tentativa', rodada: rodada + 1, tipo, status: (e as { status?: number }).status ?? null }));
+        await new Promise(r => setTimeout(r, ESPERA_NOVA_RODADA_MS));
+      }
+    }
+  };
+  try {
+    return await Promise.race([tentar(), prazo]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+async function copiaGravada(db: Db): Promise<CopiaAgenda | undefined> {
+  try {
+    const r = await db.from('ana_monitoramento').select('estado').eq('id', ID_COPIA_AGENDA).maybeSingle();
+    return r.error ? undefined : lerCopiaAgenda(r.data?.estado);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Grava a leitura bem-sucedida na cópia (só horários). Falha na gravação nunca atrapalha a oferta. */
+async function gravarCopia(db: Db, nova: { compromissos?: LeituraCopia; audiencias?: LeituraCopia }): Promise<void> {
+  try {
+    const anterior = nova.compromissos && nova.audiencias ? undefined : await copiaGravada(db);
+    const copia = atualizarCopiaAgenda(anterior, nova);
+    const r = await db.from('ana_monitoramento').upsert({ id: ID_COPIA_AGENDA, estado: copia as unknown as Json, verificado_em: new Date().toISOString() });
+    if (r.error) console.warn(JSON.stringify({ evento: 'anne_agenda_copia', resultado: 'nao_gravada' }));
+  } catch {
+    // Cliente sem acesso à tabela (telas da equipe) ou banco fora: a cópia fica como estava.
+  }
+}
+
+/**
+ * Compromissos lidos pelo monitor (sincronização de 5 min): a mesma leitura grava a cópia da agenda para uma janela
+ * longa (o ProJuris devolve todos os compromissos em aberto; o filtro de período é local) e devolve só os do período
+ * pedido, como antes.
+ */
+export async function listarCompromissosComCopia(db: Db, agora: Date, inicioMs: number, fimMs: number, cliente?: ClienteAgenda): Promise<CompromissoPJ[]> {
+  const ateMs = Math.max(fimMs, agora.getTime() + JANELA_COPIA_MONITOR_DIAS * 86400000);
+  const todos = await listarCompromissos(Math.min(inicioMs, agora.getTime()), ateMs, cliente);
+  await gravarCopia(db, { compromissos: leituraParaCopia(agora, ateMs, todos.map(intervaloOcupado)) });
+  return todos.filter(c => { const o = intervaloOcupado(c); return o.inicioMs < fimMs && inicioMs < o.fimMs; });
+}
+/** Janela da cópia gravada pelo monitor: cobre a maior janela da oferta (45 dias úteis, com feriados). */
+export const JANELA_COPIA_MONITOR_DIAS = 75;
+
+/**
  * Períodos ocupados da agenda oficial (ProJuris): compromissos (dia inteiro e mínimo de 30 min, `intervaloOcupado`)
- * e audiências. Retorna null se a leitura dos compromissos falhar — nunca oferecer horário sem leitura.
+ * e audiências. Nunca oferecer horário sem leitura:
+ * 1. leitura ao vivo, com nova rodada em falha passageira e prazo total (`PRAZO_LEITURA_AGENDA_MS`); a leitura boa
+ *    atualiza a cópia da agenda;
+ * 2. se falhar, a cópia da última leitura bem-sucedida (da Anne ou do monitor de 5 min), só se tiver até 15 minutos;
+ * 3. sem cópia recente, null: quem chama não oferece horário (a Anne passa o atendimento à equipe).
  * Até 07/12/2026 a falha caía no Google Agenda, que não tem as consultas marcadas no ProJuris (e, se o Google também
  * falhasse, a Anne usava uma lista vazia): ela oferecia como livres horários ocupados.
  */
 export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), dias = 14, portas: PortasAgenda = {}): Promise<{ start: string; end: string }[] | null> {
-  void db; void owner; // a leitura não usa o banco; a assinatura acompanha as operações de escrita
+  void owner; // a agenda oficial é uma só para o escritório
   const inicioMs = now.getTime(), fimMs = inicioMs + dias * 86400000;
   const audiencias = audienciasOcupadas(inicioMs, fimMs, portas.cliente);
   let compromissos: CompromissoPJ[];
   try {
-    compromissos = await listarCompromissos(inicioMs, fimMs, portas.cliente);
+    compromissos = await compromissosComPrazo(inicioMs, fimMs, portas.cliente, portas.prazoMs ?? PRAZO_LEITURA_AGENDA_MS);
   } catch (e) {
-    console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo: (e as { tipo?: string }).tipo ?? 'erro', status: (e as { status?: number }).status ?? null }));
-    await audiencias;
-    return null;
+    const tipo = (e as { tipo?: string }).tipo ?? 'erro';
+    const copia = ocupadosDaCopia(await copiaGravada(db), new Date(), inicioMs, fimMs);
+    console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status: (e as { status?: number }).status ?? null, copia: copia ? { idade_s: Math.round(copia.idadeMs / 1000), audiencias: copia.audiencias } : null }));
+    return copia ? copia.periodos : null;
   }
-  const periodos = [...compromissos.map(intervaloOcupado), ...await audiencias];
-  return periodos.map(p => ({ start: new Date(p.inicioMs).toISOString(), end: new Date(p.fimMs).toISOString() }));
+  const aud = await audiencias;
+  const ocupados = compromissos.map(intervaloOcupado);
+  await gravarCopia(db, { compromissos: leituraParaCopia(now, fimMs, ocupados), ...(aud.ok ? { audiencias: leituraParaCopia(now, fimMs, aud.periodos) } : {}) });
+  return [...ocupados, ...aud.periodos].map(p => ({ start: new Date(p.inicioMs).toISOString(), end: new Date(p.fimMs).toISOString() }));
 }
 
 /** O compromisso pertence a este atendimento: origem Manager ADV e horários idênticos aos do recibo salvo na conversa. */

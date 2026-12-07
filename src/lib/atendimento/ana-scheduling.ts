@@ -106,12 +106,20 @@ export function listaHorariosAna(slots:string[],_now=new Date(),_repetida=false)
 export function frustracaoHorariosAna(texto:string){return /(?:mesmos?\s+horarios?|de novo esses|esses.{0,15}nao servem|nao.{0,15}servem esses)/.test(fold(texto));}
 export function pedidoOutrasOpcoesAna(texto:string){return frustracaoHorariosAna(texto)||/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,20}serve|nao posso nesses|mais tarde|mais cedo|\b(?:a|de|pela)\s+(?:tarde|manha)\b)/.test(fold(texto));}
 export function temPreferenciaAna(texto:string){return /manha|tarde|mais cedo|mais tarde|\bdia\s+\d|\d{1,2}\/\d{1,2}/.test(fold(texto))||dias.some(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(fold(texto)));}
-/** Horizonte comum à leitura Calendar e à geração; datas locais, sem confundir feriados com dias úteis. */
-export function horizonteAgendaAna(now=new Date()) {
+/** Horizonte comum à leitura da agenda e à geração (em dias corridos); datas locais, sem confundir feriados com dias úteis. */
+export function horizonteAgendaAna(now=new Date(),diasUteis=15) {
   const today=dataAgenda(now.toISOString()),day=new Date(`${today}T12:00:00Z`);
   let uteis=0;
-  while(uteis<15){day.setUTCDate(day.getUTCDate()+1);const data=day.toISOString().slice(0,10);if(day.getUTCDay()>0&&day.getUTCDay()<6&&!feriadoNacional(data))uteis++;}
+  while(uteis<diasUteis){day.setUTCDate(day.getUTCDate()+1);const data=day.toISOString().slice(0,10);if(day.getUTCDay()>0&&day.getUTCDay()<6&&!feriadoNacional(data))uteis++;}
   return Math.round((day.getTime()-new Date(`${today}T12:00:00Z`).getTime())/86400000)+1;
+}
+/**
+ * Janelas da oferta em dias úteis (07/12/2026): a Anne procura nos próximos 15; sem nenhum horário livre, amplia para 30
+ * e depois 45 antes de passar o atendimento à equipe. A leitura da agenda cobre a maior delas.
+ */
+export const JANELAS_OFERTA_UTEIS=[15,30,45] as const;
+export function janelaLeituraAgendaAna(now=new Date()) {
+  return horizonteAgendaAna(now,JANELAS_OFERTA_UTEIS[JANELAS_OFERTA_UTEIS.length-1]);
 }
 export function limitarNomeAna(texto:string,nome:string,recentes:string[]) {
   const primeiro=nome.trim().split(/\s+/)[0];
@@ -147,10 +155,10 @@ export function pedidoHorarioEspecifico(texto:string,now=new Date()) {
 export function horarioEspecificoLivre(iso:string,busy:{start:string;end:string}[],tipo:TipoCliente,now=new Date()) {
   return Date.parse(iso)>=now.getTime()+ANTECEDENCIA_MINIMA_MS&&Date.parse(iso)<now.getTime()+horizonteAgendaAna(now)*86400000&&horarioPermitido(iso,tipo)&&intervaloLivre(busy,iso,new Date(Date.parse(iso)+30*60000).toISOString());
 }
-export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false) {
+export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false,diasUteis=15) {
   // Inclui o restante de hoje, sem mudar as regras compartilhadas dos atalhos manuais.
-  const horizonte=horizonteAgendaAna(now);
-  const all=gerarHorarios(busy,new Date(now.getTime()-86400000),tipo,1000,horizonte+1).filter(s=>Date.parse(s)>=now.getTime()+ANTECEDENCIA_MINIMA_MS&&Date.parse(s)<=now.getTime()+horizonte*86400000);
+  const horizonte=horizonteAgendaAna(now,diasUteis);
+  const all=gerarHorarios(busy,new Date(now.getTime()-86400000),tipo,5000,horizonte+1).filter(s=>Date.parse(s)>=now.getTime()+ANTECEDENCIA_MINIMA_MS&&Date.parse(s)<=now.getTime()+horizonte*86400000);
   const t=fold(texto);
   const periodo=/tarde|mais tarde/.test(t)?'tarde':/manha|mais cedo/.test(t)?'manha':undefined;
   const weekday=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));
@@ -161,6 +169,18 @@ export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,ti
   const oldDates=new Set(anteriores.map(dataAgenda));
   const diasNovos=evitarRepeticao?available.filter(s=>!oldDates.has(dataAgenda(s))):[];
   return {slots:parManhaTardeAna(diasNovos.length?diasNovos:available),semPeriodo};
+}
+/**
+ * Mesma seleção, ampliando a janela quando não há nenhum horário livre (15, 30 e 45 dias úteis). Os ocupados precisam
+ * cobrir a maior janela (`janelaLeituraAgendaAna`). `diasUteis` diz em qual janela a oferta foi encontrada.
+ */
+export function selecionarOpcoesAmpliadasAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false) {
+  let ultima={slots:[] as string[],semPeriodo:false,diasUteis:JANELAS_OFERTA_UTEIS[0] as number};
+  for(const diasUteis of JANELAS_OFERTA_UTEIS){
+    ultima={...selecionarOpcoesAna(busy,now,tipo,texto,anteriores,evitarRepeticao,diasUteis),diasUteis};
+    if(ultima.slots.length)return ultima;
+  }
+  return ultima;
 }
 
 /**

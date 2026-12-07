@@ -51,7 +51,8 @@ export async function sincronizarConsultasProjuris(db: Db, agora = new Date(), p
   const rows = { data: await conversasPorIds<{ id: string; owner_id: string; dados: unknown; updated_at: string }>(db, [...porConversa.keys()], 'id,owner_id,dados,updated_at') };
   const conversas: ConversaAgenda[] = rows.data.map(r => ({ id: r.id, conversa: r.dados as unknown as Conversa, contato: porConversa.get(r.id) }));
   const atualizadas = new Map(rows.data.map(r => [r.id, (r as { updated_at?: string }).updated_at ?? '']));
-  const listar = portas.listar ?? (async (i: number, f: number) => (await import('../projuris/agenda.server')).listarCompromissos(i, f));
+  // A mesma leitura grava a cópia da agenda que a Anne usa se a leitura dela falhar (07/12/2026).
+  const listar = portas.listar ?? (async (i: number, f: number) => (await import('./projuris-agenda.server')).listarCompromissosComCopia(db, agora, i, f));
   const situacao = portas.situacao ?? (async (codigo: number) => (await import('../projuris/agenda.server')).situacaoCompromisso(codigo));
   let compromissos: CompromissoPJ[];
   try { compromissos = await listar(agora.getTime() - 2 * 3600000, agora.getTime() + 15 * 86400000); }

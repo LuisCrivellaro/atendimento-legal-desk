@@ -92,7 +92,8 @@ export function mensagemBreveAna(texto:string,ultimaResposta=''){
  texto=texto.replace(/\b\d{3}\.?\d{3}\.?\d{3}[-.]?\d{2}\b/g,cpf=>`••••••••${cpf.replace(/\D/g,'').slice(-3)}`);
  const previous=(ultimaResposta.match(/[^.!?\n]+\?/g)??[]).map(perguntaKey);
  let question=false;
- const sentences=texto.match(/[^.!?\n]+[.!?]?/g)??[];
+ // "Dra.", "Dr.", "Sra." e "Sr." não encerram a frase (antes saía "com a Dra.\nCarolina", 07/12/2026).
+ const sentences=texto.match(/(?:\b(?:Dra|Dr|Sra|Sr)\.(?=\s)|[^.!?\n])+[.!?]?/g)??[];
  const kept=sentences.map(s=>s.trim()).filter(Boolean).filter(s=>{
   if(!s.endsWith('?'))return true;
   if(question||previous.includes(perguntaKey(s)))return false;
@@ -136,8 +137,13 @@ export function priorizarAgendamentoAna(r:AnaResult,texto:string,emAgendamento=f
 export const SAUDACAO_CLIENTE_NOVO = 'Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
 export const PERGUNTA_HORARIO_ANA = 'O que fica melhor para você?';
 export const PEDIDO_NOME_AGENDA_ANA = 'Ótimo! Para registrar na agenda, qual é o seu nome completo?';
-/** Resposta quando a agenda do ProJuris não pôde ser lida (07/12/2026): nenhum horário é oferecido; a equipe é avisada. */
-export const TEXTO_AGENDA_INDISPONIVEL_ANA = 'Vou confirmar os horários livres na agenda e te retorno por aqui.';
+/**
+ * Sem agenda conferida para oferecer (ProJuris fora e sem cópia recente, ou nenhum horário livre na janela ampliada):
+ * o atendimento passa para a equipe no mesmo salvamento e a resposta diz isso. Substituiu em 07/12/2026 o texto "Vou
+ * confirmar os horários livres na agenda e te retorno por aqui.", que prometia um retorno que a Anne não fazia
+ * (registro em docs/ANNE_OFERTA_HORARIOS_2026-12-07.md).
+ */
+export const TEXTO_ENCAMINHAMENTO_AGENDA_ANA = 'Seu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui.';
 /** Motivo da resposta retida por citar horário que o servidor não conferiu. */
 export const MOTIVO_HORARIO_NAO_VERIFICADO = 'A resposta citava horário de consulta que a agenda do ProJuris não confirmou; revise antes de enviar.';
 
@@ -169,19 +175,31 @@ export function horarioNaoVerificadoAna(texto:string,verificados:(string|undefin
 const horaOferta=(iso:string)=>`às ${hora(iso)}`;
 /** "Temos horários  às 10h ou às 14h30 " — 1 manhã e 1 tarde, mesmo espaçamento do modelo oficial. */
 const SEMANA=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
-function diaOferta(data:string,hoje:string){
+function diaOferta(data:string,hoje:string,amanha?:string){
   const d=new Date(`${data}T12:00:00Z`),dm=`${data.slice(8,10)}/${data.slice(5,7)}`,sem=SEMANA[d.getUTCDay()];
-  return data===hoje?`hoje (${sem}, ${dm})`:`${sem} (${dm})`;
+  return data===hoje?`hoje (${sem}, ${dm})`:data===amanha?`amanhã (${sem}, ${dm})`:`${sem} (${dm})`;
 }
-/** Opção A (Dra. Carolina, 04/11/2026): dia em linha; mesmo dia "X às 10h ou às 14h30"; dois dias "X às 15h, ou Y às 10h ou às 17h". */
+function diaSeguinte(data:string){const d=new Date(`${data}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+/**
+ * Opção A (Dra. Carolina, 04/11/2026): dia em linha; mesmo dia "X às 10h ou às 14h30"; dois dias "X às 15h, ou Y às 10h
+ * ou às 17h". Modelo de 07/12/2026: "hoje (segunda-feira, 07/12) às 14h ou amanhã (terça-feira, 08/12) às 10h" (um
+ * horário em cada dia, sem vírgula). Com um horário só: "Temos horário amanhã (terça-feira, 08/12) às 10h".
+ */
 export function linhaDoisHorariosAna(horarios:string[],now=new Date()) {
-  const hoje=dataAgenda(now.toISOString());
+  const hoje=dataAgenda(now.toISOString()),amanha=diaSeguinte(hoje);
   const grupos:{data:string;horas:string[]}[]=[];
   for(const s of horarios.slice(0,3)){const data=dataAgenda(s);const g=grupos.find(x=>x.data===data);if(g)g.horas.push(s);else grupos.push({data,horas:[s]});}
-  return `Temos horários ${grupos.map(g=>`${diaOferta(g.data,hoje)} ${g.horas.map(horaOferta).join(' ou ')}`).join(', ou ')}`;
+  const sep=grupos.length===2&&grupos.every(g=>g.horas.length===1)?' ou ':', ou ';
+  return `Temos ${horarios.length===1?'horário':'horários'} ${grupos.map(g=>`${diaOferta(g.data,hoje,amanha)} ${g.horas.map(horaOferta).join(' ou ')}`).join(sep)}`;
+}
+/** Pergunta depois dos horários: "O que fica melhor para você?" (com um horário só, "Esse horário fica bom para você?"). */
+export const PERGUNTA_HORARIO_UNICO_ANA = 'Esse horário fica bom para você?';
+/** Linha dos horários reais e a pergunta, como no modelo oficial (07/12/2026). */
+export function ofertaHorariosAna(horarios:string[],now=new Date()) {
+  return `${linhaDoisHorariosAna(horarios,now)}.\n\n${horarios.length===1?PERGUNTA_HORARIO_UNICO_ANA:PERGUNTA_HORARIO_ANA}`;
 }
 export function primeiraMensagemAna(horarios:string[],now=new Date()) {
-  return `${SAUDACAO_CLIENTE_NOVO}\n${linhaDoisHorariosAna(horarios,now)}\n\n${PERGUNTA_HORARIO_ANA}`;
+  return `${SAUDACAO_CLIENTE_NOVO}\n${ofertaHorariosAna(horarios,now)}`;
 }
 /**
  * Aceite sem escolha depois dos horários oferecidos (07/12/2026): "Perfeito! 😊 Qual horário fica melhor para você:
@@ -264,12 +282,13 @@ export function apenasCumprimentoAna(texto:string):boolean {
  * Primeiro contato de cliente novo: o servidor envia sempre a saudação oficial exata, uma única vez.
  * Fica como agendamento para que a resposta com o nome dispare a consulta real da agenda.
  */
-export function saudacaoClienteNovo(r:AnaResult,_texto:string,o:{apresentado:boolean;tipoCliente?:TipoCliente | undefined;horarios?:string[];agendaReal?:boolean;agendaIndisponivel?:boolean}):AnaResult {
+export function saudacaoClienteNovo(r:AnaResult,_texto:string,o:{apresentado:boolean;tipoCliente?:TipoCliente | undefined;horarios?:string[];agendaReal?:boolean;agendaIndisponivel?:boolean;semHorario?:boolean}):AnaResult {
   if(o.apresentado||o.tipoCliente==='cadastrado'||r.acao!=='enviar'||r.encaminhar_humano||r.urgente)return r;
-  // ProJuris fora (07/12/2026): a saudação oficial sai sem horários e a equipe é avisada; nenhum horário sem leitura.
-  if(o.agendaIndisponivel)return {...r,mensagem:`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_AGENDA_INDISPONIVEL_ANA}`,intencao:'agendamento',motivo_aprovacao:'',proximo_passo:'Agenda do ProJuris indisponível; nenhum horário oferecido. Equipe: oferecer horários conferidos no ProJuris.'};
-  if(!o.agendaReal||!o.horarios?.length)return {...r,acao:'rascunho',mensagem:'',motivo_aprovacao:'Agenda sem disponibilidade verificada; nenhum horário oferecido.'};
-  return {...r,mensagem:primeiraMensagemAna(o.horarios),intencao:'agendamento',proximo_passo:'Aguardar escolha de um dos 2 horários reais oferecidos; pedir o nome completo depois.'};
+  // Sem horário conferido (07/12/2026): ProJuris fora e sem cópia recente, nenhum horário livre na janela ampliada ou
+  // agenda não lida. Antes saía "Vou confirmar os horários livres na agenda e te retorno por aqui." (ou nada, deixando
+  // o cliente sem resposta); agora a saudação oficial diz que o atendimento foi para a equipe, e ele vai de fato.
+  if(o.agendaIndisponivel||o.semHorario||!o.agendaReal||!o.horarios?.length)return {...r,acao:'enviar',mensagem:`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_ENCAMINHAMENTO_AGENDA_ANA}`,intencao:'agendamento',encaminhar_humano:true,motivo_aprovacao:'',proximo_passo:o.semHorario?'Nenhum horário livre na agenda do ProJuris na janela ampliada; atendimento com a equipe. Equipe: oferecer um horário ao cliente.':'Agenda do ProJuris sem leitura (nem cópia recente); atendimento com a equipe. Equipe: oferecer horários conferidos no ProJuris.'};
+  return {...r,mensagem:primeiraMensagemAna(o.horarios),intencao:'agendamento',proximo_passo:o.horarios.length===1?'Aguardar o aceite do único horário real oferecido; pedir o nome completo depois.':'Aguardar escolha de um dos horários reais oferecidos; pedir o nome completo depois.'};
 }
 
 /** Violência doméstica é área de atuação da Dra. Carolina: acolhimento jurídico, nunca encaminhamento genérico nem 190 espontâneo. */
@@ -290,7 +309,7 @@ export function limparForaEscopoAna(msg:string):string{
   const partes=msg.split(/(?<!\b(?:Dra|Dr|Sra|Sr)\.)(?<=[.!?])\s+|\n/).filter(p=>!FORA_ESCOPO.test(p));
   return partes.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
-export function aplicarRegrasAna(r:AnaResult, mode:AIMode, texto:string, proibidos:string[],options:{teste?:boolean;horarios?:string[];ultimaResposta?:string;now?:Date;agendaReal?:boolean;tipoCliente?:TipoCliente | undefined;nome?:string;telefone?:string | undefined;emailPendente?:boolean;consultaInicial?:boolean}={}):AnaResult {
+export function aplicarRegrasAna(r:AnaResult, mode:AIMode, texto:string, proibidos:string[],options:{teste?:boolean;horarios?:string[];ultimaResposta?:string;now?:Date;agendaReal?:boolean;tipoCliente?:TipoCliente | undefined;nome?:string;telefone?:string | undefined;emailPendente?:boolean;consultaInicial?:boolean;consultaComAdvogada?:boolean}={}):AnaResult {
   if(options.consultaInicial!==false&&pedidoInformacoesConsultaAna(texto))r=priorizarAgendamentoAna(r,texto);
   let result = { ...r, dados_coletados:{...r.dados_coletados} };
   const folded = texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -298,7 +317,9 @@ export function aplicarRegrasAna(r:AnaResult, mode:AIMode, texto:string, proibid
   // (erro real de 06/11/2026: o nome Vitória forçou transferência no meio do agendamento).
   const nomeLimpo = options.nome?.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+');
   const foldedSemNome = nomeLimpo ? texto.replace(new RegExp(nomeLimpo,'gi'),' ').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase() : folded;
-  const humano = pedidoHumano(texto)||(r.encaminhar_humano&&r.intencao==='outro'&&!/agendar|marcar|consulta/.test(folded));
+  // "Preciso falar com uma advogada" no primeiro contato de cliente novo é pedido de consulta, não de atendente (07/12/2026).
+  const pessoa = pedidoHumano(texto)&&!options.consultaComAdvogada;
+  const humano = pessoa||(r.encaminhar_humano&&r.intencao==='outro'&&!options.consultaComAdvogada&&!/agendar|marcar|consulta/.test(folded));
   const etico = /honorari|ganhar|chance|vitoria|tenho direito|prescri|recorrer|estrategia|desistir|parte contraria|devo assinar/.test(foldedSemNome);
   const urgent = /(?:risco.{0,15}vida|suicid|me matar|violencia|ameaca|perigo|citacao|oficial de justica|carta do forum|prazo.{0,25}(?:venc|amanha|hoje)|demitid.{0,30}(?:hoje|ontem|semana)|audiencia.{0,35}(?:hoje|amanha|semana))/.test(folded);
   const prohibited = etico || forbiddenTopics(texto,proibidos).length > 0 || forbiddenTopics(r.mensagem,proibidos).length > 0;
