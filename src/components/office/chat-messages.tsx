@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, Play, MoreHorizontal, Trash2, AlertCircle } from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, MoreHorizontal, Trash2, AlertCircle } from 'lucide-react';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import {mensagemDoAgente,podeApagarParaTodos} from '@/lib/atendimento/apagar-mensagem';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { RotuloOrigem } from './anne-secretaria';
 import { TEXTO_FILTRO } from '@/lib/atendimento/filtro-comercial';
 import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
+import { duracaoAudio, duracaoDaMensagem, ehAudio } from '@/lib/atendimento/audio';
+import { PlayerAudio, type FonteAudio } from './audio-player';
 
 // Conversa no padrão visual do WhatsApp: balões com "rabinho" no início de cada bloco, horário e status dentro do
 // balão, separador de dia, foto (ou iniciais) do cliente ao lado das mensagens dele, imagens como foto e documentos
@@ -56,23 +58,22 @@ function useArquivo(path: string | undefined) {
 
 function baixar(url: string, nome: string) { const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); }
 
-function Audio({ m }: { m: Mensagem }) {
-  const dur = /(\d{1,2}:\d{2})/.exec(m.arquivo ?? '')?.[1] ?? '';
-  // Original guardado no caso (webhook): carrega só ao tocar, para conversas longas não baixarem todos os áudios.
-  const [url, setUrl] = useState<string>();
-  const [estado, setEstado] = useState<'parado' | 'carregando' | 'erro'>('parado');
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  if (url) return <audio controls autoPlay src={url} className="h-10 w-64 max-w-full" aria-label={`Mensagem de voz${dur ? ` de ${dur}` : ''}`} />;
-  const tocar = () => { if (!m.path || estado === 'carregando') return; setEstado('carregando'); readFile(m.path).then(b => setUrl(URL.createObjectURL(b))).catch(() => setEstado('erro')); };
-  // Ondas fixas por mensagem, só ilustrativas.
-  const seed = [...m.id].reduce((a, ch) => (a * 33 + ch.charCodeAt(0)) >>> 0, 5);
-  const barras = Array.from({ length: 28 }, (_, i) => 4 + ((seed >> (i % 24)) + i * 7) % 14);
-  const titulo = !m.path ? 'Mensagem de voz recebida (áudio não guardado; ouça no celular do escritório)' : estado === 'erro' ? 'Não foi possível abrir o áudio' : estado === 'carregando' ? 'Carregando áudio…' : 'Ouvir mensagem de voz';
-  return <div className="flex min-w-56 items-center gap-2.5 py-0.5" aria-label={`Mensagem de voz${dur ? ` de ${dur}` : ''}`} title={titulo}>
-    <button type="button" disabled={!m.path || estado === 'carregando'} onClick={tocar} aria-label={titulo} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--zap-meta)]/15 text-[var(--zap-meta)] enabled:hover:bg-[var(--zap-meta)]/25 disabled:opacity-60"><Play className="size-4 translate-x-px fill-current" /></button>
-    <span className="flex h-6 flex-1 items-center gap-[2px]" aria-hidden="true">{barras.map((h, i) => <span key={i} className="w-[3px] rounded-full bg-[var(--zap-meta)]/55" style={{ height: h }} />)}</span>
-    <span className="flex shrink-0 items-center gap-1 text-2xs text-[var(--zap-meta)]">{dur}</span>
-  </div>;
+/**
+ * Mensagem de voz (recebida ou enviada): player com tocar/pausar, progresso, tempo e velocidade. O arquivo fica no
+ * armazenamento privado do caso; a tela toca por URL assinada de curta duração pedida ao servidor só ao tocar
+ * (`obterUrl`). Sem servidor (testes), lê o original com o login de quem está na tela.
+ */
+function Audio({ m, obterUrl }: { m: Mensagem; obterUrl?: ((m: Mensagem) => Promise<string>) | undefined }) {
+  const dur = duracaoDaMensagem(m);
+  const fonte = useMemo<FonteAudio | undefined>(() => {
+    if (!m.path) return undefined;
+    if (obterUrl) return () => obterUrl(m);
+    const path = m.path;
+    return () => readFile(path).then(b => URL.createObjectURL(b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m.id, m.path, obterUrl]);
+  const rotulo = `Mensagem de voz${dur !== undefined ? ` de ${duracaoAudio(dur)}` : ''}${m.de === 'cliente' ? ' do cliente' : ''}`;
+  return <PlayerAudio fonte={fonte} duracao={dur} rotulo={rotulo} className="w-64 max-w-full" />;
 }
 
 function Visualizador({ open, onOpenChange, nome, url, imagem }: { open: boolean; onOpenChange: (v: boolean) => void; nome: string; url: string; imagem: boolean }) {
@@ -135,10 +136,10 @@ function Enviando() {
 const JANELA_MENSAGENS = 80;
 
 /** `janela`: quantas mensagens desenhar ao abrir (padrão 80; as medições usam Infinity para reproduzir o comportamento antigo). */
-type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
+type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
 
 // memo: digitar no campo de texto não redesenha a conversa (as props só mudam quando a conversa muda).
-export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEnviarAnexo,onReenviar,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
+export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEnviarAnexo,onReenviar,obterUrlAudio,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
   const todos = useMemo(() => agruparMensagens(c.mensagens.filter(m=>!userId||!m.ocultaPara?.includes(userId))), [c.mensagens, userId]);
   const [mostrar, setMostrar] = useState(janela);
   const ocultas = Math.max(0, todos.length - mostrar);
@@ -165,7 +166,7 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
     const nova = !jaEstavam.has(m.id) && 'entrada-suave';
     if (m.de === 'sistema') return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-center py-1.5', nova)}><p className="zap-pill max-w-[85%] text-center">{m.texto}{(m.dataHora || m.hora) && <span className="ml-1.5 opacity-80">· {horaMensagem(m)}</span>}</p></div></div>;
     const out = m.de === 'escritorio';
-    const audio = m.tipo === 'audio' || /^áudio/i.test(m.arquivo ?? '');
+    const audio = ehAudio(m);
     const imagem = !audio && !!m.arquivo && (m.tipo === 'imagem' || /\.(jpe?g|png|webp|heic|gif)$/i.test(m.arquivo));
     const arquivo = porId.get(m.id);
     const status = out ? m.status : undefined;
@@ -183,7 +184,7 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
       <div className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
         {onDelete&&mensagemDoAgente(m)&&<DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="zap-opcoes float-right -mr-1 ml-2 size-6 text-[var(--zap-meta)] hover:text-foreground" aria-label="Opções da mensagem da Anne"><MoreHorizontal className="size-3.5"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={()=>onDelete(m,false)}><Trash2/>Apagar para mim</DropdownMenuItem>{canDeleteForEveryone&&<DropdownMenuItem disabled={!podeApagarParaTodos(m)} onSelect={()=>onDelete(m,true)}><Trash2/>Apagar para todos</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
         {emissor && <p className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
-        {audio ? <Audio m={m} /> : imagem ? <Imagem m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <Documento m={m} arquivo={arquivo} />}
+        {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <Imagem m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <Documento m={m} arquivo={arquivo} />}
         {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
         {m.tipoIdentificado && <p className="mt-1 px-0.5 text-xs text-primary">{m.tipoIdentificado}</p>}
         {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{TEXTO_FILTRO[m.filtroComercial.resultado]}</p>}

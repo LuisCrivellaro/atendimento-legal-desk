@@ -553,7 +553,8 @@
 /* Conversa estreita: as ferramentas do compositor ficam numa linha e o campo de texto ganha a largura toda embaixo. */
 @container chat (max-width: 520px) {
   .attendance-composer { flex-wrap: wrap; row-gap: 4px; }
-  .attendance-composer > textarea { order: 9; flex: 1 1 calc(100% - 48px); }
+  /* O campo fica dentro de .compositor-campos (display: contents), que some inteiro durante a gravação de voz. */
+  .attendance-composer > textarea, .attendance-composer > .compositor-campos > textarea { order: 9; flex: 1 1 calc(100% - 48px); }
   .attendance-composer > button[aria-label="Enviar mensagem"] { order: 10; }
 }
 
@@ -580,6 +581,20 @@
 .zap-tail.zap-in::before { left: -8px; background: var(--zap-in); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .zap-tail.zap-out::before { right: -8px; background: var(--zap-out); clip-path: polygon(0 0, 100% 0, 0 100%); }
 .zap-pill { display: inline-block; border-radius: var(--radius-md); background: var(--card); color: var(--zap-pill); font-size: var(--text-2xs); font-weight: 500; line-height: 1rem; padding: 4px 12px; box-shadow: 0 1px 0.5px rgb(6 44 48 / 13%); }
+
+/* Mensagens de voz (07/12/2026): faixa de progresso do player no tom de ação, trilho no cinza das informações do
+   balão; nível do microfone na gravação. `--progresso` vem do componente (audio-player.tsx). */
+.audio-faixa { appearance: none; height: 4px; border-radius: 9999px; cursor: pointer; background: linear-gradient(to right, var(--primary) var(--progresso, 0%), color-mix(in oklab, var(--zap-meta, var(--graphite-600)) 28%, transparent) var(--progresso, 0%)); }
+.audio-faixa:disabled { cursor: default; }
+.audio-faixa:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.audio-faixa::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 9999px; background: var(--primary); box-shadow: 0 1px 2px color-mix(in oklab, var(--primary-hover) 25%, transparent); transition: transform var(--motion-quick) var(--ease-out); }
+.audio-faixa::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 9999px; background: var(--primary); box-shadow: 0 1px 2px color-mix(in oklab, var(--primary-hover) 25%, transparent); }
+.audio-faixa:disabled::-webkit-slider-thumb { background: color-mix(in oklab, var(--zap-meta, var(--graphite-600)) 55%, transparent); box-shadow: none; }
+.audio-faixa:disabled::-moz-range-thumb { background: color-mix(in oklab, var(--zap-meta, var(--graphite-600)) 55%, transparent); box-shadow: none; }
+.audio-faixa:enabled:hover::-webkit-slider-thumb { transform: scale(1.17); }
+.gravacao-ponto { animation: gravacao-pulso 1.2s var(--ease-out) infinite; }
+@keyframes gravacao-pulso { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.gravacao-barra { transform-origin: center; transition: transform 90ms linear, opacity 90ms linear; }
 
 /* ── Movimento (docs/research/MOTION_GUIDELINES.md) ─────────────────────────────────────────────
    Curto e funcional: confirma ações, explica mudanças de estado e mantém a continuidade. */

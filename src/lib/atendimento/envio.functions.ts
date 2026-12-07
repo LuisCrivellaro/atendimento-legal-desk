@@ -20,7 +20,9 @@ import { normalizarTelefone } from './telefone';
 import { numeroWhatsAppAtendido } from './production-channel';
 import { conferirWebhookWhatsApp, urlPublicaApp, urlWebhookWhatsApp } from './url-publica';
 import { concluirEnvioEquipe, falhaAmbigua, falharEnvioEquipe, reservarEnvioEquipe, type DecisaoReserva } from './envio-equipe';
-import { ultramsgAdapter } from './canais/ultramsg';
+import { BUCKET_AUDIO, GRAVACAO_MAX_SEGUNDOS, GRAVACAO_MIN_SEGUNDOS, URL_AUDIO_PROVEDOR_SEGUNDOS, caminhoAudioEquipeValido, caminhoDaConversa, duracaoAudio, resumoEnvioAudio, rotuloAudio } from './audio';
+import { lerOggOpus } from './ogg-opus';
+import { enviarVozUltramsg, ultramsgAdapter } from './canais/ultramsg';
 import { enviarTextoTelegram } from './canais/telegram';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
 import { autorizaEnvioAna } from './ana-execution';
@@ -113,6 +115,11 @@ interface EnvioBase {
   operacional?: boolean | undefined;
   /** Chave da tarefa operacional, enviada ao provedor para a conferência antes de nova tentativa. */
   referenceId?: string | undefined;
+  /**
+   * Mensagem de voz da equipe (07/12/2026): passa pelas mesmas checagens do texto; só a chamada final muda
+   * (/messages/voice). A URL assinada é criada depois das checagens, imediatamente antes do provedor.
+   */
+  midia?: { tipo: 'voz'; duracaoSeg: number; url: () => Promise<string> } | undefined;
 }
 
 /** Destino WhatsApp da conversa: contato liberado e vinculado, restrições de produção e credenciais. Mesmo para texto e anexo. */
@@ -136,7 +143,7 @@ async function destinoUltramsg(supabase: Db, ator: Ator, entrada: Pick<EnvioBase
 
 /** Núcleo do envio: vale para mensagens da equipe e do sistema. O destino é sempre buscado no servidor. */
 async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
-  const problema = validarTextoEnvio(entrada.texto);
+  const problema = entrada.midia ? null : validarTextoEnvio(entrada.texto);
   if (problema) {
     await auditar(supabase, ator, entrada.acao, 'Texto bloqueado antes do envio', 'bloqueado', problema);
     throw new Error(problema);
@@ -147,11 +154,12 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
 
   // Canal desligado: modo demonstração atual, sem chamada externa.
   if (decidirEnvio(config, null).simulado && config.canal_ativo === 'desligado') {
-    await auditar(supabase, ator, entrada.acao, `Simulado · ${entrada.texto.length} caracteres`, 'sucesso');
+    await auditar(supabase, ator, entrada.acao, entrada.midia ? resumoEnvioAudio('simulado', entrada.midia.duracaoSeg) : `Simulado · ${entrada.texto.length} caracteres`, 'sucesso');
     return { ok: true as const, simulado: true as const, canal: 'simulador' as const };
   }
 
   if (config.canal_ativo === 'telegram') {
+    if (entrada.midia) throw new Error('Telegram retirado do atendimento. Nada foi enviado.');
     const destino = await supabase.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id', entrada.conversaId).eq('canal', 'telegram').eq('status', 'liberado').maybeSingle();
     if (destino.error) throw new Error('Destino indisponível ou ambíguo; nada foi enviado.');
     const contato = destino.data;
@@ -211,13 +219,15 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
         throw Object.assign(new Error('Automação barrada na conferência final; nada foi enviado.'),{code:'ana_envio_bloqueado'});
       }
     }
-    const resultado = await ultramsgAdapter.enviarTexto(contato.contato_externo, entrada.texto, { ...(entrada.horarios?.length ? { botoes: botoesHorarios(entrada.horarios) } : {}), entradaAberta, ...(entrada.referenceId ? { referenceId: entrada.referenceId } : {}) });
+    const resultado = entrada.midia
+      ? await enviarVozUltramsg(contato.contato_externo, await entrada.midia.url(), { instancia: process.env['ULTRAMSG_INSTANCE_ID'] ?? '', token: process.env['ULTRAMSG_TOKEN'] ?? '' }, entradaAberta)
+      : await ultramsgAdapter.enviarTexto(contato.contato_externo, entrada.texto, { ...(entrada.horarios?.length ? { botoes: botoesHorarios(entrada.horarios) } : {}), entradaAberta, ...(entrada.referenceId ? { referenceId: entrada.referenceId } : {}) });
     if (!resultado.ok) {
       await auditar(supabase, ator, entrada.acao, 'Falha no envio pelo WhatsApp', 'erro', resultado.erro);
       // `ambiguo`: o provedor não respondeu (a mensagem pode ter saído) — quem chama nunca reenvia sem conferir.
       throw Object.assign(new Error('O envio pelo WhatsApp não foi concluído. Nada foi registrado como enviado.'), { code: 'envio_canal_falhou', ambiguo: resultado.ambiguo === true, erroProvedor: resultado.erro ?? '' });
     }
-    await auditar(supabase, ator, entrada.acao, resumoEnvio('whatsapp', contato.contato_externo, contato.telefone_ficticio, entrada.texto.length), 'sucesso');
+    await auditar(supabase, ator, entrada.acao, entrada.midia ? resumoEnvioAudio('whatsapp', entrada.midia.duracaoSeg) : resumoEnvio('whatsapp', contato.contato_externo, contato.telefone_ficticio, entrada.texto.length), 'sucesso');
     return { ok: true as const, simulado: false as const, canal: 'ultramsg' as const, idExterno: resultado.idExterno };
   }
 
@@ -286,6 +296,81 @@ export const enviarMensagemEquipe = createServerFn({ method: 'POST' })
       const ambiguo = canalAceitou || (x?.code === 'envio_canal_falhou' ? x.ambiguo === true : falhaAmbigua(erro));
       await atualizarConversa(context.supabase, data.conversaId, c => falharEnvioEquipe(c, data.mensagemId, erro, ambiguo, new Date())).catch(() => undefined);
       console.log(JSON.stringify({ evento: 'envio_equipe_falhou', ambiguo, totalMs: Date.now() - t0 }));
+      return { ok: false as const, erro, ambiguo };
+    }
+  });
+
+/**
+ * Mensagem de voz gravada pela equipe no Atendimento (07/12/2026). O navegador grava, converte para OGG/Opus e guarda
+ * no armazenamento privado do caso; aqui o servidor confere o arquivo (da própria conversa, OGG/Opus íntegro, até
+ * 16 MB e 10 minutos), reserva a mensagem com o id do navegador (assume a conversa e pausa a Anne, como o texto),
+ * envia pelo mesmo núcleo das mensagens da equipe (enviarComRegras: canal ativo, contato liberado e vinculado a esta
+ * conversa, restrição de produção, credenciais) e só grava "enviada" com a resposta do UltraMsg. Falhas voltam como
+ * resultado; falha incerta exige conferência antes de reenviar.
+ */
+export const enviarAudioEquipe = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().uuid(), path: z.string().min(1).max(400), reenvioConferido: z.boolean().optional() }))
+  .handler(async ({ data, context }) => {
+    const t0 = Date.now();
+    const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
+    // Quem pode enviar: quem lê a conversa com o próprio login (RLS de casos), nunca o que o navegador afirma.
+    const row = await context.supabase.from('casos').select('owner_id,dados').eq('id', data.conversaId).maybeSingle();
+    if (row.error || !row.data) return { ok: false as const, erro: 'Atendimento indisponível para seu usuário.', ambiguo: false };
+    const atual = row.data.dados as unknown as Conversa;
+    const existente = atual.mensagens.find(m => m.id === data.mensagemId);
+    if (existente && (existente.de !== 'escritorio' || existente.tipo !== 'audio' || existente.path !== data.path)) return { ok: false as const, erro: 'Identificador de mensagem inválido.', ambiguo: false };
+    if (existente?.status) return { ok: true as const, repetida: true, mensagem: existente };
+    if (!caminhoDaConversa(data.path, row.data.owner_id, data.conversaId) || !caminhoAudioEquipeValido(data.path)) return { ok: false as const, erro: 'Áudio fora desta conversa. Nada foi enviado.', ambiguo: false };
+    // Conferência do arquivo guardado (o UltraMsg exige Opus na nota de voz): nada é reservado se ele não servir.
+    const arquivo = await context.supabase.storage.from(BUCKET_AUDIO).download(data.path);
+    if (arquivo.error || !arquivo.data) return { ok: false as const, erro: 'Áudio não encontrado no armazenamento do caso. Nada foi enviado.', ambiguo: false };
+    const lido = lerOggOpus(new Uint8Array(await arquivo.data.arrayBuffer()));
+    if (!lido.ok) return { ok: false as const, erro: 'O arquivo não é uma mensagem de voz válida (OGG/Opus). Grave de novo.', ambiguo: false };
+    if (lido.duracaoSeg < GRAVACAO_MIN_SEGUNDOS) return { ok: false as const, erro: 'Áudio curto demais. Grave de novo.', ambiguo: false };
+    if (lido.duracaoSeg > GRAVACAO_MAX_SEGUNDOS + 5) return { ok: false as const, erro: `Áudio longo demais (máximo de ${duracaoAudio(GRAVACAO_MAX_SEGUNDOS)}). Divida em partes.`, ambiguo: false };
+    const duracaoSeg = Math.round(lido.duracaoSeg * 10) / 10;
+    const ator = await atorDoUsuario(context.supabase, context.userId);
+    const autor = ator.nome !== 'usuário' ? ator.nome : email || 'Atendente';
+    const { atualizarConversa } = await import('./ana.server');
+    let decisao: DecisaoReserva | undefined;
+    try {
+      await atualizarConversa(context.supabase, data.conversaId, c => {
+        decisao = reservarEnvioEquipe(c, { id: data.mensagemId, texto: '', autor, agora: new Date(), reenvioConferido: data.reenvioConferido, midia: { tipo: 'audio', path: data.path, duracaoSeg, arquivo: rotuloAudio(duracaoSeg) } });
+        return decisao.acao === 'reservar' ? decisao.conversa : c;
+      });
+    } catch (e) {
+      return { ok: false as const, erro: e instanceof Error ? e.message : 'Conversa indisponível.', ambiguo: false };
+    }
+    const d = decisao as DecisaoReserva | undefined;
+    if (!d) return { ok: false as const, erro: 'Conversa indisponível.', ambiguo: false };
+    if (d.acao === 'jaEnviada') return { ok: true as const, repetida: true, mensagem: d.mensagem };
+    if (d.acao === 'emAndamento') return { ok: false as const, erro: 'Este áudio já está sendo enviado.', ambiguo: true };
+    if (d.acao === 'conferir') return { ok: false as const, erro: 'O envio anterior não foi confirmado e pode ter chegado ao cliente. Confira o WhatsApp antes de reenviar.', ambiguo: true };
+    let canalAceitou = false;
+    try {
+      const r = await enviarComRegras(context.supabase, ator, {
+        conversaId: data.conversaId, acao: 'enviarAudio', texto: '', contaMaster: email === 'chamanalei@gmail.com',
+        midia: {
+          tipo: 'voz', duracaoSeg,
+          url: async () => {
+            const s = await context.supabase.storage.from(BUCKET_AUDIO).createSignedUrl(data.path, URL_AUDIO_PROVEDOR_SEGUNDOS);
+            if (s.error || !s.data?.signedUrl) throw new Error('Não foi possível preparar o áudio. Nada foi enviado.');
+            return s.data.signedUrl;
+          },
+        },
+      });
+      canalAceitou = r.simulado === false;
+      const final = await atualizarConversa(context.supabase, data.conversaId, c => concluirEnvioEquipe(c, data.mensagemId, { status: r.simulado === false ? 'enviada' : 'simulada', canal: r.canal, idExterno: 'idExterno' in r ? r.idExterno : undefined }));
+      // Log estruturado sem conteúdo, telefone nem ids de cliente.
+      console.log(JSON.stringify({ evento: 'envio_audio_equipe', canal: r.canal, segundos: Math.round(duracaoSeg), totalMs: Date.now() - t0 }));
+      return { ok: true as const, repetida: false, mensagem: final.mensagens.find(m => m.id === data.mensagemId) };
+    } catch (e) {
+      const x = e as { code?: string; ambiguo?: boolean };
+      const erro = canalAceitou ? 'O áudio saiu pelo WhatsApp, mas não foi registrado aqui. Confira a conversa antes de reenviar.' : e instanceof Error ? e.message : 'O envio não foi concluído.';
+      const ambiguo = canalAceitou || (x?.code === 'envio_canal_falhou' ? x.ambiguo === true : falhaAmbigua(erro));
+      await atualizarConversa(context.supabase, data.conversaId, c => falharEnvioEquipe(c, data.mensagemId, erro, ambiguo, new Date())).catch(() => undefined);
+      console.log(JSON.stringify({ evento: 'envio_audio_equipe_falhou', ambiguo, totalMs: Date.now() - t0 }));
       return { ok: false as const, erro, ambiguo };
     }
   });

@@ -5,7 +5,8 @@ import seed from './seed.json';
 export const USER = '11111111-1111-4111-8111-111111111111';
 const LAWYER2 = '22222222-2222-4222-8222-222222222222';
 const caseId = (i: number) => `aaaaaaaa-0000-4000-8000-00000000000${i}`;
-const KEY = 'manager-adv-demo-db-v2';
+// v3 (07/12/2026): áudios fictícios na semente (mensagens de voz do Atendimento).
+const KEY = 'manager-adv-demo-db-v3';
 const SESSION_KEY = 'manager-adv-demo-session-v1';
 type Row = Record<string, any>;
 
@@ -14,6 +15,27 @@ const store = {
   set(k: string, v: string) { try { globalThis.localStorage?.setItem(k, v); } catch { /* sem armazenamento */ } },
   del(k: string) { try { globalThis.localStorage?.removeItem(k); } catch { /* sem armazenamento */ } },
 };
+
+/**
+ * Áudio fictício para a demonstração (WAV 8 kHz, mono): notas suaves com subida e descida de volume, no ritmo de uma
+ * fala curta. Nenhuma voz real; serve só para o player tocar, mostrar progresso e velocidade.
+ */
+function audioFicticio(segundos: number, notas: number[]): string {
+  const taxa = 8000; const n = Math.round(segundos * taxa);
+  const b = new Uint8Array(44 + n * 2); const v = new DataView(b.buffer);
+  const txt = (o: number, t: string) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVE'); txt(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, taxa, true); v.setUint32(28, taxa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
+  const porNota = n / notas.length;
+  for (let i = 0; i < n; i++) {
+    const k = Math.min(notas.length - 1, Math.floor(i / porNota)); const t = (i - k * porNota) / porNota;
+    const envelope = Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 2;
+    const amostra = Math.sin((2 * Math.PI * notas[k]! * i) / taxa) * 0.32 * envelope;
+    v.setInt16(44 + i * 2, Math.round(amostra * 32767), true);
+  }
+  let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 function seedDb(): Record<string, Row[]> {
   const now = new Date().toISOString();
@@ -36,6 +58,13 @@ function seedDb(): Record<string, Row[]> {
       db.checklist_itens.push({ id: `bbbbbbbb-0000-4000-8000-0000000${i}0${j}`, caso_id: caseId(i), owner_id: USER, nome: doc.nome, recebido: doc.recebido, ordem: j }),
     );
   });
+  // Mensagens de voz fictícias: o áudio do Paulo (recebido) e uma nota de voz enviada pela equipe à Helena.
+  const vozPaulo = `${USER}/${caseId(3)}/demo-voz/audio_2026-10-18-14-02-11.wav`;
+  const vozEquipe = `${USER}/${caseId(2)}/demo-voz/audio-equipe_2026-12-03-10-15-00.wav`;
+  db.files.push({ path: vozPaulo, type: 'audio/wav', b64: audioFicticio(6.4, [294, 330, 262, 349, 294, 247, 330, 262]) });
+  db.files.push({ path: vozEquipe, type: 'audio/wav', b64: audioFicticio(4.2, [392, 440, 349, 392, 330]) });
+  const paulo = db.casos[3]!.dados; paulo.mensagens = paulo.mensagens.map((m: Row) => m.tipo === 'audio' ? { ...m, arquivo: '[audio recebido pelo WhatsApp]', path: vozPaulo, duracaoSeg: 6.4 } : m);
+  const helena = db.casos[2]!.dados; helena.mensagens = [...helena.mensagens, { id: 'm4', de: 'escritorio', texto: '', tipo: 'audio', arquivo: 'Áudio 0:04', path: vozEquipe, duracaoSeg: 4.2, hora: 'Ontem', autor: 'Dra. Carolina Santos', status: 'lida' }];
   const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   db.office_workspace.push({
     owner_id: USER, updated_at: now,
@@ -209,7 +238,8 @@ export function createClient(..._a: any[]) {
           return ok(new Blob(['Arquivo de demonstração'], { type: f?.type || 'application/pdf' }));
         },
         remove: async () => ok([]),
-        createSignedUrl: async () => ok({ signedUrl: '#' }),
+        // URL "assinada" da demonstração: o próprio arquivo guardado, para o player tocar sem servidor.
+        createSignedUrl: async (path: string) => { const f = db.files.find((x) => x.path === path); return ok({ signedUrl: f?.b64 ? `data:${f.type};base64,${f.b64}` : '#' }); },
       }),
     },
     functions: { invoke: async () => ok(null) },

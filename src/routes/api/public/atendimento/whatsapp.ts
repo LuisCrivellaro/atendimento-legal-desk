@@ -176,28 +176,6 @@ async function registrarRecibo(admin: Admin, lidos: { ok: true; c: { conversa_id
   return Response.json({ ok: true, recibo: status });
 }
 
-const AUDIO = ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr', 'audio/webm', 'audio/wav', 'audio/x-wav'];
-/**
- * Áudio recebido: só guarda o original no armazenamento privado do caso para a equipe ouvir no Atendimento.
- * Não entra em Documentos, no Drive nem na Anne (áudio continua sem resposta automática).
- */
-async function guardarAudio(admin: Admin, url: string, caso: { id: string; owner_id: string }) {
-  try {
-    if (!/^https:\/\//.test(url)) return undefined;
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!r.ok || !r.body) return undefined;
-    const mime = ((r.headers.get('content-type') ?? '').split(';')[0] ?? '').trim().toLowerCase();
-    if (!AUDIO.includes(mime)) return undefined;
-    const reader = r.body.getReader(); const partes: Uint8Array[] = []; let total = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > LIMITE) { await reader.cancel(); return undefined; } partes.push(value); }
-    const bytes = new Uint8Array(total); let o = 0; for (const p of partes) { bytes.set(p, o); o += p.length; }
-    const ext = mime.split('/')[1]?.replace('x-', '').replace('mpeg', 'mp3') ?? 'ogg';
-    const path = `${caso.owner_id}/${caso.id}/${crypto.randomUUID()}/audio_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`;
-    const up = await admin.storage.from('case-documents').upload(path, bytes, { upsert: false, contentType: mime });
-    return up.error ? undefined : path;
-  } catch { return undefined; }
-}
-
 export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
   server: {
     handlers: {
@@ -375,9 +353,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const tGravada = Date.now();
         console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'gravada', tipo, ms: tGravada - t0 }));
         if (tipo === 'audio' && data.media) {
-          const path = await guardarAudio(supabaseAdmin, data.media, caso.data as { id: string; owner_id: string });
-          if (path) nova.path = path;
-          await auditar('anexoRecebido', path ? 'Áudio WhatsApp guardado para a equipe ouvir' : 'Áudio WhatsApp não pôde ser baixado', path ? 'sucesso' : 'erro');
+          // Áudio: original guardado na chegada (o link do provedor pode expirar), só para a equipe ouvir; nunca à Anne.
+          const { guardarAudioRecebido } = await import('@/lib/atendimento/audio-recebido.server');
+          const salvo = await guardarAudioRecebido(supabaseAdmin, data.media, caso.data as { id: string; owner_id: string });
+          if (salvo) { nova.path = salvo.path; if (salvo.duracaoSeg !== undefined) nova.duracaoSeg = salvo.duracaoSeg; }
+          await auditar('anexoRecebido', salvo ? 'Áudio WhatsApp guardado para a equipe ouvir' : 'Áudio WhatsApp não pôde ser baixado', salvo ? 'sucesso' : 'erro');
         }
         if ((tipo === 'imagem' || tipo === 'arquivo') && data.media) {
           const salvo = await guardarMidia(supabaseAdmin, data.media, data.filename, tipo, caso.data as { id: string; owner_id: string; dados: unknown });

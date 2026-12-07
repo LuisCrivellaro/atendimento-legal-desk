@@ -314,6 +314,21 @@ Correção da Anne, não rodada visual. Única mudança de tela:
 | Canal e Agente → WhatsApp do escritório: "Nomes da agenda" (atualizar), entrada de novos contatos | ✅ iguais |
 | Canal e Agente → WhatsApp do escritório: "Nomes informados na conversa" | ✅ novo: "Conferir nomes" lista os nomes gravados que não são nome de pessoa; "Corrigir N" (com confirmação) remove só os que são resposta de conversa; sênior/admin |
 
+## Mensagens de voz no Atendimento (07/12/2026, `ATENDIMENTO_AUDIO_2026-12-07.md`)
+
+Função nova pedida pela equipe, não rodada visual.
+
+| Item | Depois |
+|---|---|
+| Áudio recebido na conversa (antes: botão de tocar com ondas ilustrativas e, ao clicar, o player padrão do navegador) | ✅ player próprio: tocar/pausar, barra de progresso (clique, arraste, setas), tempo, velocidade 1×/1,5×/2×; toca por URL assinada de 5 min pedida ao servidor só ao tocar |
+| Áudio sem arquivo guardado | ✅ continua visível, com "Áudio não guardado" |
+| Áudios guardados antes de 07/12 | ✅ tocam no player novo |
+| Compositor: anexar, agenda rápida, ações da etapa, mensagens prontas, sugerir com IA, campo de texto, "/" atalhos, enviar | ✅ todos continuam; durante a gravação de voz ficam ocultos (montados) e voltam ao descartar ou enviar |
+| Compositor em conversa estreita (campo de texto na linha de baixo) | ✅ igual; o microfone fica na linha das ferramentas |
+| (novo) Gravar mensagem de voz | ✅ microfone no compositor; tempo, nível e limite de 10 min; prévia (ouvir, regravar, descartar); envio com confirmação pelas mesmas regras do texto |
+| Mensagem enviada: "Não enviada"/"Tentar novamente", envio incerto com confirmação | ✅ valem também para o áudio (reenvia o mesmo arquivo com o mesmo id) |
+| Anne com áudio do cliente | ✅ sem mudança: não responde nem transcreve áudio |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

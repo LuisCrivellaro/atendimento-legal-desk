@@ -3,6 +3,18 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: ouvir e gravar mensagens de voz no Atendimento
+
+Pedido da equipe: ouvir os áudios dos clientes e gravar áudio pelo MANAGER ADV. Testado localmente e na demonstração,
+**não publicado**, não testado com o WhatsApp real. Detalhes, testes e o que falta conferir em
+`docs/ATENDIMENTO_AUDIO_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Áudio do cliente na conversa | Botão de tocar com ondas ilustrativas; ao clicar, o player padrão do navegador | Player com progresso, tempo e velocidade; o arquivo só sai do armazenamento privado por URL curta, para quem já vê a conversa |
+| Áudio que chega pelo WhatsApp | Guardado se o provedor dissesse que era áudio | Tipo conferido pelo conteúdo, até 16 MB, uma nova tentativa, duração registrada |
+| Responder com voz | Só pelo celular do escritório | Microfone no campo de resposta: gravar, ouvir, regravar ou descartar e enviar com confirmação, pelas mesmas regras do texto |
+
 ## 07/12/2026: Anne não confunde resposta com nome do cliente
 
 Depois da saudação com horários, o cliente escreveu "Siim está ótimo" e a Anne respondeu "Obrigada, Siim está

@@ -20,6 +20,8 @@ export interface Mensagem {
   id: string; de: "cliente" | "escritorio" | "sistema"; texto: string; hora: string;
   iaProcessada?: boolean; automacaoKey?: string; dataHora?: string | undefined; autor?: string | undefined; tipoIdentificado?: string | undefined; confirmarTipo?: boolean | undefined; path?: string | undefined; driveUrl?: string | undefined;
   tipo?: "texto" | "documento" | "audio" | "imagem" | "video"; arquivo?: string | undefined; salvoStart?: boolean | undefined;
+  /** Áudio: duração em segundos lida do arquivo pelo servidor (OGG/Opus) ou da gravação conferida no servidor. */
+  duracaoSeg?: number | undefined;
   /** Situação da mensagem do escritório no canal: simulada (canal desligado), enviada, entregue ou lida. Só avança com confirmação do canal. */
   status?: StatusMensagem | undefined;
   /** Anexo da equipe: guardado até haver recibo do canal; reservado antes do envio para não duplicar. */

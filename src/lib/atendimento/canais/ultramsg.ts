@@ -160,6 +160,35 @@ export async function enviarArquivoUltramsg(numero: string, arquivo: { tipo: 'do
   }
 }
 
+/**
+ * Nota de voz (documentação oficial conferida em 07/12/2026): POST /messages/voice com token, to e audio ("HTTP link
+ * audio or base64-encoded file in opus codec", até 16 MB). Mandamos o OGG/Opus gravado pela equipe por URL assinada
+ * de curta duração do Storage privado. A resposta segue o mesmo critério do texto ("sent" verdadeiro); sem resposta
+ * (rede ou tempo esgotado) a nota pode ter saído: `ambiguo`, nunca reenviar sem conferir.
+ */
+export async function enviarVozUltramsg(numero: string, url: string, cred: { instancia: string; token: string }, entradaAberta = false): Promise<ResultadoEnvio> {
+  if (!numeroWhatsAppAtendido(numero, entradaAberta)) return { ok: false, erro: 'Número não autorizado nesta fase de produção.' };
+  if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
+  if (!/^https:\/\//.test(url)) return { ok: false, erro: 'Áudio sem endereço seguro.' };
+  const ctrl = new AbortController();
+  const limite = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/messages/voice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: cred.token, to: `+${numeroWhatsApp(numero)}`, audio: url }).toString(),
+      signal: ctrl.signal,
+    });
+    const resposta = (await r.json().catch(() => undefined)) as { sent?: string | boolean; id?: string | number } | undefined;
+    if (!r.ok || !(resposta?.sent === 'true' || resposta?.sent === true)) return { ok: false, erro: `UltraMsg recusou a mensagem de voz (HTTP ${r.status}).` };
+    return { ok: true, idExterno: String(resposta.id ?? '') };
+  } catch {
+    return { ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true };
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
 export const ultramsgAdapter: AdaptadorCanal = {
   nome: 'ultramsg',
   enviarTexto: (contato, texto, ref) => enviarTextoUltramsg(contato, textoComOpcoes(texto, ref?.botoes), {
