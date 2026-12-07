@@ -54,7 +54,8 @@ export function estacionarMensagem(c: Conversa, messageId: string): Conversa {
 export function mensagemParaRetomar(c: Conversa, pausa: Pick<PausaIA, 'desde'> | undefined, agora: number): string | undefined {
   if (c.agenteAna?.humano || c.agenteAna?.pausa) return undefined;
   const m = c.mensagens.at(-1);
-  if (!m || m.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio') return undefined;
+  // Recebida com a Anne pausada pelo botão geral: é da equipe (pausa-geral.ts), a volta da IA não a responde.
+  if (!m || m.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio' || m.recebidaNaPausaAnne) return undefined;
   const quando = Date.parse(m.dataHora ?? '');
   if (!Number.isFinite(quando) || quando < agora - JANELA_RETOMADA_MS) return undefined;
   const e = m.iaExecucao;

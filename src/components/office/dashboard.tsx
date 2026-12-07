@@ -17,6 +17,7 @@ import { CabecalhoOrdenavel } from '@/components/ui/cabecalho-ordenavel';
 import { Route as AuthRoute } from '@/routes/_authenticated/route';
 import { cn } from '@/lib/utils';
 import { ChipsFiltro, paginaClasse, type ChipFiltro } from './shared';
+import { CartaoAnne } from './anne-controle';
 import {
   AgendaLateral, AtividadeRecente, CasosPorEtapa, FiltroEtapas, GRUPOS_ETAPA, HojeNoEscritorio, Indicadores, ListaPrazos, QuadroDoDia,
   ResumoDoDia, type GrupoEtapa, type Indicador, type PrazoAgenda,
@@ -94,6 +95,8 @@ export function DashboardPage(){
   return <div className={paginaClasse}><div className="sx-painel">
    <div className="sx-main-col">
     <ResumoDoDia nome={nome} carregado={!!query.data} a={a} aguardando={aguardando} aprovadas={checklistApprovedCount} total={cases.length} escopo={query.data?.entireOffice?'Escritório inteiro':'Meus casos'} atualizado={query.data?`atualizado às ${horaAtualizacao}`:'—'} atualizando={query.isFetching} atualizar={()=>void query.refetch()} verPrazos={verPrazos}/>
+    {/* Botão geral da Anne (07/12/2026): pausar e retomar em destaque, logo abaixo do resumo do dia. */}
+    <CartaoAnne/>
     {query.isPending?<SkeletonPagina rotulo="Carregando painel…"/>:query.isError?<div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive-border bg-destructive-soft px-4 py-3 text-sm text-destructive-soft-foreground">Não foi possível atualizar o painel. Tente novamente.<Button variant="outline" size="sm" disabled={query.isFetching} onClick={()=>void query.refetch()}><RefreshCw/>Tentar novamente</Button></div>:<>
     <FiltroEtapas grupo={grupo} setGrupo={setGrupo} contagem={contagem}/>
     <Indicadores itens={indicadores}/>

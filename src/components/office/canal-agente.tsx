@@ -55,7 +55,8 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
   const config = useQuery({ queryKey: ['canal-config'], queryFn: () => read(), enabled: open });
   const contatos = useQuery({ queryKey: ['contatos-teste'], queryFn: () => readContatos(), enabled: open });
   const entrada = useQuery({ queryKey: ['entrada-whatsapp'], queryFn: () => lerEntrada(), enabled: open });
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['canal-config'] }), qc.invalidateQueries({ queryKey: ['contatos-teste'] })]);
+  // O botão geral da Anne (cabeçalho e Painel) lê a mesma chave do agente: relê junto.
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['canal-config'] }), qc.invalidateQueries({ queryKey: ['contatos-teste'] }), qc.invalidateQueries({ queryKey: ['anne-estado'] })]);
 
   const cfg = config.data?.config;
   const mudarCanal = (canal: string) => void executar('Salvar canal', async () => {
@@ -172,7 +173,7 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
         <label className="flex items-center justify-between gap-4 border-b pb-3 text-sm">Agente de IA
           <Switch checked={cfg?.agente_ativo??false} disabled={!cfg||cfg.canal_ativo==='desligado'} aria-label="Agente de IA" onCheckedChange={ativo=>void executar('Salvar agente Anne',async()=>{const salvo=await saveConfig({data:{canal_ativo:'ultramsg',fonte_sugestoes:'agente',agente_ativo:ativo}});onConfig?.(salvo);await refresh();})} />
         </label>
-        <p className="mt-1 text-xs text-muted-foreground">Anne · assistente virtual CS Lawyers</p>
+        <p className="mt-1 text-xs text-muted-foreground">Anne · assistente virtual CS Lawyers. Desligar aqui é o mesmo que o botão “Pausar a Anne” do topo: ela para em todas as conversas.</p>
         <label className="mt-3 block text-sm">Fonte das sugestões
           <Select value={cfg?.fonte_sugestoes ?? 'ia_manager'} onValueChange={mudarFonte}>
             <SelectTrigger aria-label="Fonte das sugestões" className="mt-1"><SelectValue /></SelectTrigger>

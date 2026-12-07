@@ -32,6 +32,8 @@ export interface Mensagem {
   modeloOficial?: { id: string; versao: number } | undefined;
   /** Filtro comercial (antes de qualquer resposta da Anne): comunicação comercial ignorada ou dúvida enviada à equipe. */
   filtroComercial?: { resultado: 'comercial' | 'duvida'; motivos: string[]; em: string } | undefined;
+  /** Chegou com a Anne pausada (início da pausa): fica com a equipe e nunca é respondida depois pela Anne (`pausa-geral.ts`). */
+  recebidaNaPausaAnne?: string | undefined;
   /** Id da mensagem no WhatsApp, lido do eco (message_create): liga os recibos de entrega e leitura à mensagem. */
   idWhatsApp?: string | undefined;
 }

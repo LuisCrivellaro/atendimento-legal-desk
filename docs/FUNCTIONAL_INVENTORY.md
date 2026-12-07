@@ -344,6 +344,24 @@ Função nova pedida pela equipe logo depois do áudio. Conferido na demonstraç
 | Aviso de "Alterações não salvas" | ✅ sem mudança: o campo de resposta nunca teve esse aviso (é dos formulários salvos por botão) |
 | Envio: regras, fila, UltraMsg, Anne | ✅ nenhum arquivo de servidor alterado |
 
+## Botão geral da Anne (07/12/2026, `ANNE_PAUSA_GERAL_2026-12-07.md`)
+
+Função nova pedida pela Dra., não rodada visual; muda rotinas de servidor da Anne (descritas no registro). Conferido
+na demonstração em 1366×768, 768×1024 e 375×812, com a Anne ativa e pausada.
+
+| Item | Depois |
+|---|---|
+| Cabeçalho: menu, trilha, busca rápida, "Novo caso" | ✅ iguais; no celular a logo não encolhe mais com o controle novo ao lado |
+| (novo) Estado da Anne no cabeçalho de todas as telas | ✅ "Anne ativa" + "Pausar a Anne" ou "Anne pausada" + "Retomar"; só o botão no celular; sem permissão, só o estado |
+| (novo) Faixa "A Anne está pausada em todas as conversas" | ✅ só enquanto pausada, em todas as telas: desde quando, há quanto tempo, quem pausou e "Retomar a Anne" (com confirmação) |
+| Painel: resumo do dia, filtros, indicadores, quadro e listas | ✅ iguais; (novo) cartão da Anne logo abaixo do resumo, com o botão de 48 px |
+| Atendimento: lista única, alerta de automações críticas abaixo da busca, conversa, painel do cliente | ✅ iguais; com a faixa à vista a área encolhe pela altura dela (sem rolagem dupla) |
+| Centro de avisos da conversa | ✅ igual; (novo) aviso prioritário quando o cliente escreve com a Anne pausada |
+| Canal e Agente → chave "Agente de IA" | ✅ a mesma chave do botão (mesma permissão); texto de ajuda novo; a auditoria do salvamento diz "Anne ligada/desligada" |
+| Cartão da Anne no rodapé do menu (monitoramento) | ✅ sem mudança |
+| Mensagens da equipe (texto, voz, anexo), reserva e alteração de consulta pela equipe, checklist, funil, notícia aprovada pela revisora | ✅ continuam saindo com a Anne pausada |
+| Confirmação 40 min antes e relatório do Fernando | ✅ sem mudança (continuam com a Anne pausada); decisão pendente da Dra. |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

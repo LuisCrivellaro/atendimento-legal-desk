@@ -483,7 +483,8 @@
 .attendance-workspace {
   --lista-w: 320px; --lista-min: 248px; --painel-w: 320px; --painel-min: 300px; --conversa-min: 420px;
   display:grid; grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min))) minmax(0,1fr);
-  height:calc(100svh - var(--header-h)); overflow:hidden;
+  /* --faixa-anne-h: altura da faixa "Anne pausada" (anne-controle.tsx), só enquanto ela estiver pausada. */
+  height:calc(100svh - var(--header-h) - var(--faixa-anne-h, 0px)); overflow:hidden;
 }
 .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min) - var(--painel-min))) minmax(0,1fr); }
 .attendance-conversation { display:grid; grid-template-columns:minmax(0,1fr); }
@@ -638,6 +639,12 @@
 
 /* Entrada de um item novo (mensagem que acabou de chegar ou ser enviada, aviso novo). */
 .entrada-suave { animation: entrada-conteudo var(--motion-base) var(--ease-out) both; }
+
+/* Botão geral da Anne (07/12/2026): um anel sai do ponto verde devagar enquanto ela responde (só transform e
+   opacidade); pausada, o ponto fica parado. Com movimento reduzido, o anel não aparece. */
+.anne-ponto.is-ativa { position: relative; }
+.anne-ponto.is-ativa::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--success); opacity: 0; animation: anne-pulso 2.4s var(--ease-out) infinite; }
+@keyframes anne-pulso { 0% { transform: scale(1); opacity: 0.45; } 70%, 100% { transform: scale(2.4); opacity: 0; } }
 
 /* Movimento reduzido: sem deslocamento nem animações longas; mudanças de cor e opacidade curtas continuam. */
 @media (prefers-reduced-motion: reduce) {

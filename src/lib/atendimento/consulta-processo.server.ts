@@ -26,11 +26,12 @@ async function destino(db: Db, id: string, telefone?: string) {
   if (r.error || !r.data || telefone && !respostaAutorizada({ canal: 'whatsapp', contato: r.data.contato_externo }, telefone)) throw new Error('Vínculo do cliente alterado; envio bloqueado.');
   return r.data.contato_externo;
 }
-export async function enviarAvisoProcesso(db: Db, id: string, texto: string, contato: string) {
+/** `motivo`: 'consulta_processo_revisora' quando a revisora aprovou o texto (envio da equipe: continua com a Anne pausada). */
+export async function enviarAvisoProcesso(db: Db, id: string, texto: string, contato: string, motivo: 'consulta_processo' | 'consulta_processo_revisora' = 'consulta_processo') {
   const cfg = await db.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle();
   if (cfg.error || cfg.data?.canal_ativo !== 'ultramsg' || !contato) throw new Error('Canal ou destino alterado; envio bloqueado.');
   if (variaveisPendentes(texto).length) throw new Error('Mensagem oficial com campo sem dado; envio bloqueado.');
-  const sent = await enviarMensagemSistema({ supabase: db, conversaId: id, texto, contatoEsperado: contato, motivo: 'consulta_processo' });
+  const sent = await enviarMensagemSistema({ supabase: db, conversaId: id, texto, contatoEsperado: contato, motivo });
   if (sent.simulado) throw new Error('Canal desligado; nada enviado.');
   await atualizarConversa(db, id, c => ({ ...c, agenteAna: { ...c.agenteAna, apresentado: true }, mensagens: [...c.mensagens, newMessage(texto, { autor: 'Ana · assistente virtual', canal: 'ultramsg', idExterno: sent.idExterno, status: 'enviada' })] }));
 }
@@ -147,7 +148,7 @@ export async function decidirPedidoProcesso(db: Db, id: string, comando: Comando
   if (!claimed) throw new Error('Pedido já decidido ou alterado; nada enviado.');
   await auditarProcesso(db, `pedido_processo_${d.pedido.status}`);
   if (d.enviarCliente) {
-    try { await enviarAvisoProcesso(db, id, d.enviarCliente, contato); }
+    try { await enviarAvisoProcesso(db, id, d.enviarCliente, contato, 'consulta_processo_revisora'); }
     catch { await atualizarConversa(db, id, c => ({ ...c, agenteAna: { ...c.agenteAna, humano: true, erro: 'Envio aprovado não confirmado; conferir WhatsApp antes de reenviar.' } })); throw new Error('Decisão salva, mas envio não confirmado. Confira WhatsApp antes de repetir.'); }
     // Comunicação de audiência/perícia entregue com recibo: o evento passa a "comunicado" com os campos aprovados.
     if (p.evento) {
@@ -180,6 +181,9 @@ export async function receberRevisora(db: Db, remetente: string, texto: string):
 
 export async function executarPendenciasProcesso(db: Db, agora = new Date()) {
   let processados = 0;
+  // Anne pausada (07/12/2026): o aviso automático ao cliente espera a retomada; o lembrete à revisora continua.
+  const canal = await db.from('atendimento_canal_config').select('agente_ativo').eq('id', true).maybeSingle();
+  const anneAtiva = !canal.error && canal.data?.agente_ativo === true;
   for (const { pedido: p } of await lerPedidosProcesso(db)) {
     let lembrete = false; let aviso: string | undefined;
     await atualizarConversa(db, p.conversaId, c => {
@@ -187,9 +191,10 @@ export async function executarPendenciasProcesso(db: Db, agora = new Date()) {
       const atual = c.agenteAna?.pedidosProcesso?.find(x => x.codigo === p.codigo);
       if (!atual) return c;
       const r = pendencias(atual, agora);
-      if (!r.lembrete && !r.avisoCliente) return c;
-      lembrete = r.lembrete; aviso = r.avisoCliente;
-      return { ...c, agenteAna: { ...c.agenteAna, pedidosProcesso: c.agenteAna?.pedidosProcesso?.map(x => x.codigo !== p.codigo ? x : { ...x, ...(r.lembrete ? { lembretesEm: [...x.lembretesEm, agora.toISOString()] } : {}), ...(r.avisoCliente ? { avisoRetornoEm: agora.toISOString() } : {}) }) } };
+      const avisoCliente = anneAtiva ? r.avisoCliente : undefined;
+      if (!r.lembrete && !avisoCliente) return c;
+      lembrete = r.lembrete; aviso = avisoCliente;
+      return { ...c, agenteAna: { ...c.agenteAna, pedidosProcesso: c.agenteAna?.pedidosProcesso?.map(x => x.codigo !== p.codigo ? x : { ...x, ...(r.lembrete ? { lembretesEm: [...x.lembretesEm, agora.toISOString()] } : {}), ...(avisoCliente ? { avisoRetornoEm: agora.toISOString() } : {}) }) } };
     });
     if (!lembrete && !aviso) continue;
     try {

@@ -18,7 +18,8 @@ export const ENVIO_SEM_CONFIRMACAO_MS = 10 * 60000;
  */
 export function precisaRecuperar(c: Conversa, agora: number): boolean {
   const m = c.mensagens.at(-1);
-  if (c.agenteAna?.humano || c.agenteAna?.pausa || m?.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio') return false;
+  // Recebida com a Anne pausada (07/12/2026): fica com a equipe, nunca é respondida depois da retomada.
+  if (c.agenteAna?.humano || c.agenteAna?.pausa || m?.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio' || m.recebidaNaPausaAnne) return false;
   if (m.iaExecucao) return podeExecutarAna(m, agora);
   const t = Date.parse(m.dataHora ?? '');
   return !m.iaProcessada && Number.isFinite(t) && agora - t >= ESPERA_WEBHOOK_MS && agora - t <= JANELA_SEM_CLAIM_MS;

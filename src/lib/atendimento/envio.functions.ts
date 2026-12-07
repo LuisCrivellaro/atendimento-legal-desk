@@ -22,6 +22,7 @@ import { conferirWebhookWhatsApp, urlPublicaApp, urlWebhookWhatsApp } from './ur
 import { concluirEnvioEquipe, falhaAmbigua, falharEnvioEquipe, reservarEnvioEquipe, type DecisaoReserva } from './envio-equipe';
 import { BUCKET_AUDIO, GRAVACAO_MAX_SEGUNDOS, GRAVACAO_MIN_SEGUNDOS, URL_AUDIO_PROVEDOR_SEGUNDOS, caminhoAudioEquipeValido, caminhoDaConversa, duracaoAudio, resumoEnvioAudio, rotuloAudio } from './audio';
 import { lerOggOpus } from './ogg-opus';
+import { envioDaAnne } from './pausa-geral';
 import { enviarVozUltramsg, ultramsgAdapter } from './canais/ultramsg';
 import { enviarTextoTelegram } from './canais/telegram';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
@@ -180,6 +181,15 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
   }
 
   if (config.canal_ativo === 'ultramsg') {
+    // Anne pausada (botão geral ou "Agente de IA" desligado, 07/12/2026): nenhum envio automático dela sai, de rotina,
+    // fila ou resposta já gerada. Mensagens da equipe e pedidos da equipe feitos pelo sistema continuam; a camada
+    // operacional crítica segue a regra de 27–29/11/2026 até a Dra. decidir.
+    const anne = envioDaAnne(entrada.acao, entrada.operacional === true);
+    const barrarPausa = async () => {
+      await auditar(supabase, ator, entrada.acao, 'Anne pausada: envio automático barrado', 'bloqueado');
+      throw Object.assign(new Error('Anne pausada; nada foi enviado.'), { code: 'ana_envio_bloqueado' });
+    };
+    if (anne && !config.agente_ativo) await barrarPausa();
     const { contato, entradaAberta } = await destinoUltramsg(supabase, ator, entrada);
     if(entrada.acao==='sistema:ana'){
       const { atualizarConversa } = await import('./ana.server');
@@ -219,6 +229,8 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
         throw Object.assign(new Error('Automação barrada na conferência final; nada foi enviado.'),{code:'ana_envio_bloqueado'});
       }
     }
+    // Pausa clicada enquanto este envio era conferido: a chave é relida imediatamente antes do WhatsApp.
+    if (anne && !(await carregarConfig(supabase)).agente_ativo) await barrarPausa();
     const resultado = entrada.midia
       ? await enviarVozUltramsg(contato.contato_externo, await entrada.midia.url(), { instancia: process.env['ULTRAMSG_INSTANCE_ID'] ?? '', token: process.env['ULTRAMSG_TOKEN'] ?? '' }, entradaAberta)
       : await ultramsgAdapter.enviarTexto(contato.contato_externo, entrada.texto, { ...(entrada.horarios?.length ? { botoes: botoesHorarios(entrada.horarios) } : {}), entradaAberta, ...(entrada.referenceId ? { referenceId: entrada.referenceId } : {}) });
@@ -479,7 +491,13 @@ export const salvarConfigCanal = createServerFn({ method: 'POST' })
       .from('atendimento_canal_config')
       .upsert({ id: true, ...config, atualizado_por: context.userId, atualizado_em: new Date().toISOString() });
     if (r.error) throw new Error('Não foi possível salvar a configuração.');
-    await auditar(context.supabase, ator, 'salvarConfigCanal', `Canal: ${config.canal_ativo} · sugestões: ${config.fonte_sugestoes}`, 'sucesso');
+    await auditar(context.supabase, ator, 'salvarConfigCanal', `Canal: ${config.canal_ativo} · sugestões: ${config.fonte_sugestoes}${atual.agente_ativo !== config.agente_ativo ? ` · Anne ${config.agente_ativo ? 'ligada' : 'desligada'}` : ''}`, 'sucesso');
+    // Chave do agente mudada aqui: o botão geral da Anne mostra quem e quando (registro só; falha não desfaz nada).
+    try {
+      const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+      const { registrarMudancaPeloCanal } = await import('./pausa-geral.server');
+      await registrarMudancaPeloCanal(supabaseAdmin, atual, config, { id: context.userId, nome: ator.nome, perfil: ator.perfil });
+    } catch { /* o estado continua vindo da chave; só "quem e quando" fica sem registro */ }
     return config;
   });
 

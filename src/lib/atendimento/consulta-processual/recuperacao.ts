@@ -36,7 +36,8 @@ export function pedidoSemResposta(c: Conversa, agora: Date, canal = 'ultramsg'):
   while (i >= 0 && !respostaDoEscritorio(msgs[i]!, canal)) i--;
   const turno = msgs.slice(i + 1).filter(m => m.de === 'cliente' && m.id.startsWith(`${canal}:`) && m.tipo !== 'audio');
   const alvo = turno.at(-1);
-  if (!alvo?.dataHora) return undefined;
+  // Chegou com a Anne pausada (07/12/2026): ficou com a equipe, com aviso; a volta da Anne não a responde depois.
+  if (!alvo?.dataHora || alvo.recebidaNaPausaAnne) return undefined;
   const idade = agora.getTime() - Date.parse(alvo.dataHora);
   if (!Number.isFinite(idade) || idade < RECUPERAR_DEPOIS_MS || idade > RECUPERAR_ATE_MS) return undefined;
   // Em execução, aguardando nova tentativa (a recuperação da Anne cuida) ou com envio ambíguo: nunca aqui.

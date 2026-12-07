@@ -27,6 +27,8 @@ import { juntarRespostaAna, MOTIVO_PROMESSA_AGENDA, pedidoAdvogadaAna, semPromes
 import { apenasInsistencia, TEXTOS_CONSULTA } from './consulta-processo';
 import { retornoIdentificadoAna, pedidoAgendaRetornoAna, mensagemRetornoAna } from './ana-retomada';
 import { podeExecutarAna } from './ana-execution';
+// Pausa geral (07/12/2026): com a Anne pausada nada sai; quem escreve vira aviso para a equipe.
+import { anotarMensagemNaPausa } from './pausa-geral.server';
 import { estacionarMensagem, falhaPausaIA, iaPausada, motivoPausaIA, resultadoSemModelo } from './pausa-ia';
 import { contextoPersistente, nomeConhecido, apresentacaoNome, atendimentoIniciado, cobraRetorno, registrarRetorno, resultadoRetorno, semReintroducao } from './ana-contexto';
 import { aceiteConviteAtendimentoAna, permiteAgendaRelacionamento, protegerRelacionamentoAna } from './ana-relacionamento';
@@ -82,7 +84,13 @@ export async function atualizarConversa(db:Db,id:string,fn:(c:Conversa)=>Convers
 export async function processarAna(db:Db,id:string,messageId:string,request:Request) {
   const canal = messageId.startsWith('telegram:') ? 'telegram' as const : 'ultramsg' as const;
   const [row,config,remetente]=await Promise.all([db.from('casos').select('owner_id,dados').eq('id',id).single(),db.from('atendimento_canal_config').select('*').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle()]);
-  if(row.error||config.error||!config.data.agente_ativo||config.data.canal_ativo!==canal)return;
+  if(row.error||config.error||config.data.canal_ativo!==canal)return;
+  // Anne pausada (botão geral ou chave "Agente de IA"): nenhuma resposta, nem a determinística; a mensagem fica com a
+  // equipe, com aviso na conversa, e não é respondida depois pela recuperação nem pela retomada.
+  if(!config.data.agente_ativo){
+    if(canal==='ultramsg')await anotarMensagemNaPausa(db,{ownerId:row.data.owner_id,conversaId:id,messageId,config:config.data,atualizar:atualizarConversa}).catch(e=>console.error('Aviso da pausa da Anne não gravado',e instanceof Error?e.message:'erro'));
+    return;
+  }
   const telefone=telefoneRemetenteAna(canal,remetente.data??undefined,messageId);
   if(remetente.error||!telefone)return;
   const c=row.data.dados as unknown as Conversa;
@@ -140,6 +148,13 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
   // A Anne decidiu não responder (ou o envio foi barrado antes de sair): a mensagem fica concluída, sem ocupar a
   // recuperação com novas tentativas inúteis nem aparecer como "em andamento" para sempre.
   const encerrarSemResposta=()=>atualizarConversa(db,id,x=>({...x,...(x.agenteAna?.envioAna?.mensagemId===messageId?{agenteAna:{...x.agenteAna,envioAna:undefined}}:{}),mensagens:x.mensagens.map(y=>y.id===messageId&&(y.iaExecucao?.estado==='executando'||y.iaExecucao?.estado==='enviando')?{...y,iaExecucao:{...y.iaExecucao,estado:'concluida' as const}}:y)})).then(()=>undefined,()=>undefined);
+  // Anne pausada no meio da resposta (o envio foi barrado antes de sair): encerra e avisa a equipe, nunca em silêncio.
+  const avisarSePausada=async()=>{
+    if(canal!=='ultramsg')return;
+    const k=await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo,atualizado_em').eq('id',true).maybeSingle();
+    if(k.error||k.data?.canal_ativo!=='ultramsg'||k.data.agente_ativo!==false)return;
+    await anotarMensagemNaPausa(db,{ownerId:row.data.owner_id,conversaId:id,messageId,config:k.data,atualizar:atualizarConversa}).catch(e=>console.error('Aviso da pausa da Anne não gravado',e instanceof Error?e.message:'erro'));
+  };
   try {
   if(mode==='Automática'&&canal==='ultramsg'&&c.agenteAna?.pedidosProcesso?.some(p=>p.status==='pendente'&&!p.evento)&&apenasInsistencia(m.texto)) {
     efeitosIniciados=true;
@@ -603,6 +618,8 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       const currentState=(freshWorkspace.data?.dados as unknown as OfficeState)??defaultState;
       // Leitura com erro: a mensagem fica para a recuperação. Bloqueio real (equipe, modo, mensagem nova): concluída.
       if(fresh.error||cfg.error||contact.error||freshWorkspace.error)return;
+      // Pausada durante a geração: a resposta não sai e a equipe é avisada.
+      if(cfg.data?.canal_ativo===canal&&cfg.data.agente_ativo===false){await encerrarSemResposta();await avisarSePausada();return;}
       if(!contact.data||!current||cfg.data?.canal_ativo!==canal||!cfg.data.agente_ativo||(current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA)!=='Automática'||current.mensagens.at(-1)?.id!==messageId||current.agenteAna?.pausa||current.agenteAna?.humano&&!r.encaminhar_humano||current.mensagens.some(x=>x.respostaAnaDe===messageId)){await encerrarSemResposta();return;}
       if(!messageId.startsWith(`${canal}:${contact.data.contato_externo}:`)){await encerrarSemResposta();return;}
       let novasLembrete:string[]=[];
@@ -761,7 +778,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     if(audit.error)throw new Error('Falha ao registrar auditoria.');
   } catch(error) {
     const e=error as {statusCode?:number;responseBody?:string;message?:string;retryable?:boolean;code?:string;name?:string};
-    if(e.code==='ana_envio_bloqueado'){await encerrarSemResposta();return;}
+    if(e.code==='ana_envio_bloqueado'){await encerrarSemResposta();await avisarSePausada();return;}
     console.error('Ana interrompida',error);
     const temporaria=!efeitosIniciados&&(e.retryable===true||e.code==='cancelled'||e.name==='TimeoutError');
     if(temporaria){

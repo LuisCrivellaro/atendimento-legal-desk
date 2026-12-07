@@ -17,6 +17,7 @@ import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sid
 import { AppSidebar } from "@/components/app-sidebar";
 import { QuickSearch } from '@/components/quick-search';
 import { TrilhaPagina } from '@/components/trilha-pagina';
+import { AnneCabecalho, FaixaAnnePausada } from '@/components/office/anne-controle';
 import logoManagerAdv from '@/assets/brand/manager-adv-logo.png';
 
 /** Usuário cuja sessão já foi conferida no servidor de login nesta aba. */
@@ -108,10 +109,12 @@ function Layout() {
           <div className="flex h-full items-center gap-3 px-4 sm:gap-3.5 sm:px-6">
             <SidebarTrigger className="sx-icon-btn sx-icon-btn--light size-10 shrink-0 rounded-[10px] p-0 [&_svg]:size-[18px]" />
             {/* Celular: o menu fica fechado, então a marca aparece aqui. */}
-            <span className="md:hidden"><img src={logoManagerAdv} alt="" width={20} height={24} className="brand-logo h-6" /></span>
+            <span className="shrink-0 md:hidden"><img src={logoManagerAdv} alt="" width={20} height={24} className="brand-logo h-6" /></span>
             <TrilhaPagina />
             <QuickSearch podeContencioso={podeContencioso} />
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              {/* Botão geral da Anne (07/12/2026): estado e Pausar/Retomar à vista em todas as telas. */}
+              <AnneCabecalho />
               <Button asChild className="sx-btn-accent h-10 rounded-[10px] px-3.5 text-sm">
                 <Link to="/clientes" search={{ novo: '1' }} title="Cadastrar cliente e caso" aria-label="Novo caso: cadastrar cliente e caso">
                   <Plus aria-hidden />
@@ -122,6 +125,7 @@ function Layout() {
           </div>
           {navegando && <div className="barra-navegacao" role="progressbar" aria-label="Carregando a tela" />}
         </header>
+        <FaixaAnnePausada />
         <main id="conteudo" tabIndex={-1} className="conteudo-transicao min-w-0 flex-1 outline-none"><Outlet /></main>
       </div>
     </SidebarProvider>
