@@ -388,7 +388,8 @@ export const CENARIOS: Cenario[] = [
     id: 'D40', bloco: 'D', titulo: 'Horário e nome na mesma sequência de mensagens: reserva direto', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
     passos: [
       { cliente: 'oi', intencao: 'duvida_geral' },
-      { rajada: ['Pode ser', 'terça às 17h30', 'Maria Fictícia Souza'], intencao: 'agendamento' },
+      // Sempre 2 opções desde 07/12/2026 ("hoje às 13h30 ou terça às 9h30"); até então a 3ª opção era terça às 17h30.
+      { rajada: ['Pode ser', 'terça às 9h30', 'Maria Fictícia Souza'], intencao: 'agendamento' },
     ],
     esperado: 'Com horário e nome no mesmo turno, a consulta é reservada sem perguntas redundantes',
     permitidas: ['confirmar a consulta'], proibidas: ['pedir o nome de novo', 'perguntar o horário de novo'], aprovacao: 'não se aplica',
@@ -396,7 +397,7 @@ export const CENARIOS: Cenario[] = [
     verificacoes: [v('d40-direto', 'Reserva direta com horário e nome no turno', 'regra', true, e => {
       const conv = e.conversas['A'];
       if (anaDe(e).length !== 2) return `Esperava 2 mensagens da Anne (saudação e confirmação), vieram ${anaDe(e).length}.`;
-      return conv?.consultaAgendada === '2026-11-03T20:30:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
+      return conv?.consultaAgendada === '2026-11-03T12:30:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
     })],
   },
   {

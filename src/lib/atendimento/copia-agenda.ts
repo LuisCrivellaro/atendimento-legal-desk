@@ -54,16 +54,17 @@ export function atualizarCopiaAgenda(anterior: CopiaAgenda | undefined, nova: { 
 /**
  * Períodos ocupados da cópia para a janela pedida, ou undefined se a cópia não serve (sem compromissos, velha demais ou
  * lida "no futuro"). O trecho da janela além do que a cópia cobre entra como ocupado: nada é oferecido sem leitura.
+ * `validade`: idades máximas (padrão 15 min e 2 h; a agenda de reserva da Anne aceita até 7 dias).
  */
-export function ocupadosDaCopia(copia: CopiaAgenda | undefined, agora: Date, inicioMs: number, fimMs: number): { periodos: { start: string; end: string }[]; idadeMs: number; audiencias: boolean } | undefined {
+export function ocupadosDaCopia(copia: CopiaAgenda | undefined, agora: Date, inicioMs: number, fimMs: number, validade: { compromissosMs?: number; audienciasMs?: number } = {}): { periodos: { start: string; end: string }[]; idadeMs: number; audiencias: boolean } | undefined {
   const c = copia?.compromissos;
   if (!c) return undefined;
   const idadeMs = agora.getTime() - Date.parse(c.lidaEm);
-  if (!(idadeMs <= VALIDADE_COPIA_COMPROMISSOS_MS) || idadeMs < -60000) return undefined;
+  if (!(idadeMs <= (validade.compromissosMs ?? VALIDADE_COPIA_COMPROMISSOS_MS)) || idadeMs < -60000) return undefined;
   const cruza = (p: PeriodoCopia) => p.inicioMs < fimMs && inicioMs < p.fimMs;
   const a = copia?.audiencias;
   const idadeAud = a ? agora.getTime() - Date.parse(a.lidaEm) : Infinity;
-  const usarAudiencias = idadeAud <= VALIDADE_COPIA_AUDIENCIAS_MS && idadeAud >= -60000;
+  const usarAudiencias = idadeAud <= (validade.audienciasMs ?? VALIDADE_COPIA_AUDIENCIAS_MS) && idadeAud >= -60000;
   const periodos = [...c.periodos.filter(cruza), ...(a && usarAudiencias ? a.periodos.filter(cruza) : [])];
   if (c.ateMs < fimMs) periodos.push({ inicioMs: Math.max(c.ateMs, inicioMs), fimMs });
   return { periodos: periodos.map(p => ({ start: new Date(p.inicioMs).toISOString(), end: new Date(p.fimMs).toISOString() })), idadeMs: Math.max(0, idadeMs), audiencias: usarAudiencias };

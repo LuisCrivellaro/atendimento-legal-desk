@@ -25,6 +25,10 @@ export interface ChamadaProjuris {
   parametros?: Record<string, number>;
   consulta?: Record<string, string | number>;
   corpo?: unknown;
+  /** Espera pela resposta nesta chamada (padrão do cliente: 15 s). A agenda, que devolve tudo sem paginação, usa mais. */
+  timeoutMs?: number;
+  /** Tentativas desta chamada, só para leitura (padrão do cliente: 3). Escrita é sempre uma. */
+  tentativas?: number;
 }
 
 interface Token { valor: string; esquema: string | undefined; expiraEm: number }
@@ -62,9 +66,9 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
     return Math.min(8000, 500 * 2 ** (tentativa - 1));
   }
 
-  async function requisitar(url: string, init: RequestInit): Promise<Response> {
+  async function requisitar(url: string, init: RequestInit, limiteMs = timeoutMs): Promise<Response> {
     const ctrl = new AbortController();
-    const relogio = setTimeout(() => ctrl.abort(), timeoutMs);
+    const relogio = setTimeout(() => ctrl.abort(), limiteMs);
     try {
       // O servidor publicado não aceita redirect 'error'; 'manual' + recusa de 3xx mantém o mesmo efeito.
       const r = await executar(url, { ...init, signal: ctrl.signal, redirect: 'manual' });
@@ -125,7 +129,7 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
   /** Executa uma operação da lista fechada e devolve o JSON da resposta (null quando vazia). */
   async function chamar<T = unknown>(id: IdOperacaoProjuris, c: ChamadaProjuris = {}): Promise<T> {
     const op = OPERACOES_PROJURIS[id];
-    const maxTentativas = op.somenteLeitura ? tentativas : 1;
+    const maxTentativas = op.somenteLeitura ? Math.max(1, c.tentativas ?? tentativas) : 1;
     if (op.metodo === 'GET' && c.corpo !== undefined) throw new ErroProjuris('resposta', 'Consulta inválida para o ProJuris.');
     const url = new URL(caminhoOperacao(id, c.parametros), URL_SERVICOS_PROJURIS);
     for (const [k, v] of Object.entries(c.consulta ?? {})) url.searchParams.set(k, String(v));
@@ -141,7 +145,7 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: t.esquema ? `${t.esquema} ${t.valor}` : t.valor },
           // PUT sem corpo existe (concluir compromisso); só envia body quando a chamada trouxer um.
           ...(op.metodo !== 'GET' && c.corpo !== undefined ? { body: JSON.stringify(c.corpo) } : {}),
-        });
+        }, c.timeoutMs ?? timeoutMs);
       } catch (e) {
         if (tentativa < maxTentativas) { await esperar(espera(tentativa)); tentativa++; continue; }
         throw e;

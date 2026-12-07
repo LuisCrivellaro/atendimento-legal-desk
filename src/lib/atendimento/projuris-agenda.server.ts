@@ -37,9 +37,23 @@ export interface PortasAgenda {
   revalidar?: (inicio: string) => Promise<void>;
   /** Prazo total da leitura dos compromissos (testes); padrão `PRAZO_LEITURA_AGENDA_MS`. */
   prazoMs?: number;
+  /**
+   * Liga a agenda de reserva (só a Anne): sem leitura ao vivo nem cópia recente, usa a cópia mais antiga (até 7 dias)
+   * somada aos ocupados do Google Agenda, e avisa por aqui qual fonte valeu.
+   */
+  fonteReserva?: (f: FonteReservaAgenda) => void;
+  /** Ocupados do Google Agenda (testes); padrão: o Google real, só sem dublê do ProJuris. */
+  ocupadosGoogle?: (agora: Date, dias: number) => Promise<{ start: string; end: string }[] | null>;
 }
 
-async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs'>> & { cliente: ClienteAgenda | undefined }> {
+/** Fonte usada quando o ProJuris não pôde ser lido ao vivo nem havia cópia recente. */
+export interface FonteReservaAgenda {
+  /** Idade da cópia usada, em minutos; null sem cópia. */
+  copiaIdadeMin: number | null;
+  google: boolean;
+}
+
+async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'fonteReserva' | 'ocupadosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
   const google = await import('./google-calendar.server');
   return {
     cliente: p.cliente,
@@ -86,15 +100,22 @@ async function audienciasOcupadas(inicioMs: number, fimMs: number, cliente: Clie
 }
 
 /**
- * Prazo total da leitura dos compromissos para oferecer horários (07/12/2026). Cobre a primeira tentativa inteira do
- * cliente HTTP (15 s) e mais uma; passou disso, vale a cópia recente da agenda ou o atendimento vai para a equipe. Sem
- * prazo, três esperas de 15 s somavam quase um minuto dentro da resposta ao WhatsApp.
+ * Prazo total da leitura dos compromissos para oferecer horários. A consulta devolve todos os compromissos em aberto
+ * do escritório, sem paginação, e pode demorar. Até 07/12/2026 cada tentativa era cortada aos 15 s (limite padrão do
+ * cliente HTTP) e recomeçava do zero; se a resposta leva mais que isso, nenhuma terminava (sem os logs de produção,
+ * não confirmado). Agora uma tentativa longa (`TEMPO_RESPOSTA_AGENDA_MS`) cabe inteira no prazo. Passou do prazo,
+ * vale a cópia da agenda.
  */
-export const PRAZO_LEITURA_AGENDA_MS = 25000;
-/** Rodadas de leitura (cada uma já com as 3 tentativas do cliente HTTP) quando a falha é passageira. */
+export const PRAZO_LEITURA_AGENDA_MS = 40000;
+/** Espera pela resposta do ProJuris em cada tentativa da leitura da agenda (o padrão do cliente é 15 s). */
+export const TEMPO_RESPOSTA_AGENDA_MS = 30000;
+/** Rodadas de leitura quando a falha é passageira e ainda há tempo no prazo. */
 export const RODADAS_LEITURA_AGENDA = 2;
 export const ESPERA_NOVA_RODADA_MS = 1500;
 const FALHAS_PASSAGEIRAS = new Set(['tempo', 'indisponivel', 'limite']);
+
+/** Leitura da agenda: espera longa pela resposta e uma nova tentativa do cliente HTTP (erro de rede, 5xx, 429). */
+const ESPERA_LEITURA_AGENDA = { timeoutMs: TEMPO_RESPOSTA_AGENDA_MS, tentativas: 2 };
 
 /** Compromissos com novas tentativas (só falha passageira: tempo, rede, 5xx, 429) e prazo total. */
 async function compromissosComPrazo(inicioMs: number, fimMs: number, cliente: ClienteAgenda | undefined, prazoMs: number): Promise<CompromissoPJ[]> {
@@ -104,7 +125,7 @@ async function compromissosComPrazo(inicioMs: number, fimMs: number, cliente: Cl
   const tentar = async () => {
     for (let rodada = 1; ; rodada++) {
       try {
-        return await listarCompromissos(inicioMs, fimMs, cliente);
+        return await listarCompromissos(inicioMs, fimMs, cliente, ESPERA_LEITURA_AGENDA);
       } catch (e) {
         const tipo = (e as { tipo?: string }).tipo ?? 'erro';
         if (!FALHAS_PASSAGEIRAS.has(tipo) || rodada >= RODADAS_LEITURA_AGENDA || limite - Date.now() < ESPERA_NOVA_RODADA_MS + 2000) throw e;
@@ -148,12 +169,45 @@ async function gravarCopia(db: Db, nova: { compromissos?: LeituraCopia; audienci
  */
 export async function listarCompromissosComCopia(db: Db, agora: Date, inicioMs: number, fimMs: number, cliente?: ClienteAgenda): Promise<CompromissoPJ[]> {
   const ateMs = Math.max(fimMs, agora.getTime() + JANELA_COPIA_MONITOR_DIAS * 86400000);
-  const todos = await listarCompromissos(Math.min(inicioMs, agora.getTime()), ateMs, cliente);
+  const todos = await listarCompromissos(Math.min(inicioMs, agora.getTime()), ateMs, cliente, ESPERA_LEITURA_AGENDA);
   await gravarCopia(db, { compromissos: leituraParaCopia(agora, ateMs, todos.map(intervaloOcupado)) });
   return todos.filter(c => { const o = intervaloOcupado(c); return o.inicioMs < fimMs && inicioMs < o.fimMs; });
 }
 /** Janela da cópia gravada pelo monitor: cobre a maior janela da oferta (45 dias úteis, com feriados). */
 export const JANELA_COPIA_MONITOR_DIAS = 75;
+
+/** Idade máxima da cópia na agenda de reserva da Anne (a reserva relê o ProJuris ao vivo antes de gravar). */
+export const VALIDADE_COPIA_RESERVA_MS = 7 * 86400000;
+/** Prazo do Google Agenda na agenda de reserva. */
+export const PRAZO_GOOGLE_RESERVA_MS = 8000;
+
+/** Ocupados do Google Agenda com prazo; falha ou demora = sem Google. */
+async function googleComPrazo(agora: Date, dias: number, portas: PortasAgenda): Promise<{ start: string; end: string }[] | null> {
+  const ler = portas.ocupadosGoogle ?? (portas.cliente ? undefined : (await import('./google-calendar.server')).ocupadosGoogleCalendar);
+  if (!ler) return null;
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<null>(r => { relogio = setTimeout(() => r(null), PRAZO_GOOGLE_RESERVA_MS); });
+  try {
+    return await Promise.race([ler(agora, dias).catch(() => null), prazo]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+/**
+ * Agenda de reserva da Anne (07/12/2026), quando o ProJuris não responde ao vivo e não há cópia recente: a cópia mais
+ * antiga (até 7 dias; o trecho que ela não cobre continua ocupado) somada aos ocupados do Google Agenda. Sem nenhuma
+ * das duas, undefined.
+ */
+async function agendaDeReserva(gravada: CopiaAgenda | undefined, agora: Date, dias: number, inicioMs: number, fimMs: number, portas: PortasAgenda): Promise<{ periodos: { start: string; end: string }[]; fonte: FonteReservaAgenda } | undefined> {
+  const antiga = ocupadosDaCopia(gravada, new Date(), inicioMs, fimMs, { compromissosMs: VALIDADE_COPIA_RESERVA_MS, audienciasMs: VALIDADE_COPIA_RESERVA_MS });
+  const google = await googleComPrazo(agora, dias, portas);
+  if (!antiga && !google) return undefined;
+  return {
+    periodos: [...(antiga?.periodos ?? []), ...(google ?? [])],
+    fonte: { copiaIdadeMin: antiga ? Math.round(antiga.idadeMs / 60000) : null, google: !!google },
+  };
+}
 
 /**
  * Períodos ocupados da agenda oficial (ProJuris): compromissos (dia inteiro e mínimo de 30 min, `intervaloOcupado`)
@@ -161,9 +215,11 @@ export const JANELA_COPIA_MONITOR_DIAS = 75;
  * 1. leitura ao vivo, com nova rodada em falha passageira e prazo total (`PRAZO_LEITURA_AGENDA_MS`); a leitura boa
  *    atualiza a cópia da agenda;
  * 2. se falhar, a cópia da última leitura bem-sucedida (da Anne ou do monitor de 5 min), só se tiver até 15 minutos;
- * 3. sem cópia recente, null: quem chama não oferece horário (a Anne passa o atendimento à equipe).
- * Até 07/12/2026 a falha caía no Google Agenda, que não tem as consultas marcadas no ProJuris (e, se o Google também
- * falhasse, a Anne usava uma lista vazia): ela oferecia como livres horários ocupados.
+ * 3. só para a Anne (`portas.fonteReserva`), que sempre oferece 2 horários (pedido da equipe, 07/12/2026): a cópia
+ *    mais antiga (até 7 dias) somada aos ocupados do Google Agenda, onde ficam os eventos do Meet de toda consulta
+ *    marcada pelo MANAGER ADV. A reserva relê o ProJuris ao vivo antes de gravar; horário ocupado ali é recusado e a
+ *    Anne oferece outros;
+ * 4. sem nenhuma dessas fontes, null: quem chama não oferece horário (a Anne passa o atendimento à equipe).
  */
 export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), dias = 14, portas: PortasAgenda = {}): Promise<{ start: string; end: string }[] | null> {
   void owner; // a agenda oficial é uma só para o escritório
@@ -174,9 +230,16 @@ export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), di
     compromissos = await compromissosComPrazo(inicioMs, fimMs, portas.cliente, portas.prazoMs ?? PRAZO_LEITURA_AGENDA_MS);
   } catch (e) {
     const tipo = (e as { tipo?: string }).tipo ?? 'erro';
-    const copia = ocupadosDaCopia(await copiaGravada(db), new Date(), inicioMs, fimMs);
+    const gravada = await copiaGravada(db);
+    const copia = ocupadosDaCopia(gravada, new Date(), inicioMs, fimMs);
     console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status: (e as { status?: number }).status ?? null, copia: copia ? { idade_s: Math.round(copia.idadeMs / 1000), audiencias: copia.audiencias } : null }));
-    return copia ? copia.periodos : null;
+    if (copia) return copia.periodos;
+    if (!portas.fonteReserva) return null;
+    const reserva = await agendaDeReserva(gravada, now, dias, inicioMs, fimMs, portas);
+    console.warn(JSON.stringify({ evento: 'anne_agenda_fonte_reserva', copia_idade_min: reserva?.fonte.copiaIdadeMin ?? null, google: reserva?.fonte.google ?? false, usada: !!reserva }));
+    if (!reserva) return null;
+    portas.fonteReserva(reserva.fonte);
+    return reserva.periodos;
   }
   const aud = await audiencias;
   const ocupados = compromissos.map(intervaloOcupado);

@@ -89,13 +89,14 @@ export function parManhaTardeAna(slots:string[]) {
   // Espaçamento amigo: manhã mais próxima + tarde mais para o final do dia.
   const m1=d1.find(manha),t1=[...d1].reverse().find(tarde);
   if(m1&&t1)return [m1,t1];
-  // Dois dias (Dra. Carolina, 04/11/2026): o horário restante do 1º dia + 1 manhã e 1 fim de tarde no 2º dia.
+  // Dois dias: o horário restante do 1º dia + 1 do 2º dia, do outro período ("hoje às 14h ou amanhã às 10h"). Sempre 2
+  // opções (pedido da equipe, 07/12/2026); de 04/11 até então eram 3 (o restante do 1º dia + manhã e fim de tarde do 2º).
   const d2=ord.filter(s=>dia(s)!==dia(primeiro));
   const outroDia=d2[0]?dia(d2[0]):undefined;
   const seg=d2.filter(s=>dia(s)===outroDia);
   const m2=seg.find(manha),t2=[...seg].reverse().find(tarde);
-  const r=[primeiro,m2,t2].filter((x):x is string=>!!x);
-  return r.length>=2?r:ord.slice(0,2);
+  const segundo=manha(primeiro)?t2??m2:m2??t2;
+  return segundo?[primeiro,segundo]:ord.slice(0,2);
 }
 /** Uma única lista numerada; nunca duplica os horários em marcadores. */
 export function listaHorariosAna(slots:string[],_now=new Date(),_repetida=false) {
@@ -171,16 +172,18 @@ export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,ti
   return {slots:parManhaTardeAna(diasNovos.length?diasNovos:available),semPeriodo};
 }
 /**
- * Mesma seleção, ampliando a janela quando não há nenhum horário livre (15, 30 e 45 dias úteis). Os ocupados precisam
- * cobrir a maior janela (`janelaLeituraAgendaAna`). `diasUteis` diz em qual janela a oferta foi encontrada.
+ * Mesma seleção, ampliando a janela (15, 30 e 45 dias úteis) até achar as 2 opções que a Anne sempre oferece
+ * (pedido da equipe, 07/12/2026). Os ocupados precisam cobrir a maior janela (`janelaLeituraAgendaAna`).
+ * `diasUteis` diz em qual janela a oferta foi encontrada. Só um horário livre em 45 dias úteis: esse um.
  */
 export function selecionarOpcoesAmpliadasAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false) {
-  let ultima={slots:[] as string[],semPeriodo:false,diasUteis:JANELAS_OFERTA_UTEIS[0] as number};
+  let melhor={slots:[] as string[],semPeriodo:false,diasUteis:JANELAS_OFERTA_UTEIS[0] as number};
   for(const diasUteis of JANELAS_OFERTA_UTEIS){
-    ultima={...selecionarOpcoesAna(busy,now,tipo,texto,anteriores,evitarRepeticao,diasUteis),diasUteis};
-    if(ultima.slots.length)return ultima;
+    const r={...selecionarOpcoesAna(busy,now,tipo,texto,anteriores,evitarRepeticao,diasUteis),diasUteis};
+    if(r.slots.length>=2)return r;
+    if(r.slots.length>melhor.slots.length||!melhor.slots.length)melhor=r;
   }
-  return ultima;
+  return melhor;
 }
 
 /**

@@ -163,6 +163,52 @@ Nada foi testado contra o ProJuris real nem pelo WhatsApp real.
 3. Com um número de teste liberado (nunca um cliente real): mandar "Olá Dra. Carolina! Gostaria de mais informações."
    e conferir que a resposta traz a saudação e os horários na mesma mensagem.
 
+## Segunda correção, no mesmo dia: sempre 2 opções
+
+Depois do envio da correção acima, a equipe avisou: "A agente anne nao esta fornecendo horários! [...] Ela sempre deve
+fornecer 2 opcoes de horarios".
+
+**O que deu para conferir.** A tela de produção não carregou a lista de conversas no Chrome da Dra. (as chamadas
+ficaram paradas, embora o banco respondesse em cerca de 1 s a uma consulta direta), e daqui não há acesso aos logs do
+Lovable nem à credencial do ProJuris. O motivo exato continua sem confirmação. O que o código mostra:
+
+- As três reclamações do dia têm a mesma origem provável: a leitura dos compromissos do ProJuris falhando. Com o
+  Google como reserva, a Anne oferecia horários ocupados; sem ele, prometia retorno; com a primeira correção, passava
+  para a equipe sem horário. A cópia da agenda não ajuda se nenhuma leitura termina, porque só existe depois de uma
+  leitura boa.
+- A consulta devolve todos os compromissos em aberto do escritório, sem paginação. O cliente HTTP cortava cada
+  tentativa aos 15 s e recomeçava do zero; se a resposta leva mais que isso, nenhuma tentativa terminava. A primeira
+  correção ainda pôs um prazo total de 25 s.
+- Quando o dia de hoje só tinha um período livre, a Anne oferecia 3 horários (regra de 04/11/2026), não 2.
+
+**O que mudou:**
+
+| Situação | Antes | Agora |
+|---|---|---|
+| Espera pela resposta do ProJuris na leitura da agenda (Anne e monitor) | 15 s por tentativa, 3 tentativas; prazo total de 25 s | 30 s por tentativa, 2 tentativas; prazo total de 40 s (`TEMPO_RESPOSTA_AGENDA_MS`, `PRAZO_LEITURA_AGENDA_MS`) |
+| ProJuris sem resposta e sem cópia de até 15 min | Atendimento para a equipe, sem horário | A Anne usa a agenda de reserva: a cópia mais antiga (até 7 dias; o trecho que ela não cobre continua ocupado) somada aos ocupados do Google Agenda, onde fica o evento do Meet de toda consulta marcada pelo MANAGER ADV. Oferece 2 horários e a equipe recebe um aviso (`agenda-fonte-reserva:`, sem prioridade) com a fonte usada |
+| Sem ProJuris, sem cópia e sem Google | Atendimento para a equipe | Igual |
+| Hoje com só um período livre | 3 opções: o restante de hoje + manhã e fim de tarde do dia seguinte | 2 opções: o restante de hoje + 1 do dia seguinte, do outro período ("hoje às 14h ou amanhã às 10h", como no modelo da Dra.) |
+| Um horário livre só nos primeiros 15 dias úteis | Oferecia esse um | Amplia a janela (30, depois 45 dias úteis) até achar o segundo; um horário só, apenas se for o único em 45 dias úteis |
+
+**O risco que fica.** A agenda de reserva não vê o compromisso lançado direto no ProJuris depois da última cópia (o
+Google não tem esses). A reserva continua relendo o ProJuris ao vivo, sob a trava, antes de gravar: se o horário
+estiver ocupado, a Anne avisa e oferece outros. Se o ProJuris também estiver fora na hora da reserva, vale o caminho
+que já existia (consulta provisória no Google, lançada depois pelo monitor, com aviso se houver conflito). A agenda de
+reserva vale só para a Anne; as telas da equipe e os outros usos da agenda continuam sem horário quando o ProJuris
+falha.
+
+**Para conferir em produção:** logs `anne_agenda_indisponivel` (tipo da falha), `anne_agenda_fonte_reserva` (quantas
+vezes a reserva foi usada e com qual fonte) e a linha `agenda-projuris-copia` em `ana_monitoramento`. Se o
+`verificado_em` dela nunca muda, nenhuma leitura do ProJuris está terminando, nem com 30 s, e o próximo passo é
+conferir a credencial e o tempo da consulta com `bun tools/projuris-teste-conexao/teste-cliente.ts agenda`.
+
+**Testes:** novos casos em `anne-oferta-regras-agenda.test.ts` (espera de 30 s passada ao ProJuris, agenda de reserva
+com cópia antiga e Google, só Google, nenhuma fonte, porta desligada nas telas da equipe, janela ampliada até o 2º
+horário) e em `anne-oferta-primeiro-contato.test.ts` (as 8 mensagens agora exigem exatamente 2 horários; ProJuris sem
+resposta com a agenda de reserva). Ajustados ao "sempre 2": `ana-04-11-dia-relatorio`, `ana-saudacao`, `ana-v7` e o
+cenário D40 da bateria.
+
 ## Decisões da Dra. Carolina
 
 1. Texto do encaminhamento: "Seu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui."
@@ -170,3 +216,7 @@ Nada foi testado contra o ProJuris real nem pelo WhatsApp real.
 3. A cópia da agenda vale por 15 minutos. Mais tempo deixa a Anne oferecer horários com o ProJuris fora por mais
    tempo; menos tempo passa mais primeiros contatos para a equipe.
 4. Janela ampliada até 45 dias úteis antes de passar para a equipe. Manter, encurtar ou alongar?
+5. Agenda de reserva (segunda correção): com o ProJuris fora, a Anne oferece horários pela cópia antiga e pelo Google,
+   como a equipe pediu ("sempre 2 opções"). Isso volta a permitir, em parte, o risco que levou a tirar o Google em
+   cee340a (horário marcado direto no ProJuris aparecer livre), coberto pela releitura antes da reserva. Manter?
+6. Sempre 2 opções substitui a regra de 04/11/2026 (3 opções quando hoje só tem um período livre). Confirmar.

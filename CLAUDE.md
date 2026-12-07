@@ -201,17 +201,21 @@ no fim de `src/lib/atendimento/AGENTS.md` (itens "Agenda" e "First-message slot 
 - Primeiro contato de cliente novo (informações, cumprimento, "vim pelo site", dúvida jurídica, "falar com uma
   advogada") recebe a saudação oficial com os horários reais lidos antes da resposta. Só pedido de pessoa, atendente
   ou equipe vai para a equipe.
-- A leitura começa junto com o modelo, tem prazo de 25 s e uma nova rodada em falha passageira; na falha vale a cópia
-  da última leitura boa (`copia-agenda.ts`, até 15 min, gravada pela Anne e pelo monitor de 5 min). A reserva sempre
-  relê o ProJuris ao vivo.
-- Sem leitura ou sem horário em 45 dias úteis, a Anne passa o atendimento de fato para a equipe
+- Sempre 2 opções de horário (pedido da equipe, segunda correção do mesmo dia): o restante de hoje + 1 do dia
+  seguinte; a janela amplia (15, 30, 45 dias úteis) até achar o segundo. A regra de 3 opções de 04/11 acabou.
+- A leitura começa junto com o modelo, espera até 30 s por tentativa (prazo total de 40 s; a lista do ProJuris não tem
+  paginação e passava dos 15 s padrão) e tem uma nova rodada em falha passageira; na falha vale a cópia da última
+  leitura boa (`copia-agenda.ts`, até 15 min, gravada pela Anne e pelo monitor de 5 min). Sem ela, só para a Anne, a
+  agenda de reserva: cópia de até 7 dias + Google Agenda, com aviso `agenda-fonte-reserva:`. A reserva sempre relê o
+  ProJuris ao vivo.
+- Sem nenhuma fonte ou sem horário em 45 dias úteis, a Anne passa o atendimento de fato para a equipe
   (`TEXTO_ENCAMINHAMENTO_AGENDA_ANA`, avisos `agenda-indisponivel:`/`agenda-sem-horario:`). Nunca promete voltar.
 - Toda resposta passa por `violacaoOfertaAna` (`oferta-horarios.ts`) antes de sair: promessa de retorno, consulta da
   agenda narrada ou pergunta de horário sem opções viram horários reais (cliente novo sem consulta) ou ficam retidas
   com aviso `promessa-agenda:`.
-- Status em 07/12/2026: testado localmente (50 testes novos e o cenário D62, suíte completa verde, build ok), enviado
-  à `main` do GitHub (publicação, como combinado com a equipe); não testado com o ProJuris nem o WhatsApp reais.
-  Conferência em produção e quatro decisões da Dra. no fim do registro.
+- Status em 07/12/2026: as duas correções testadas localmente (suíte completa verde, build ok) e enviadas à `main` do
+  GitHub (publicação, como combinado com a equipe); não testadas com o ProJuris nem o WhatsApp reais. Motivo exato da
+  falha em produção não confirmado (sem logs daqui). Conferência em produção e seis decisões da Dra. no fim do registro.
 
 ## Nome do cliente sem confusão com resposta (07/12/2026)
 

@@ -56,7 +56,8 @@ function setup(o: { agora?: Date; canal?: 'ultramsg' | 'telegram'; rel?: typeof 
 function conferirPrimeiraMensagem(h: ReturnType<typeof setup>, agora = SEG_10H) {
   expect(mocks.enviar).toHaveBeenCalledTimes(1);
   const oferecidos = h.saved.agenteAna?.horariosTeste ?? [];
-  expect(oferecidos.length).toBeGreaterThan(0);
+  // Sempre 2 opções (pedido da equipe, 07/12/2026).
+  expect(oferecidos).toHaveLength(2);
   expect(h.saved.agenteAna?.agendaReal).toBe(true);
   const texto = h.enviados()[0] ?? '';
   expect(texto).toBe(primeiraMensagemAna(oferecidos, agora));
@@ -152,6 +153,17 @@ describe('agenda: cenários pedidos', () => {
     await h.message('Oi, tudo bem?');
     const { texto } = conferirPrimeiraMensagem(h, sexta20h);
     expect(texto).toContain('Temos horários segunda-feira (14/12) às 9h');
+  });
+
+  it('ProJuris sem resposta e cópia antiga: 2 horários pela agenda de reserva, conversa com a Anne e aviso à equipe', async () => {
+    const h = setup();
+    mocks.ocupados.mockImplementation(async (_agora: Date, _dias: number, portas?: { fonteReserva?: (f: { copiaIdadeMin: number | null; google: boolean }) => void }) => { portas?.fonteReserva?.({ copiaIdadeMin: 180, google: true }); return []; });
+    await h.message('Olá Dra. Carolina! Gostaria de mais informações.');
+    const { oferecidos } = conferirPrimeiraMensagem(h);
+    expect(oferecidos).toHaveLength(2);
+    expect(h.saved.agenteAna?.humano).not.toBe(true);
+    expect(h.saved.avisosEquipe?.filter(a => a.id.startsWith('agenda-fonte-reserva:'))).toEqual([expect.objectContaining({ tipo: 'projuris', prioridade: false, texto: expect.stringContaining('cópia da agenda de 3 h atrás e pela agenda do Google') })]);
+    expect(h.saved.avisosEquipe?.some(a => a.id.startsWith('agenda-indisponivel:'))).toBe(false);
   });
 
   it('ProJuris fora sem cópia recente: saudação + atendimento com a equipe, aviso prioritário, nada de "te retorno"', async () => {

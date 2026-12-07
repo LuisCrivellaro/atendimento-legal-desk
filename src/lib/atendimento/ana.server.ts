@@ -48,6 +48,7 @@ import { marcaModelo, nomeVerificado, pedidoRedeSocial, periodoForaExpediente, s
 // Instruções operacionais da equipe (Treinamento de IA): restrições aplicadas aqui no servidor, relidas na reserva.
 import { automacaoSuspensa, ERRO_HORARIO_BLOQUEADO, instrucoesParaContexto, lerInstrucoes, TEXTO_AGENDA_SUSPENSA } from './instrucoes-operacionais';
 import { ocupadosAgendaAnne, revalidarInstrucoes } from './instrucoes-operacionais.server';
+import type { FonteReservaAgenda } from './projuris-agenda.server';
 // Turno do cliente (mensagens seguidas lidas como uma resposta) e estado persistente do agendamento (30/11/2026).
 import { inserirRespostaAna, instanteMensagem, turnoAnteriorDoCliente, turnoDoCliente } from './turno-cliente';
 import { pedidoAndamentoForte } from './consulta-processual/intencao';
@@ -281,11 +282,13 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     // resposta sai com os horários reais e a espera do cliente não soma as duas. Nas outras mensagens a leitura só
     // acontece quando o turno pede horários, como antes. `busyTurno`: undefined = não lida; null = sem leitura.
     const leadPrimeiraVez=config.data.modo_teste===true&&mode==='Automática'&&rel.consultaInicial&&permiteAgenda&&!cobranca&&!retomada&&!identidade&&!c.consultaAgendada&&!!tipoCliente&&!atendimentoIniciado(c,canal,messageId);
-    const agendaAntecipada=leadPrimeiraVez&&tipoCliente?ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipoCliente).catch(erro=>{console.error('Leitura antecipada da agenda falhou',erro instanceof Error?erro.message:'erro');return null;}):undefined;
+    // Sem leitura ao vivo nem cópia recente, a agenda de reserva (cópia antiga + Google) vale e a equipe é avisada.
+    let fonteReserva:FonteReservaAgenda|undefined;
+    const agendaAntecipada=leadPrimeiraVez&&tipoCliente?ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipoCliente,f=>{fonteReserva=f;}).catch(erro=>{console.error('Leitura antecipada da agenda falhou',erro instanceof Error?erro.message:'erro');return null;}):undefined;
     let busyTurno:{start:string;end:string}[]|null|undefined;
     const lerAgendaTurno=async(tipo:NonNullable<typeof tipoCliente>)=>{
       if(busyTurno!==undefined)return busyTurno;
-      busyTurno=agendaAntecipada?await agendaAntecipada:await ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipo);
+      busyTurno=agendaAntecipada?await agendaAntecipada:await ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipo,f=>{fonteReserva=f;});
       return busyTurno;
     };
     // Estado gravado do agendamento, consultado antes de responder (o modelo nunca é a fonte da escolha).
@@ -550,6 +553,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       let y=x;
       if(agendaIndisponivel&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-indisponivel:')))y=registrarAviso(y,{id:`agenda-indisponivel:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'A agenda do ProJuris não pôde ser lida (nem havia cópia recente): a Anne não ofereceu horário e passou o atendimento para a equipe. Oferecer horários conferidos no ProJuris.'});
       if(semHorario&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-sem-horario:')))y=registrarAviso(y,{id:`agenda-sem-horario:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'Cliente novo pediu atendimento e a agenda do ProJuris não tem horário livre nos próximos 45 dias úteis: a Anne passou o atendimento para a equipe. Oferecer um horário ao cliente.'});
+      if(fonteReserva&&horariosLidos.length&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-fonte-reserva:')))y=registrarAviso(y,{id:`agenda-fonte-reserva:${messageId}`,tipo:'projuris',prioridade:false,criadoEm:new Date().toISOString(),texto:`A agenda do ProJuris não respondeu a tempo: a Anne ofereceu horários pela ${fonteReserva.copiaIdadeMin!==null?`cópia da agenda de ${fonteReserva.copiaIdadeMin<120?`${fonteReserva.copiaIdadeMin} min`:`${Math.round(fonteReserva.copiaIdadeMin/60)} h`} atrás`:'agenda do Google'}${fonteReserva.copiaIdadeMin!==null&&fonteReserva.google?' e pela agenda do Google':''}. A reserva confere o ProJuris antes de gravar; vale conferir os horários oferecidos.`});
       if(promessaRetida)y=registrarAviso(y,{id:`promessa-agenda:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: prometia retorno ou consulta da agenda sem oferecer horário. Conferir e responder ao cliente.'});
       if(horarioRetido)y=registrarAviso(y,{id:`horario-nao-verificado:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: citava horário de consulta que a agenda do ProJuris não confirmou. Conferir e enviar pela resposta retida.'});
       return y;

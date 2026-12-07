@@ -36,8 +36,9 @@ export async function listarCompromissos(
   inicioMs: number,
   fimMs: number,
   cliente: ClienteAgenda = projuris,
+  espera: Pick<ChamadaProjuris, 'timeoutMs' | 'tentativas'> = {},
 ): Promise<CompromissoPJ[]> {
-  const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: corpoConsultaCompromissos(inicioMs, fimMs) });
+  const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: corpoConsultaCompromissos(inicioMs, fimMs), ...espera });
   return compromissosDaResposta(raw).filter(c => {
     const o = intervaloOcupado(c);
     return !c.concluido && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs);
