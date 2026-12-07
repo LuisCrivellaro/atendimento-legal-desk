@@ -17,7 +17,11 @@ import {
   corpoAlteracaoCompromisso,
   eventoDeDto,
   sobrepoe,
+  intervaloOcupado,
+  audienciasDaResposta,
+  corpoConsultaAudiencias,
   PREFIXO_EXTERNO_MANAGER,
+  type AudienciaPJ,
   type CompromissoPJ,
 } from './agenda';
 import { reciboCompromisso } from './migracao';
@@ -25,16 +29,30 @@ import { RESPONSAVEL_PADRAO } from './agenda';
 
 type Db = SupabaseClient<Database>;
 
-/** Compromissos (não concluídos) que cruzam o intervalo, já normalizados.
- *  A API ignora o filtro de período (confirmado em 04/11/2026: mesma resposta com e sem datas),
- *  então a filtragem por intervalo é feita aqui, depois da leitura completa. */
+/** Compromissos (não concluídos) cujo período ocupado (`intervaloOcupado`: dia inteiro, mínimo de 30 min) cruza o
+ *  intervalo, já normalizados. A API ignora o filtro de período (confirmado em 04/11/2026: mesma resposta com e sem
+ *  datas), então a filtragem por intervalo é feita aqui, depois da leitura completa. */
 export async function listarCompromissos(
   inicioMs: number,
   fimMs: number,
   cliente: ClienteAgenda = projuris,
 ): Promise<CompromissoPJ[]> {
   const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: corpoConsultaCompromissos(inicioMs, fimMs) });
-  return compromissosDaResposta(raw).filter(c => !c.concluido && sobrepoe(inicioMs, fimMs, c.inicioMs, c.fimMs));
+  return compromissosDaResposta(raw).filter(c => {
+    const o = intervaloOcupado(c);
+    return !c.concluido && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs);
+  });
+}
+
+/** Audiências em aberto que cruzam o intervalo (consulta geral da agenda, só leitura). `itens` = itens lidos, para o log. */
+export async function listarAudiencias(
+  inicioMs: number,
+  fimMs: number,
+  cliente: ClienteAgenda = projuris,
+): Promise<{ audiencias: AudienciaPJ[]; itens: number }> {
+  const raw = await cliente.chamar('tarefa.calendario', { corpo: corpoConsultaAudiencias(inicioMs, fimMs) });
+  const lidas = audienciasDaResposta(raw);
+  return { audiencias: lidas.audiencias.filter(a => sobrepoe(inicioMs, fimMs, a.inicioMs, a.fimMs)), itens: lidas.itens };
 }
 
 /** Busca por codigoExterno (idempotência): devolve o compromisso já criado, se existir. */
@@ -121,7 +139,7 @@ export async function reservarCompromisso(
 
     // Releitura da agenda já com o bloqueio: ninguém grava entre a verificação e a criação.
     const agenda = await listarCompromissos(pedido.inicioMs, pedido.fimMs, cliente);
-    const conflito = agenda.find(c => sobrepoe(pedido.inicioMs, pedido.fimMs, c.inicioMs, c.fimMs));
+    const conflito = agenda.find(c => { const o = intervaloOcupado(c); return sobrepoe(pedido.inicioMs, pedido.fimMs, o.inicioMs, o.fimMs); });
     if (conflito) return { ok: false, motivo: 'conflito', detalhe: `Horário ocupado por "${conflito.titulo || 'compromisso'}".` };
 
     let criado: unknown;
@@ -209,7 +227,7 @@ export async function alterarHorarioCompromisso(
     const evento = eventoDeDto(dto)!;
     if (evento['concluido'] === true) return { ok: false, motivo: 'ausente', detalhe: 'Compromisso já concluído.' };
     const agenda = await listarCompromissos(inicioMs, fimMs, cliente);
-    const conflito = agenda.find(c => c.codigo !== codigo && sobrepoe(inicioMs, fimMs, c.inicioMs, c.fimMs));
+    const conflito = agenda.find(c => { const o = intervaloOcupado(c); return c.codigo !== codigo && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs); });
     if (conflito) return { ok: false, motivo: 'conflito', detalhe: `Horário ocupado por "${conflito.titulo || 'compromisso'}".` };
     await cliente.chamar('tarefa.compromissoAlterar', { corpo: corpoAlteracaoCompromisso(dto, { inicioMs, fimMs }) });
     const confirmacao = await obterCompromisso(codigo, cliente);

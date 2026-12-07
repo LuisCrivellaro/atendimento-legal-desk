@@ -17,13 +17,13 @@ export async function instrucoesDoDono(db: Db, owner: string): Promise<Instrucao
 
 /**
  * Ocupados da agenda oficial + bloqueios das instruções vigentes (suspensão = horizonte inteiro).
- * `seIndisponivel: []` repete a regra existente da Anne (ProJuris fora → regras locais; a reserva revalida depois),
- * mas os bloqueios das instruções continuam valendo.
+ * ProJuris fora → null: nenhum horário é oferecido (até 07/12/2026 a Anne usava uma lista vazia e oferecia
+ * horários sem leitura).
  */
-export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente, seIndisponivel?: []): Promise<{ start: string; end: string }[] | null> {
+export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente): Promise<{ start: string; end: string }[] | null> {
   const { ocupadosAgenda } = await import('./projuris-agenda.server');
   const [busy, instrucoes] = await Promise.all([ocupadosAgenda(db, owner, agora, dias), instrucoesDoDono(db, owner)]);
-  return aplicarInstrucoesAgenda(busy ?? seIndisponivel ?? null, instrucoes, agora, dias, tipo);
+  return aplicarInstrucoesAgenda(busy, instrucoes, agora, dias, tipo);
 }
 
 /** Revalidação imediatamente antes de reservar/remarcar (porta `revalidar` da agenda): relê as instruções. */

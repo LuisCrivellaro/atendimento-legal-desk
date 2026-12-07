@@ -177,6 +177,22 @@ quando ele marca consulta. Registro em `docs/ANNE_NOME_ETIQUETA_2026-12-04.md`; 
 - Status em 04/12/2026: testado localmente (suíte completa verde, build ok), **não publicado**; duas decisões da equipe
   no fim do registro.
 
+## Agenda da Anne só com leitura do ProJuris (07/12/2026)
+
+A equipe percebeu horários oferecidos que não estavam livres. Registro em `docs/ANNE_AGENDA_PROJURIS_2026-12-07.md`;
+regras no fim de `src/lib/atendimento/AGENTS.md` (item "Agenda") e em `src/lib/projuris/AGENTS.md`. Valem daqui em
+diante:
+- Disponibilidade só de leitura bem-sucedida do ProJuris. `ocupadosAgenda` devolve null na falha (o Google Agenda não
+  é mais reserva da leitura) e nenhum chamador transforma null em agenda vazia: a Anne diz que vai confirmar a agenda,
+  não guarda oferta e avisa a equipe (`agenda-indisponivel:`).
+- Ocupação com `intervaloOcupado` (dia inteiro = dia todo; demais, no mínimo 30 min) mais audiências em aberto
+  (classificação AUDIENCIA em `tarefa.calendario`; leitura complementar que não para a oferta, log
+  `anne_agenda_audiencias`, campos ainda não conferidos na API real).
+- Resposta com horário de consulta não conferido pelo servidor fica retida, com aviso (`horario-nao-verificado:`);
+  consulta provisória que não entra no ProJuris gera aviso (`pendencia-projuris:`).
+- Status em 07/12/2026: testado localmente, **não publicado**, não testado contra o ProJuris nem o WhatsApp reais;
+  quatro decisões no fim do registro.
+
 ## Front-end do Váltrio ADV (06/12/2026)
 
 Rodada visual seguinte à do Studio Admin, pedida pela equipe: a interface aprovada no Váltrio ADV (`ValtrioADV-OG`, `apps/site`, tela

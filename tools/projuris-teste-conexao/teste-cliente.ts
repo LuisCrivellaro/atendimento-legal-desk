@@ -97,7 +97,8 @@ export async function descobrirAgenda(cliente: Pick<ClienteProjuris, 'chamar'>, 
   if (!base) { log('   Nenhum filtro foi aceito. Me mande estas linhas.'); return false; }
   const t = base;
   const conta = (f: (x: Record<string, unknown>) => boolean) => t.filter(f).length;
-  log(`1. Itens (sem filtro): ${t.length} · compromissos: ${conta(x => x['flagTarefaCompromisso'] === true)} · dia todo: ${conta(x => x['diaTodo'] === true)} · concluídos: ${conta(x => x['flagSituacaoConcluida'] === true)}`);
+  // flagTarefaCompromisso é TAREFA|COMPROMISSO no Swagger oficial; aceita também sim/não.
+  log(`1. Itens (sem filtro): ${t.length} · compromissos: ${conta(x => x['flagTarefaCompromisso'] === true || x['flagTarefaCompromisso'] === 'COMPROMISSO')} · dia todo: ${conta(x => x['diaTodo'] === true)} · concluídos: ${conta(x => x['flagSituacaoConcluida'] === true)}`);
   const agrupa = (f: (x: Record<string, unknown>) => string | undefined) => { const m = new Map<string, number>(); for (const x of t) { const k = f(x); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => `${k}: ${n}`).join(' · '); };
   log(`2. Situações: ${agrupa(x => x['situacao'] !== undefined ? `${String(x['situacao'])} (código ${String(x['codigoSituacao'] ?? '?')})` : undefined) || 'sem campo'}`);
   log(`3. Tipos de tarefa: ${agrupa(x => x['nomeTarefaTipo'] !== undefined ? `${String(x['nomeTarefaTipo'])}${x['flagTarefaCompromisso'] === true ? ' [compromisso]' : ''}` : undefined) || 'sem campo'}`);
@@ -118,6 +119,10 @@ export async function descobrirAgenda(cliente: Pick<ClienteProjuris, 'chamar'>, 
   if (resp?.[0] && typeof resp[0] === 'object') log(`   Campos de cada responsável: ${Object.keys(resp[0] as Record<string, unknown>).join(', ')}`);
   const datas = t.map(x => dataLegivelMs(x['flagTarefaCompromisso'] === true ? x['dataInicioCompromisso'] : x['dataLimite'])).filter((d): d is string => !!d).sort();
   log(`6. Período dos itens: ${datas[0] ?? '?'} a ${datas.at(-1) ?? '?'} · a partir de hoje: ${datas.filter(d => d >= agora.toISOString().slice(0, 10)).length}`);
+  // Audiências (07/12/2026): a agenda da Anne passou a ler a classificação AUDIENCIA; confere aqui os campos reais.
+  const audiencias = t.filter(x => x['tarefaTipoClassificacao'] === 'AUDIENCIA');
+  const exA = (campo: string) => { const v = audiencias.find(x => x[campo] !== null && x[campo] !== undefined)?.[campo]; return `${campo}: ${formato(v)}`; };
+  log(`7. Classificação: ${agrupa(x => x['tarefaTipoClassificacao'] !== undefined ? String(x['tarefaTipoClassificacao']) : undefined) || 'sem campo'} · audiências: ${audiencias.length} · ${['dataLimite', 'horaLimite', 'dataInicioCompromisso', 'diaTodo'].map(exA).join(' · ')}`);
   return true;
 }
 

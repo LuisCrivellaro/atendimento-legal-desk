@@ -21,7 +21,8 @@ vi.mock('@/lib/projuris/consultas.server', () => ({ criarConsultasProjuris: () =
 vi.mock('@/lib/projuris/base.server', () => ({ lerBase: mocks.base }));
 vi.mock('@/lib/atendimento/ana.functions', () => ({ gerarRespostaAna: mocks.gerar }));
 vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: mocks.enviar }));
-vi.mock('@/lib/atendimento/projuris-agenda.server', () => ({ ocupadosAgenda: mocks.agenda, reservarAgenda: mocks.agenda }));
+// Agenda do ProJuris lida sem compromissos (antes o dublê devolvia nada e a Anne tratava a falha como agenda vazia).
+vi.mock('@/lib/atendimento/projuris-agenda.server', () => ({ ocupadosAgenda: async () => [], reservarAgenda: mocks.agenda }));
 vi.mock('@/lib/atendimento/consulta-processo.server', () => ({ fluxoProcessoReal: mocks.fluxo }));
 afterEach(() => vi.useRealTimers());
 

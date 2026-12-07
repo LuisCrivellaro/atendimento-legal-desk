@@ -6,17 +6,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { idReservaCalendar, type ReservaCalendar } from './calendar-booking';
+import { registrarAviso } from './avisos-equipe';
 import { DURACAO_REUNIAO, horarioPermitido } from './schedule-rules';
 import { telefoneAgenda, type TipoCliente } from './intake-rules';
 import {
   listarCompromissos,
+  listarAudiencias,
   obterCompromisso,
   reservarCompromisso,
   alterarHorarioCompromisso,
   concluirCompromisso,
   type ClienteAgenda,
 } from '../projuris/agenda.server';
-import { codigoExternoConsulta, eventoDeDto, PREFIXO_EXTERNO_MANAGER } from '../projuris/agenda';
+import { codigoExternoConsulta, eventoDeDto, intervaloOcupado, PREFIXO_EXTERNO_MANAGER, type CompromissoPJ } from '../projuris/agenda';
 
 type Db = SupabaseClient<Database>;
 
@@ -52,19 +54,53 @@ const codigoDoRecibo = (id: string): number | undefined => {
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Períodos ocupados da agenda oficial (ProJuris). Retorna null se indisponível — nunca oferecer horário sem leitura. */
+/** Prazo da leitura complementar das audiências: passou disso, a oferta segue só com os compromissos. */
+export const PRAZO_AUDIENCIAS_MS = 8000;
+
+/**
+ * Audiências em aberto (leitura complementar, 07/12/2026). A consulta geral da agenda ainda não foi conferida contra
+ * o ProJuris real; por isso falha, demora ou formato desconhecido não param a oferta (ficam no log
+ * `anne_agenda_audiencias`) e a agenda segue com os compromissos, como antes desta leitura existir.
+ */
+async function audienciasOcupadas(inicioMs: number, fimMs: number, cliente: ClienteAgenda | undefined): Promise<{ inicioMs: number; fimMs: number }[]> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<'prazo'>(r => { relogio = setTimeout(() => r('prazo'), PRAZO_AUDIENCIAS_MS); });
+  try {
+    const lidas = await Promise.race([listarAudiencias(inicioMs, fimMs, cliente), prazo]);
+    if (lidas === 'prazo') {
+      console.warn(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'prazo' }));
+      return [];
+    }
+    console.log(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'ok', itens: lidas.itens, audiencias: lidas.audiencias.length }));
+    return lidas.audiencias;
+  } catch (e) {
+    console.warn(JSON.stringify({ evento: 'anne_agenda_audiencias', resultado: 'falha', tipo: (e as { tipo?: string }).tipo ?? 'erro', status: (e as { status?: number }).status ?? null }));
+    return [];
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+/**
+ * Períodos ocupados da agenda oficial (ProJuris): compromissos (dia inteiro e mínimo de 30 min, `intervaloOcupado`)
+ * e audiências. Retorna null se a leitura dos compromissos falhar — nunca oferecer horário sem leitura.
+ * Até 07/12/2026 a falha caía no Google Agenda, que não tem as consultas marcadas no ProJuris (e, se o Google também
+ * falhasse, a Anne usava uma lista vazia): ela oferecia como livres horários ocupados.
+ */
 export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), dias = 14, portas: PortasAgenda = {}): Promise<{ start: string; end: string }[] | null> {
   void db; void owner; // a leitura não usa o banco; a assinatura acompanha as operações de escrita
+  const inicioMs = now.getTime(), fimMs = inicioMs + dias * 86400000;
+  const audiencias = audienciasOcupadas(inicioMs, fimMs, portas.cliente);
+  let compromissos: CompromissoPJ[];
   try {
-    const compromissos = await listarCompromissos(now.getTime(), now.getTime() + dias * 86400000, portas.cliente);
-    return compromissos.map(c => ({ start: new Date(c.inicioMs).toISOString(), end: new Date(c.fimMs).toISOString() }));
+    compromissos = await listarCompromissos(inicioMs, fimMs, portas.cliente);
   } catch (e) {
-    // ProJuris é a agenda principal e é sempre consultado primeiro; só na falha o Google Agenda serve de reserva.
-    console.error('Agenda ProJuris indisponível; usando o Google Agenda como reserva', e);
-    if (portas.cliente) return null; // testes com dublê não consultam o Google
-    const { ocupadosGoogleCalendar } = await import('./google-calendar.server');
-    return ocupadosGoogleCalendar(now, dias);
+    console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo: (e as { tipo?: string }).tipo ?? 'erro', status: (e as { status?: number }).status ?? null }));
+    await audiencias;
+    return null;
   }
+  const periodos = [...compromissos.map(intervaloOcupado), ...await audiencias];
+  return periodos.map(p => ({ start: new Date(p.inicioMs).toISOString(), end: new Date(p.fimMs).toISOString() }));
 }
 
 /** O compromisso pertence a este atendimento: origem Manager ADV e horários idênticos aos do recibo salvo na conversa. */
@@ -224,8 +260,26 @@ export async function sincronizarReservasPendentes(db: Db): Promise<number> {
     if (!reserva || !pend) continue;
     try {
       const r = await reservarCompromisso(db, row.owner_id, { titulo: pend.titulo, inicioMs: Date.parse(reserva.inicio), fimMs: Date.parse(reserva.fim), codigoExterno: pend.codigoExterno, descricao: pend.descricao });
-      if (!r.ok) { console.error('Pendência ProJuris não lançada', r.motivo); continue; }
-      const nova: ReservaCalendar = { id: idReciboProjuris(r.codigo), inicio: reserva.inicio, fim: reserva.fim, ...(reserva.meetUrl ? { meetUrl: reserva.meetUrl } : {}) };
+      if (!r.ok) {
+        console.error('Pendência ProJuris não lançada', r.motivo);
+        // Horário já ocupado no ProJuris ou gravação sem confirmação: não se resolve sozinho. Antes ficava só no log,
+        // tentando a cada 5 min, com o cliente confirmado e a consulta fora do ProJuris. Agora a equipe é avisada.
+        if (r.motivo === 'conflito' || r.motivo === 'inconclusivo') {
+          const quando = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(reserva.inicio));
+          await atualizarConversa(db, row.id, x => registrarAviso(x, {
+            id: `pendencia-projuris:${pend.codigoExterno}`,
+            tipo: 'projuris',
+            prioridade: true,
+            criadoEm: new Date().toISOString(),
+            texto: r.motivo === 'conflito'
+              ? `Consulta de ${quando} confirmada ao cliente quando o ProJuris estava fora não entrou no ProJuris: o horário já está ocupado lá. Acertar a agenda com o cliente.`
+              : `Consulta de ${quando} confirmada ao cliente quando o ProJuris estava fora: o lançamento no ProJuris não foi confirmado. Conferir no ProJuris antes de qualquer nova tentativa.`,
+          }));
+        }
+        continue;
+      }
+      // O evento provisório do Google é o do Meet: o id dele fica no recibo para o cancelamento apagar o evento certo.
+      const nova: ReservaCalendar = { id: idReciboProjuris(r.codigo), inicio: reserva.inicio, fim: reserva.fim, ...(reserva.meetUrl ? { meetUrl: reserva.meetUrl } : {}), meetId: reserva.meetId ?? reserva.id };
       await atualizarConversa(db, row.id, x => x.agenteAna?.reservaCalendar?.pendenteProjuris?.codigoExterno === pend.codigoExterno
         ? { ...x, agenteAna: { ...x.agenteAna, reservaCalendar: nova }, timeline: [...x.timeline, { data: new Date().toISOString(), evento: 'Consulta lançada no ProJuris após a volta do sistema.' }] }
         : x);

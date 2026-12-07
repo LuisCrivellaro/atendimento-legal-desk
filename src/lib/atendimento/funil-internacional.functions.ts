@@ -17,7 +17,9 @@ export const confirmarPagamentoFunil = createServerFn({ method: 'POST' }).middle
   if (!c.funilInternacional) throw new Error('Esta conversa não está no funil internacional.');
   if (c.funilInternacional.etapa === 'pago') throw new Error('Pagamento já confirmado.');
   const now = new Date();
-  const busy = (await ocupadosAgenda(context.supabase, context.userId, now, horizonteAgendaAna())) ?? [];
+  // Sem leitura do ProJuris nenhum horário é oferecido (antes, a falha virava agenda vazia: tudo parecia livre).
+  const busy = await ocupadosAgenda(context.supabase, context.userId, now, horizonteAgendaAna());
+  if (!busy) throw new Error('Agenda do ProJuris indisponível agora; nada foi enviado. Tente de novo em instantes.');
   const tipo = c.tipoClienteAgenda ?? 'novo';
   const horarios = selecionarOpcoesAna(busy, now, tipo).slots;
   if (!horarios.length) throw new Error('Sem horários livres na agenda; nada foi enviado.');

@@ -5,6 +5,7 @@ import { processarAna } from '@/lib/atendimento/ana.server';
 import { conversas, type Conversa } from '@/lib/mock-data';
 import { defaultState } from '@/lib/office';
 import { SAUDACAO_RETORNO_ANA } from '@/lib/atendimento/ana-retomada';
+import { TEXTO_AGENDA_INDISPONIVEL_ANA } from '@/lib/atendimento/ana-rules';
 const mocks=vi.hoisted(()=>({gerar:vi.fn(),cancelar:vi.fn(),remarcar:vi.fn(),reservar:vi.fn(),ocupados:vi.fn(),enviar:vi.fn()}));
 vi.mock('@/lib/atendimento/ana-relacionamento.server',()=>({reconhecerRelacionamentoAna:async()=>({identidade:{tipo:'nao_encontrado'},rel:{situacao:'novo_lead',consultaInicial:true,quantidadeProcessos:0},nome:''})}));
 vi.mock('@/lib/atendimento/ana.functions',()=>({gerarRespostaAna:mocks.gerar}));
@@ -79,10 +80,34 @@ describe('Primeiro contato completo',()=>{
   expect(mocks.reservar).toHaveBeenCalledWith(h.saved.id,selected,expect.any(Date),{nome:'Mariana Souza Lima',telefone:'5511999600306',tipo:'novo'},{revalidar:expect.any(Function)});
   expect(h.saved.consultaAgendada).toBe(selected);
  });
- it('ProJuris fora do ar: Anne atende mesmo assim com saudação e horários',async()=>{
+ // 07/12/2026: antes, ProJuris fora virava agenda vazia e a Anne oferecia como livres horários ocupados.
+ it('ProJuris fora do ar: saudação sem horário, nada guardado como oferta e aviso prioritário à equipe',async()=>{
   const h=setup('ultramsg',false);h.patch(c=>({...c,etapa:'inicial',agenteAna:{apresentado:false}}));
   mocks.ocupados.mockResolvedValueOnce(null);await h.message('oi');
   expect(mocks.enviar).toHaveBeenCalledTimes(1);expect(h.saved.agenteAna?.humano).not.toBe(true);
+  const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
+  expect(texto).toContain('Seja bem vindo (a)');expect(texto).toContain(TEXTO_AGENDA_INDISPONIVEL_ANA);expect(texto).not.toMatch(/\d{1,2}h/);
+  expect(h.saved.agenteAna?.horariosTeste??[]).toEqual([]);
+  expect(h.saved.avisosEquipe?.filter(a=>a.id.startsWith('agenda-indisponivel:'))).toEqual([expect.objectContaining({tipo:'projuris',prioridade:true})]);
+ });
+ it('ProJuris fora do ar com cliente já atendido: nenhum horário antigo sai como livre; um aviso só',async()=>{
+  const h=setup('ultramsg',false);
+  h.patch(c=>({...c,agenteAna:{...c.agenteAna,agendaReal:true,horariosTeste:['2026-10-28T12:00:00.000Z','2026-10-28T19:00:00.000Z']}}));
+  mocks.ocupados.mockResolvedValue(null);
+  await h.message('quais horários vocês têm?');
+  const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
+  expect(texto).toBe(TEXTO_AGENDA_INDISPONIVEL_ANA);
+  await h.message('quais horários tem amanhã?');
+  expect(h.saved.avisosEquipe?.filter(a=>a.id.startsWith('agenda-indisponivel:'))).toHaveLength(1);
+  expect(mocks.reservar).not.toHaveBeenCalled();
+ });
+ it('resposta do modelo com horário que a agenda não conferiu fica retida, com aviso à equipe',async()=>{
+  const h=setup('ultramsg',false);
+  mocks.gerar.mockResolvedValue({acao:'enviar',mensagem:'Temos vaga na quinta às 10h, combinado?',intencao:'duvida_geral',encaminhar_humano:false,motivo_aprovacao:'',urgente:false,dados_coletados:{nome:'',cpf:'',email:'',assunto:''},proximo_passo:''});
+  await h.message('vocês atendem trabalhista?');
+  expect(mocks.enviar).not.toHaveBeenCalled();
+  expect(h.saved.iaRetida).toBe('Temos vaga na quinta às 10h, combinado?');
+  expect(h.saved.avisosEquipe?.some(a=>a.id.startsWith('horario-nao-verificado:')&&a.prioridade)).toBe(true);
  });
  it('horário ocupado busca novas opções sem confirmar nem repetir reserva',async()=>{
   const h=setup('ultramsg',false);await h.message('quero agendar');

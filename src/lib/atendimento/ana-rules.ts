@@ -4,7 +4,7 @@ import { forbiddenTopics, normalized, chosenSlot, formatarHorarioCliente } from 
 import { gerarHorarios } from './schedule-rules';
 import type { TipoCliente } from './intake-rules';
 import { validarTextoEnvio } from './canal-envio';
-import { bloqueiaAgenda, pedidoHumano, escolherHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, hora, dataAgenda } from './ana-scheduling';
+import { bloqueiaAgenda, pedidoHumano, escolherHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, hora, dataAgenda, partesAgenda } from './ana-scheduling';
 import { semPerguntaTriagemAna } from './ana-demanda';
 
 export const anaSchema = z.object({
@@ -135,6 +135,36 @@ export function priorizarAgendamentoAna(r:AnaResult,texto:string,emAgendamento=f
 export const SAUDACAO_CLIENTE_NOVO = 'Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
 export const PERGUNTA_HORARIO_ANA = 'O que fica melhor para você?';
 export const PEDIDO_NOME_AGENDA_ANA = 'Ótimo! Para registrar na agenda, qual é o seu nome completo?';
+/** Resposta quando a agenda do ProJuris não pôde ser lida (07/12/2026): nenhum horário é oferecido; a equipe é avisada. */
+export const TEXTO_AGENDA_INDISPONIVEL_ANA = 'Vou confirmar os horários livres na agenda e te retorno por aqui.';
+/** Motivo da resposta retida por citar horário que o servidor não conferiu. */
+export const MOTIVO_HORARIO_NAO_VERIFICADO = 'A resposta citava horário de consulta que a agenda do ProJuris não confirmou; revise antes de enviar.';
+
+/**
+ * Horários de consulta citados num texto, em minutos do dia. Só a faixa em que existe consulta (9h às 17h30) conta:
+ * "das 8h às 18h" (horário da equipe), "24 horas" ou "48h" nunca são oferta de consulta.
+ */
+export function horariosCitadosAna(texto:string):number[] {
+  const t=texto.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const saida:number[]=[];
+  const add=(h:number,m:number)=>{if(h>23||m>59)return;const min=h*60+m;if(min>=9*60&&min<=17*60+30)saida.push(min);};
+  // "10h", "10h30", "10 h", "10hs", "10:30"
+  for(const x of t.matchAll(/\b(\d{1,2})\s*(?:hs?|:)\s*(\d{2})?(?![\d:])/g))if(!/^\d{1,2}\s*hs?[a-z]/.test(t.slice(x.index??0)))add(Number(x[1]),Number(x[2]??0));
+  // "10 horas", "às 10 da manhã", "às 2 da tarde"
+  for(const x of t.matchAll(/\b(\d{1,2})\s*horas?\b/g))add(Number(x[1]),0);
+  for(const x of t.matchAll(/\b(\d{1,2})\s*(?:h\s*)?da\s+(manha|tarde)\b/g)){const h=Number(x[1]);add(x[2]==='tarde'&&h<12?h+12:h,0);}
+  return saida;
+}
+
+/**
+ * O texto cita horário de consulta que não está entre os conferidos pelo servidor (agenda lida, escolha gravada,
+ * recibo). O fim de cada horário conferido (início + 30 min, "16h às 16h30") também vale.
+ */
+export function horarioNaoVerificadoAna(texto:string,verificados:(string|undefined)[]):boolean {
+  const minutos=(iso:string)=>{const p=partesAgenda(iso);return Number(p['hour'])*60+Number(p['minute']);};
+  const ok=new Set(verificados.filter((s):s is string=>!!s&&Number.isFinite(Date.parse(s))).flatMap(s=>[minutos(s),minutos(new Date(Date.parse(s)+30*60000).toISOString())]));
+  return horariosCitadosAna(texto).some(m=>!ok.has(m));
+}
 const horaOferta=(iso:string)=>`às ${hora(iso)}`;
 /** "Temos horários  às 10h ou às 14h30 " — 1 manhã e 1 tarde, mesmo espaçamento do modelo oficial. */
 const SEMANA=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
@@ -194,8 +224,10 @@ export function apenasCumprimentoAna(texto:string):boolean {
  * Primeiro contato de cliente novo: o servidor envia sempre a saudação oficial exata, uma única vez.
  * Fica como agendamento para que a resposta com o nome dispare a consulta real da agenda.
  */
-export function saudacaoClienteNovo(r:AnaResult,_texto:string,o:{apresentado:boolean;tipoCliente?:TipoCliente | undefined;horarios?:string[];agendaReal?:boolean}):AnaResult {
+export function saudacaoClienteNovo(r:AnaResult,_texto:string,o:{apresentado:boolean;tipoCliente?:TipoCliente | undefined;horarios?:string[];agendaReal?:boolean;agendaIndisponivel?:boolean}):AnaResult {
   if(o.apresentado||o.tipoCliente==='cadastrado'||r.acao!=='enviar'||r.encaminhar_humano||r.urgente)return r;
+  // ProJuris fora (07/12/2026): a saudação oficial sai sem horários e a equipe é avisada; nenhum horário sem leitura.
+  if(o.agendaIndisponivel)return {...r,mensagem:`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_AGENDA_INDISPONIVEL_ANA}`,intencao:'agendamento',motivo_aprovacao:'',proximo_passo:'Agenda do ProJuris indisponível; nenhum horário oferecido. Equipe: oferecer horários conferidos no ProJuris.'};
   if(!o.agendaReal||!o.horarios?.length)return {...r,acao:'rascunho',mensagem:'',motivo_aprovacao:'Agenda sem disponibilidade verificada; nenhum horário oferecido.'};
   return {...r,mensagem:primeiraMensagemAna(o.horarios),intencao:'agendamento',proximo_passo:'Aguardar escolha de um dos 2 horários reais oferecidos; pedir o nome completo depois.'};
 }

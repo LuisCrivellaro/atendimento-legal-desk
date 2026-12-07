@@ -10,11 +10,33 @@ export interface CompromissoPJ {
   codigoExterno?: string | undefined;
   /** Descrição do compromisso (campo `descricaoTarefa`, o mesmo usado na criação), quando vier na consulta. */
   descricao?: string | undefined;
+  /** Compromisso de dia inteiro (campo `diaTodo` da consulta, Swagger oficial). */
+  diaTodo?: boolean | undefined;
 }
 
 /** Verdadeiro quando os intervalos [aIni,aFim) e [bIni,bFim) se cruzam. */
 export function sobrepoe(aIni: number, aFim: number, bIni: number, bFim: number): boolean {
   return aIni < bFim && bIni < aFim;
+}
+
+/** Tempo mínimo que um compromisso ocupa na agenda: o de uma consulta (30 min). */
+export const OCUPACAO_MINIMA_MS = 30 * 60000;
+const DIA_MS = 86400000;
+
+/**
+ * Período que o compromisso tira da agenda (07/12/2026). Antes, um compromisso sem hora de fim (fim = início) não
+ * cruzava com nenhum horário que começasse na mesma hora, e o de dia inteiro (meia-noite a meia-noite) não ocupava
+ * nada: a Anne oferecia exatamente esses horários. Agora o de dia inteiro ocupa os dias inteiros (São Paulo) e
+ * qualquer outro ocupa pelo menos 30 minutos a partir do início.
+ */
+export function intervaloOcupado(c: { inicioMs: number; fimMs: number; diaTodo?: boolean | undefined }): { inicioMs: number; fimMs: number } {
+  if (c.diaTodo) {
+    const inicio = meiaNoiteSaoPaulo(c.inicioMs);
+    // Fim exatamente à meia-noite já é o fim do dia anterior; senão, o dia do fim inteiro.
+    const ultimo = Math.max(c.inicioMs, c.fimMs > c.inicioMs && meiaNoiteSaoPaulo(c.fimMs) === c.fimMs ? c.fimMs - 1 : c.fimMs);
+    return { inicioMs: inicio, fimMs: meiaNoiteSaoPaulo(ultimo) + DIA_MS };
+  }
+  return { inicioMs: c.inicioMs, fimMs: Math.max(c.fimMs, c.inicioMs + OCUPACAO_MINIMA_MS) };
 }
 
 function numero(v: unknown): number | undefined {
@@ -39,23 +61,13 @@ export function compromissoDe(item: unknown): CompromissoPJ | undefined {
     concluido: o['flagCompromissoConcluido'] === true || o['flagSituacaoConcluida'] === true,
     codigoExterno: typeof o['codigoExterno'] === 'string' && o['codigoExterno'] ? o['codigoExterno'] : undefined,
     ...(typeof o['descricaoTarefa'] === 'string' && o['descricaoTarefa'] ? { descricao: o['descricaoTarefa'] } : {}),
+    ...(o['diaTodo'] === true ? { diaTodo: true } : {}),
   };
 }
 
 /** Extrai a lista plana de compromissos da resposta agrupada da consulta de compromissos. */
 export function compromissosDaResposta(raw: unknown): CompromissoPJ[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const grupos = (raw as Record<string, unknown>)['tarefasAgrupadasDataTipoWs'];
-  const lista = Array.isArray(grupos) ? grupos : [raw];
-  const saida: CompromissoPJ[] = [];
-  for (const g of lista) {
-    const itens = g && typeof g === 'object' ? (g as Record<string, unknown>)['tarefaConsultaWs'] : undefined;
-    for (const i of Array.isArray(itens) ? itens : itens ? [itens] : []) {
-      const c = compromissoDe(i);
-      if (c) saida.push(c);
-    }
-  }
-  return saida;
+  return itensDaResposta(raw).map(compromissoDe).filter((c): c is CompromissoPJ => !!c);
 }
 
 /** Corpo da consulta de compromissos entre dois instantes (ms).
@@ -68,6 +80,84 @@ export function corpoConsultaCompromissos(inicioMs: number, fimMs: number) {
     flagCompromisso: true,
     flagCompromissoConcluido: false,
   };
+}
+
+/**
+ * Audiências da agenda do ProJuris (07/12/2026). No ProJuris a audiência é uma TAREFA cujo tipo tem a classificação
+ * AUDIENCIA (`tarefaTipoClassificacao`, enum TAREFA|AUDIENCIA do Swagger oficial); não vem na consulta de
+ * compromissos, então a Anne oferecia horários em cima de audiências. Campos do Swagger oficial, ainda não conferidos
+ * numa resposta real: `dataLimite`/`horaLimite` (ms), `flagSituacaoConcluida`, `diaTodo`.
+ */
+export interface AudienciaPJ {
+  codigo: number;
+  inicioMs: number;
+  fimMs: number;
+  /** Sem hora conhecida: ocupa o dia inteiro (São Paulo). */
+  diaTodo: boolean;
+}
+
+/** Tempo que uma audiência com hora tira da agenda quando a consulta não traz o fim. */
+export const DURACAO_AUDIENCIA_MS = 60 * 60000;
+
+/** Corpo da consulta geral da agenda (tarefa.calendario) pedindo só audiências em aberto do período. */
+export function corpoConsultaAudiencias(inicioMs: number, fimMs: number) {
+  return {
+    dataInicio: inicioMs,
+    dataFim: fimMs,
+    filtroTarefaCompromisso: 'TAREFA',
+    flagClassificacaoAudiencia: true,
+    flagSituacaoConcluida: false,
+    tipoFiltroTarefaConsulta: 'TODOS',
+  };
+}
+
+const ehAudiencia = (o: Record<string, unknown>) => {
+  const classe = typeof o['tarefaTipoClassificacao'] === 'string' ? o['tarefaTipoClassificacao'].normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase() : '';
+  return classe === 'AUDIENCIA' || typeof o['nomeTarefaTipo'] === 'string' && /audi[eê]ncia/i.test(o['nomeTarefaTipo']);
+};
+
+/** Lê uma audiência em aberto; devolve undefined quando não é audiência, está concluída ou não tem data. */
+export function audienciaDe(item: unknown): AudienciaPJ | undefined {
+  if (!item || typeof item !== 'object') return undefined;
+  const o = item as Record<string, unknown>;
+  if (!ehAudiencia(o) || o['flagSituacaoConcluida'] === true || o['flagCompromissoConcluido'] === true || o['ativo'] === false) return undefined;
+  const codigo = numero(o['codigoTarefaEvento']) ?? numero(o['codigoTarefa']);
+  if (codigo === undefined) return undefined;
+  // Audiência lançada como evento: mesmos campos (instante completo) dos compromissos.
+  const inicioEvento = numero(o['dataInicioCompromisso']);
+  if (inicioEvento !== undefined) {
+    const fimEvento = numero(o['dataFimCompromisso']);
+    return { codigo, inicioMs: inicioEvento, fimMs: fimEvento && fimEvento > inicioEvento ? fimEvento : inicioEvento + DURACAO_AUDIENCIA_MS, diaTodo: o['diaTodo'] === true };
+  }
+  const data = numero(o['dataLimite']);
+  if (data === undefined) return undefined;
+  const horaCampo = typeof o['horaLimite'] === 'number' && Number.isFinite(o['horaLimite']) ? o['horaLimite'] : undefined;
+  // horaLimite pode ser o instante completo (como horaInicioCompromisso) ou os milissegundos do dia.
+  const inicio = horaCampo !== undefined && horaCampo > 1e11 ? horaCampo
+    : horaCampo !== undefined && horaCampo > 0 && horaCampo < DIA_MS ? meiaNoiteSaoPaulo(data) + horaCampo
+    : data;
+  // Sem hora (meia-noite) ou marcada como dia inteiro: a Dra. pode estar em audiência o dia todo.
+  if (o['diaTodo'] === true || meiaNoiteSaoPaulo(inicio) === inicio) return { codigo, inicioMs: meiaNoiteSaoPaulo(inicio), fimMs: meiaNoiteSaoPaulo(inicio) + DIA_MS, diaTodo: true };
+  return { codigo, inicioMs: inicio, fimMs: inicio + DURACAO_AUDIENCIA_MS, diaTodo: false };
+}
+
+/** Itens da resposta agrupada da agenda (mesmo envelope da consulta de compromissos). */
+function itensDaResposta(raw: unknown): unknown[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const grupos = (raw as Record<string, unknown>)['tarefasAgrupadasDataTipoWs'];
+  const lista = Array.isArray(grupos) ? grupos : [raw];
+  const saida: unknown[] = [];
+  for (const g of lista) {
+    const itens = g && typeof g === 'object' ? (g as Record<string, unknown>)['tarefaConsultaWs'] : undefined;
+    saida.push(...(Array.isArray(itens) ? itens : itens ? [itens] : []));
+  }
+  return saida;
+}
+
+/** Audiências em aberto da resposta da consulta geral da agenda, com a contagem de itens lidos (para o log). */
+export function audienciasDaResposta(raw: unknown): { audiencias: AudienciaPJ[]; itens: number } {
+  const itens = itensDaResposta(raw);
+  return { audiencias: itens.map(audienciaDe).filter((a): a is AudienciaPJ => !!a), itens: itens.length };
 }
 
 /** Tipo de compromisso das consultas criadas pela Anne: "Atendimento inicial" (escolha da Dra. em 04/11/2026). */

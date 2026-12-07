@@ -3,6 +3,20 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: Anne só oferece horário conferido no ProJuris
+
+A Anne oferecia como livres horários ocupados: com o ProJuris fora ela lia o Google Agenda (que não tem as consultas
+do ProJuris) ou uma agenda vazia, ignorava audiências e compromissos sem hora de fim ou de dia inteiro, e o texto do
+modelo podia citar horários por conta própria. Testado localmente, **não publicado**. Detalhes, limitações e
+decisões em `docs/ANNE_AGENDA_PROJURIS_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| ProJuris fora | Horários oferecidos como livres | Nenhum horário; o cliente sabe que a agenda será conferida e a equipe recebe aviso prioritário |
+| Audiência, compromisso sem fim ou de dia inteiro | Não ocupavam o horário | Ocupam (audiência 1 h ou o dia; compromisso no mínimo 30 min ou o dia) |
+| Resposta da Anne com horário não conferido | Saía | Fica retida para a equipe, com aviso |
+| Consulta provisória que não entra no ProJuris | Só no log | Aviso prioritário na conversa |
+
 ## 06/12/2026: visual do Váltrio ADV no MANAGER ADV
 
 A interface aprovada no Váltrio ADV foi aplicada ao sistema inteiro, convertida para a paleta Teal Ocean e com a marca
