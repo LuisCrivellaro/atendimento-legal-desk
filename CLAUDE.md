@@ -310,6 +310,21 @@ daqui em diante:
 - Status em 07/12/2026: testado localmente (33 testes novos, suíte completa, tipos e build), enviado à `main` do
   GitHub (publicação, a pedido da equipe, commit 2503538); não testado com o WhatsApp real.
 
+## MANAGER ADV no celular (07/12/2026)
+
+Pedido da Dra.: "Agora deixo todo o site responsive para celular, para me mexer no meu celular". Só visual e layout.
+Registro em `docs/CELULAR_2026-12-07.md`; padrões em `docs/DESIGN_SYSTEM.md` (linhas "Toque" e "Atendimento no
+celular"). Valem daqui em diante:
+- Tamanho de toque só com a variante `pointer-coarse:` (com mouse nada muda) e como altura mínima, nunca fixa: botão
+  `h-auto` precisa crescer com o conteúdo. Campos de texto com 16px no toque.
+- No celular (abaixo de 768px) o Atendimento mostra lista ou conversa, nunca as duas: abrir conversa grava
+  `?conversa=` no histórico, "Voltar para a lista de conversas" e o voltar do aparelho voltam à lista; os alertas
+  globais ficam acima da conversa; o painel do cliente só abre pelo botão.
+- Conferir tela nova com `tools/demo-navegador/auditar-responsivo.mjs` (375×812, 360×780, 768×1024 com toque).
+- Status em 07/12/2026: testado na demonstração (tipos, 2.020 testes e build). A maior parte foi à `main` do GitHub
+  no commit a064764 (feito pela conta da equipe no meio do trabalho); o complemento está no commit aad62b7, não
+  enviado. Não testado num celular de verdade.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
