@@ -9,8 +9,8 @@ O webhook já guardava o áudio recebido, mas a tela mostrava um botão de tocar
 o arquivo inteiro com o login de quem estava na tela e trocava o desenho pelo player padrão do navegador. Não havia
 como gravar nem enviar áudio.
 
-Status: testado localmente (testes novos, suíte completa, tipos e build) e conferido na demonstração local,
-**não publicado**, não testado com o WhatsApp real.
+Status: testado localmente (testes novos, suíte completa, tipos e build) e conferido na demonstração local; enviado
+à `main` do GitHub em 07/12/2026 a pedido da equipe (publicação); não testado com o WhatsApp real.
 
 No mesmo dia a equipe pediu também emoji no campo de resposta: seção "Emojis", no fim.
 
@@ -147,7 +147,7 @@ ficava com 62 px. Agora a regra também vale dentro do invólucro.
 ## Emojis
 
 Pedido da equipe no mesmo dia, depois do áudio: "Agora coloca também a opção de colocar emoji." Status: testado
-localmente e conferido na demonstração, **não publicado**, não testado com o WhatsApp real.
+localmente e conferido na demonstração; enviado à `main` junto com o áudio; não testado com o WhatsApp real.
 
 ### Como funciona
 

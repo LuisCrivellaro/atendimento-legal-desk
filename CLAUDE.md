@@ -253,6 +253,20 @@ em diante:
   (tipos, 1692 testes e build ok), na `main` a pedido da equipe para aparecer no Lovable, **não publicado**; decisões
   de apresentação pendentes da Dra. no fim do registro.
 
+## Áudio e emoji no Atendimento (07/12/2026)
+
+Pedido da equipe: ouvir os áudios dos clientes e gravar áudio pelo MANAGER ADV; depois, emoji no campo de resposta.
+Registro em `docs/ATENDIMENTO_AUDIO_2026-12-07.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui
+em diante:
+- Áudio de cliente só no armazenamento privado do caso (`case-documents`); a tela toca por URL assinada de 5 min,
+  gerada com o login de quem pede e só para arquivo da própria conversa. O webhook baixa o áudio na chegada.
+- Nota de voz da equipe sai pela mesma porta central do texto (`enviarComRegras`, UltraMsg `/messages/voice`, OGG/Opus
+  de 1 s a 10 min), pausa a Anne como qualquer envio humano e só vira "enviada" com o recibo do UltraMsg.
+- A Anne continua sem responder nem transcrever áudio. Emoji é texto comum (`emojis.ts`, `seletor-emoji.tsx`), sem
+  mudança no servidor nem dependência nova.
+- Status em 07/12/2026: testado localmente e na demo, enviado à `main` do GitHub (publicação, a pedido da equipe); não
+  testado com o WhatsApp real (lista do que conferir no fim do registro).
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
