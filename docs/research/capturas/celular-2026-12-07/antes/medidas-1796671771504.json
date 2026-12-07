@@ -1,0 +1,262 @@
+[
+  {
+    "rota": "C:/Program Files/Git/",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 4040,
+    "alturaMain": 3973,
+    "h1": "Boa tarde, Dra. Carolina Santos"
+  },
+  {
+    "rota": "/atendimento",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 812,
+    "alturaMain": 745,
+    "h1": "Atendimento"
+  },
+  {
+    "rota": "/producao",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 2073,
+    "alturaMain": 2006,
+    "h1": "Produção"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1109,
+    "alturaMain": 1042,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/auditoria",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 5950,
+    "alturaMain": 5883,
+    "h1": "Auditoria"
+  },
+  {
+    "rota": "/protocolo",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1997,
+    "alturaMain": 1930,
+    "h1": "Protocolo"
+  },
+  {
+    "rota": "/andamentos",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1601,
+    "alturaMain": 1534,
+    "h1": "Andamentos"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 812,
+    "alturaMain": 745,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1077,
+    "alturaMain": 1010,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1097,
+    "alturaMain": 1030,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/treinamento",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 1196,
+    "alturaMain": 1129,
+    "h1": "Treinamento de IA"
+  },
+  {
+    "rota": "/configuracoes",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 990,
+    "alturaMain": 923,
+    "h1": "Configurações"
+  },
+  {
+    "rota": "/integracoes",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 3825,
+    "alturaMain": 3758,
+    "h1": "Integrações"
+  },
+  {
+    "rota": "C:/Program Files/Git/",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 3490,
+    "alturaMain": 3423,
+    "h1": "Boa tarde, Dra. Carolina Santos"
+  },
+  {
+    "rota": "/atendimento",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Atendimento"
+  },
+  {
+    "rota": "/producao",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1855,
+    "alturaMain": 1788,
+    "h1": "Produção"
+  },
+  {
+    "rota": "/aprovacoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Aprovações"
+  },
+  {
+    "rota": "/auditoria",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 5380,
+    "alturaMain": 5313,
+    "h1": "Auditoria"
+  },
+  {
+    "rota": "/protocolo",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1781,
+    "alturaMain": 1714,
+    "h1": "Protocolo"
+  },
+  {
+    "rota": "/andamentos",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1515,
+    "alturaMain": 1448,
+    "h1": "Andamentos"
+  },
+  {
+    "rota": "/clientes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Clientes"
+  },
+  {
+    "rota": "/contencioso/processos",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Processos"
+  },
+  {
+    "rota": "/contencioso/andamentos",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Andamentos processuais"
+  },
+  {
+    "rota": "/treinamento",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1176,
+    "alturaMain": 1109,
+    "h1": "Treinamento de IA"
+  },
+  {
+    "rota": "/configuracoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 1024,
+    "alturaMain": 957,
+    "h1": "Configurações"
+  },
+  {
+    "rota": "/integracoes",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 3277,
+    "alturaMain": 3210,
+    "h1": "Integrações"
+  }
+]

@@ -24,7 +24,7 @@ export function PipelineSync({ caseId: _caseId, stage, syncs, onLancar, disabled
       <Button
         size="sm"
         variant="ghost"
-        className={`h-6 px-1 text-2xs ${syncs[i] === 'erro' ? 'text-destructive' : syncs[i] === 'sincronizado' ? 'text-success' : 'text-pending-foreground'}`}
+        className={`h-6 px-1 text-2xs pointer-coarse:min-h-8 ${syncs[i] === 'erro' ? 'text-destructive' : syncs[i] === 'sincronizado' ? 'text-success' : 'text-pending-foreground'}`}
         disabled={disabled || !onLancar || busy >= 0}
         title={disabled ? 'Seu perfil não permite esta ação' : !onLancar ? 'Registre pela tela de Atendimento' : 'Registra a etapa e cria o item "Lançar no ProJuris" para a equipe (escrita automática no ProJuris não autorizada)'}
         onClick={async () => {

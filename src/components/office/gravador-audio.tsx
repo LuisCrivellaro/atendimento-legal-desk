@@ -203,7 +203,7 @@ export function GravadorAudio({ nomeCliente, canalReal, desabilitado, aoEnviar, 
   };
 
   if (!ativo) {
-    return <Button type="button" size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Gravar mensagem de voz" title="Gravar mensagem de voz" disabled={desabilitado} onClick={() => void iniciar()}><Mic /></Button>;
+    return <Button type="button" size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Gravar mensagem de voz" title="Gravar mensagem de voz" disabled={desabilitado} onClick={() => void iniciar()}><Mic /></Button>;
   }
 
   const gravando = estado.fase === 'gravando' || estado.fase === 'pedindo';

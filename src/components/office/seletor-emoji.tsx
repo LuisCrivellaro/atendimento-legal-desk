@@ -125,7 +125,7 @@ export function SeletorEmoji({ campo, valor, aoMudar, desabilitado }: {
   return (
     <Popover open={aberto} onOpenChange={mudarAberto}>
       <PopoverTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Inserir emoji" title="Inserir emoji" disabled={desabilitado}><Smile /></Button>
+        <Button type="button" size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Inserir emoji" title="Inserir emoji" disabled={desabilitado}><Smile /></Button>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" collisionPadding={8} aria-label="Emojis" className="w-80 max-w-[92vw] p-0"
         onOpenAutoFocus={e => { e.preventDefault(); busca.current?.focus(); }}

@@ -61,7 +61,7 @@ export function VisaoGeralIntegracoes() {
           <ul className="divide-y border-b last:border-b-0">
             {linhas.filter(l => l.grupo === g).map(l => (
               <li key={l.id} className={cn('grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-2 @2xl:items-center @2xl:gap-x-4', colunas, l.estado === 'falha' && 'bg-destructive-soft/60')}>
-                <a href={`#${l.alvo}`} onClick={irPara(l.alvo)} className="min-w-0 rounded-sm text-sm font-medium text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{l.servico}</a>
+                <a href={`#${l.alvo}`} onClick={irPara(l.alvo)} className="min-w-0 rounded-sm text-sm font-medium pointer-coarse:-my-3 pointer-coarse:py-3 text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{l.servico}</a>
                 <span className="min-w-0 justify-self-end @2xl:justify-self-start" title={typeof l.rotulo === 'string' ? l.rotulo : undefined}><EstadoServico estado={l.estado} rotulo={l.rotulo} className="max-w-full" /></span>
                 <span className="col-span-2 min-w-0 break-words text-xs text-muted-foreground @2xl:col-span-1">{l.detalhe ?? (l.estado === 'carregando' ? 'Lendo o estado…' : '')}</span>
                 <span className="col-span-2 text-2xs tabular-nums text-muted-foreground @2xl:col-span-1 @2xl:text-right"><span className="@2xl:sr-only">Última verificação: </span>{l.em ? fmt(l.em) : '—'}</span>

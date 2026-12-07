@@ -113,7 +113,7 @@ export function AnneCabecalho() {
   const pausada = e.estado === 'pausada';
   return (
     <div role="group" aria-label="Anne, secretária digital"
-      className={cn('anne-controle inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] border sm:pl-3', a.podeControlar ? 'pl-1 pr-1' : 'pl-2.5 pr-3',
+      className={cn('anne-controle inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] border pointer-coarse:h-11 sm:pl-3', a.podeControlar ? 'pl-1 pr-1' : 'pl-2.5 pr-3',
         pausada ? 'border-warning-300 bg-warning-50 text-warning-900' : 'border-success-border bg-success-soft text-success-soft-foreground')}>
       {/* Celular: o botão (vermelho Pausar ou Retomar) já diz o estado; o ponto e o rótulo voltam do sm/md em diante. */}
       <span aria-hidden className={cn('anne-ponto size-2.5 shrink-0 rounded-full', a.podeControlar && 'hidden sm:block', pausada ? 'bg-warning-600' : 'bg-success is-ativa')} />

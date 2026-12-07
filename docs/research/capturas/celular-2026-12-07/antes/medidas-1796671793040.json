@@ -1,0 +1,22 @@
+[
+  {
+    "rota": "/",
+    "largura": 375,
+    "altura": 812,
+    "rolagemHorizontal": false,
+    "scrollWidth": 375,
+    "alturaDocumento": 4040,
+    "alturaMain": 3973,
+    "h1": "Boa tarde, Dra. Carolina Santos"
+  },
+  {
+    "rota": "/",
+    "largura": 768,
+    "altura": 1024,
+    "rolagemHorizontal": false,
+    "scrollWidth": 768,
+    "alturaDocumento": 3815,
+    "alturaMain": 3748,
+    "h1": "Boa tarde, Dra. Carolina Santos"
+  }
+]

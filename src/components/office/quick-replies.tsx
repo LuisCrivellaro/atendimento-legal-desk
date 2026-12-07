@@ -82,7 +82,7 @@ export function QuickReplyPanel({ open, onOpenChange, replies, c, onPick, onEdit
     <Popover open={open} onOpenChange={onOpenChange}>
       <Hint label="Mensagens prontas (ou digite /)">
         <PopoverTrigger asChild>
-          <Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Mensagens prontas">
+          <Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Mensagens prontas">
             <MessageSquareText />
           </Button>
         </PopoverTrigger>
@@ -114,7 +114,7 @@ export function QuickReplyPanel({ open, onOpenChange, replies, c, onPick, onEdit
                 <span className="mt-0.5 line-clamp-2 text-2xs leading-snug text-muted-foreground">{fillReply(r.texto, c)}</span>
               </button>
               <Hint label="Editar mensagem">
-                <Button size="icon" variant="ghost" className="mt-1.5 size-7 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Editar ${r.titulo}`} onClick={() => onEdit(r)}><Pencil className="size-3.5" /></Button>
+                <Button size="icon" variant="ghost" className="mt-1.5 size-7 shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 pointer-coarse:size-10" aria-label={`Editar ${r.titulo}`} onClick={() => onEdit(r)}><Pencil className="size-3.5" /></Button>
               </Hint>
             </div>
           ))}

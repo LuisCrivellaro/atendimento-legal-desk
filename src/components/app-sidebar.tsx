@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Building2, ChevronsUpDown, Keyboard, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { NAVEGACAO } from "@/components/navegacao";
@@ -70,6 +70,10 @@ export function AppSidebar({
   // No celular o menu abre por cima da tela; fecha ao escolher um destino.
   const { isMobile, setOpenMobile, state, openMobile } = useSidebar();
   const fecharNoCelular = () => isMobile && setOpenMobile(false);
+  // Qualquer troca de tela (link do conteúdo, busca rápida, voltar do aparelho) também fecha a gaveta do celular.
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [path, setOpenMobile]);
   const ativo = (url: string) => (url === "/" ? path === "/" : path === url || path.startsWith(`${url}/`));
   const grupos = NAVEGACAO.filter((g) => !g.restrito || podeContencioso);
 
@@ -154,7 +158,7 @@ export function AppSidebar({
                   const eAtivo = ativo(i.url);
                   return (
                     <SidebarMenuItem key={i.url} data-enter="" style={{ "--d": 120 + (gi * 3 + ii) * 40 } as CSSProperties}>
-                      <SidebarMenuButton asChild isActive={eAtivo} tooltip={n > 0 ? `${i.title} · ${descricao}` : i.title}>
+                      <SidebarMenuButton asChild isActive={eAtivo} tooltip={n > 0 ? `${i.title} · ${descricao}` : i.title} className="pointer-coarse:h-11">
                         <Link to={i.url} onClick={fecharNoCelular} aria-current={eAtivo ? "page" : undefined}>
                           <i.icon />
                           <span className="flex-1 truncate">{i.title}</span>

@@ -484,7 +484,8 @@
   --lista-w: 320px; --lista-min: 248px; --painel-w: 320px; --painel-min: 300px; --conversa-min: 420px;
   display:grid; grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min))) minmax(0,1fr);
   /* --faixa-anne-h: altura da faixa "Anne pausada" (anne-controle.tsx), só enquanto ela estiver pausada. */
-  height:calc(100svh - var(--header-h) - var(--faixa-anne-h, 0px)); overflow:hidden;
+  /* --altura-visivel: área visível acima do teclado no celular (atendimento.tsx); sem teclado, vale 100svh. */
+  height:calc(min(100svh, var(--altura-visivel, 100svh)) - var(--header-h) - var(--faixa-anne-h, 0px)); overflow:hidden;
 }
 .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:clamp(var(--lista-min), var(--lista-w), calc(100% - var(--conversa-min) - var(--painel-min))) minmax(0,1fr); }
 .attendance-conversation { display:grid; grid-template-columns:minmax(0,1fr); }
@@ -495,9 +496,9 @@
   .attendance-workspace { --lista-w: 248px; --lista-min: 232px; --painel-w: 284px; --painel-min: 284px; --conversa-min: 400px; }
 }
 @media (max-width:767px) {
-  .attendance-workspace, .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:minmax(0,1fr); grid-template-rows:210px minmax(0,1fr); }
+  .attendance-workspace, .attendance-workspace:has(.attendance-with-panel) { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .attendance-list { border-bottom:1px solid var(--border); }
-  /* Celular: busca, filtros e Canal e Agente numa linha só (o título some; a lista tem 210px). As etiquetas de filtro
+  /* Celular: busca, filtros e Canal e Agente numa linha só (o título some; o nome da tela fica na trilha do cabeçalho). As etiquetas de filtro
      ativo descem para a linha de baixo. */
   .attendance-list-topo { flex-direction:row; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:6px 12px; }
   .attendance-list h1 { display:none; }
@@ -507,6 +508,14 @@
   /* Sem conversa aberta no celular: a lista ocupa a tela toda (a tela neutra só aparece no computador). */
   .attendance-sem-conversa, .attendance-sem-conversa:has(.attendance-with-panel) { grid-template-rows:minmax(0,1fr); }
   .attendance-sem-conversa .attendance-vazio { display:none; }
+  /* Conversa aberta no celular (07/12/2026): lista e conversa viram telas separadas. A lista continua montada (busca,
+     filtros e posição guardados) e só os alertas globais ficam no topo, sempre à vista; a conversa ocupa o resto da
+     tela. Volta-se à lista pelo botão do cabeçalho da conversa ou pelo voltar do aparelho. */
+  .attendance-workspace:not(.attendance-sem-conversa) .attendance-list { overflow:hidden; }
+  .attendance-workspace:not(.attendance-sem-conversa) .attendance-list > :not(.attendance-alertas) { display:none; }
+  .attendance-workspace:not(.attendance-sem-conversa) .attendance-alertas > :last-child { border-bottom:0; }
+  .attendance-workspace:not(.attendance-sem-conversa):has(.attendance-alertas:empty) { grid-template-rows:minmax(0,1fr); }
+  .attendance-workspace:not(.attendance-sem-conversa) .attendance-list:has(> .attendance-alertas:empty) { display:none; }
 }
 
 /*
@@ -682,4 +691,32 @@
   .indicador:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -24px color-mix(in srgb, var(--sx-ink) 45%, transparent); }
   .indicador-valor { order: 2; font-size: 1.75rem; line-height: 1; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--foreground); }
   .indicador-rotulo { order: 1; font-size: var(--text-xs); line-height: 1.35; color: var(--muted-foreground); }
+}
+/* ── Celular e toque (07/12/2026, docs/CELULAR_2026-12-07.md) ─────────────────────────────────────────────────────
+   Só em tela de toque (pointer: coarse) ou abaixo de 768px; com mouse nada muda. Os tamanhos de toque dos componentes
+   base (botões, campos, abas, itens de menu) estão nos próprios componentes, com a variante pointer-coarse. */
+@media (pointer: coarse) {
+  /* Marca do toque no tom do sistema (o padrão do navegador é um cinza ou azul fora da paleta). */
+  html { -webkit-tap-highlight-color: color-mix(in srgb, var(--sx-accent) 14%, transparent); }
+  /* Campos de texto com 16px: abaixo disso o Safari do iPhone amplia a tela ao tocar no campo. Fora de camada para
+     valer sobre os utilitários de tamanho (text-sm) usados nos campos. */
+  input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=button], [type=submit], [type=reset], [type=image]), textarea, select { font-size: 16px; }
+  /* Botões redondos do Váltrio (menu, Sair): 44px. */
+  .sx-icon-btn { width: 44px; height: 44px; }
+  /* Seta de opções da mensagem: continua pequena no balão, sempre à vista, com área de toque de 44px. */
+  .zap-opcoes { position: relative; }
+  .zap-opcoes::after { content: ""; position: absolute; inset: -8px; }
+}
+@layer components {
+  @media (max-width: 767px) {
+    /* Tabelas largas rolam de lado dentro do próprio bloco (a página não). Uma sombra suave na borda mostra que há mais
+       colunas daquele lado; some quando a rolagem chega ao fim (fundo local x fundo fixo do contêiner). */
+    .overflow-x-auto:has(> .tabela-dados) {
+      background:
+        linear-gradient(to right, var(--card) 40%, transparent) left / 32px 100% no-repeat local,
+        linear-gradient(to left, var(--card) 40%, transparent) right / 32px 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--sx-ink) 16%, transparent), transparent) left / 12px 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--sx-ink) 16%, transparent), transparent) right / 12px 100% no-repeat scroll;
+    }
+  }
 }

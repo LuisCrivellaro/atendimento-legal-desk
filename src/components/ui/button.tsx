@@ -19,11 +19,13 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-9 px-3.5 py-2",
-        sm: "h-8 gap-1.5 rounded-sm px-2.5 text-xs",
-        lg: "h-10 rounded-md px-6",
-        icon: "h-9 w-9",
-        "icon-sm": "h-8 w-8 rounded-sm",
+        // Toque (celular e tablet): altura mínima de 40–44px; no mouse continuam 32–40px. Altura mínima, e não fixa, para
+        // o botão que cresce com o conteúdo (h-auto) não ficar cortado.
+        default: "h-9 px-3.5 py-2 pointer-coarse:min-h-11",
+        sm: "h-8 gap-1.5 rounded-sm px-2.5 text-xs pointer-coarse:min-h-10",
+        lg: "h-10 rounded-md px-6 pointer-coarse:min-h-11",
+        icon: "h-9 w-9 pointer-coarse:size-11",
+        "icon-sm": "h-8 w-8 rounded-sm pointer-coarse:size-10",
       },
     },
     defaultVariants: {

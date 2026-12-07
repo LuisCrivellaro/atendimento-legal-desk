@@ -3,6 +3,19 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 07/12/2026: MANAGER ADV no celular
+
+Pedido da Dra. Carolina. Só visual e layout; o desktop ficou igual. Testado na demonstração, **não publicado**, não
+testado num celular de verdade. Detalhes, medidas e limitações em `docs/CELULAR_2026-12-07.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Tocar em botões, campos, abas e menus | Alvos de 16–36px, pensados para o mouse | 40–44px na tela de toque; com mouse, nada muda |
+| Atendimento no celular | Lista numa faixa de 210px em cima e a conversa espremida embaixo; painel do cliente abria sozinho por cima | Lista e conversa em telas separadas, com "Voltar" e o voltar do aparelho; alertas sempre à vista; painel só pelo botão |
+| Teclado no celular | Cobria o campo de resposta no iPhone; tocar num campo ampliava a tela | Campo de resposta logo acima do teclado; campos com 16px, sem ampliação |
+| Tabelas largas no celular | Rolavam de lado sem nenhum sinal | Sombra na borda que ainda tem colunas |
+| Menu lateral no celular | Ficava aberto ao trocar de tela por um link do conteúdo | Fecha a cada troca de tela |
+
 ## 07/12/2026: editar e apagar mensagens enviadas pela equipe
 
 Pedido da equipe. Testado localmente e na demonstração, **não publicado**, não testado com o WhatsApp real. Detalhes

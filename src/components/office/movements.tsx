@@ -113,7 +113,7 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
                               size="sm"
                               variant="secondary"
                               title="Marcar como lida"
-                              className="h-6 rounded-md border border-pending-border bg-pending px-2 text-2xs text-pending-foreground hover:bg-warning-200"
+                              className="h-6 rounded-md border border-pending-border bg-pending px-2 text-2xs text-pending-foreground hover:bg-warning-200 pointer-coarse:min-h-8"
                               onClick={() => action('Marcar andamento como lido', () => update(m.id, { nova: false }))}
                             >
                               Nova

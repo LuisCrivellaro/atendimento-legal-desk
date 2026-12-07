@@ -128,7 +128,7 @@ export function ResumoDoDia({
           disabled={atualizando}
           aria-label="Atualizar painel"
           title="Atualizar painel"
-          className="ml-auto grid size-8 cursor-pointer place-items-center rounded-lg border border-white/20 bg-white/5 text-white transition-colors duration-[var(--motion-quick)] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-60"
+          className="ml-auto grid size-8 cursor-pointer place-items-center rounded-lg border border-white/20 pointer-coarse:size-11 bg-white/5 text-white transition-colors duration-[var(--motion-quick)] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RefreshCw aria-hidden className={cn('size-4', atualizando && 'animate-spin')} />
         </button>

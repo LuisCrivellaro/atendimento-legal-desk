@@ -1,0 +1,22 @@
+[
+  {
+    "rota": "/andamentos",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 991,
+    "alturaMain": 924,
+    "h1": "Andamentos"
+  },
+  {
+    "rota": "/integracoes",
+    "largura": 1440,
+    "altura": 900,
+    "rolagemHorizontal": false,
+    "scrollWidth": 1440,
+    "alturaDocumento": 1994,
+    "alturaMain": 1927,
+    "h1": "Integrações"
+  }
+]

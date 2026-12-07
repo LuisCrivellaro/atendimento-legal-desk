@@ -364,6 +364,28 @@ na demonstração em 1366×768, 768×1024 e 375×812, com a Anne ativa e pausada
 | Integrações → Automações críticas | ✅ mesmos dados e ações; com a Anne pausada mostra selo "Pausadas com a Anne", aviso no topo e "não sai: Anne pausada" nas consultas do dia (antes dizia que a Anne "não afeta estas automações") |
 | Teste do painel, envio manual do relatório corrigido | ✅ continuam com a Anne pausada (ação de quem clica) |
 
+## Celular (07/12/2026, `CELULAR_2026-12-07.md`)
+
+Pedido da Dra. para usar o sistema pelo celular. Só visual e layout. Conferido na demonstração local a 375×812,
+360×780 e 768×1024 com toque emulado e a 1440×900 e 1280×800 com mouse. Resultado: **nenhum ❌**.
+
+| Item | Depois |
+|---|---|
+| As 13 telas com menu (Painel, Atendimento, Produção, Aprovações, Auditoria, Protocolo, Andamentos, Clientes, Processos, Andamentos processuais, Treinamento, Configurações, Integrações) | ✅ mesmas seções, ações e textos; sem rolagem horizontal nem texto abaixo de 12px em nenhum tamanho medido |
+| Desktop (mouse) | ✅ igual: mesma altura de página e mesmos controles em todas as telas a 1440×900 e 1280×800 |
+| Botões, campos, seletores, abas, itens de menu, "Fechar" de diálogo e gaveta, interruptores e caixas de seleção | ✅ mesmos; no toque, maiores (40–44px) |
+| Menu lateral (gaveta no celular) | ✅ mesmos itens; (novo) fecha sozinho a cada troca de tela |
+| Busca rápida, paleta Ctrl/⌘+K, "Novo caso", controle da Anne | ✅ iguais; cabem a 360px |
+| Diálogos e confirmações | ✅ mesmos textos e botões; no celular com margem e rolagem interna |
+| Tabelas largas (Painel → Lista, Auditoria, Contencioso) | ✅ mesmas colunas, rolando de lado dentro do bloco; (novo) sombra na borda que ainda tem colunas |
+| Atendimento: lista única, busca, filtros, Canal e Agente | ✅ iguais; no celular ocupam a tela quando nenhuma conversa está aberta |
+| Atendimento: alerta de automações críticas e de pausa da IA | ✅ sempre à vista; no celular com conversa aberta, no topo, acima dela |
+| Atendimento: conversa (cabeçalho, modos, Trato feito, Próxima, avisos, mensagens, compositor, voz, emoji) | ⚠️ no celular a conversa ocupa a tela e a lista fica atrás dela: (novo) "Voltar para a lista de conversas" no cabeçalho e voltar do aparelho, com a lista na mesma posição. Computador e tablet iguais |
+| Atendimento: painel do cliente | ⚠️ no celular abre só pelo botão de detalhes (antes também abria sozinho ao entrar na conversa); mesma gaveta, mesmo conteúdo |
+| Atendimento: menu da mensagem (Editar, Apagar para mim, Apagar para todos) | ✅ mesmo menu e mesmas regras; no toque a seta fica sempre à vista, com área de 44px |
+| Atendimento: lápis de editar mensagem pronta | ✅ antes invisível no toque (só com o mouse por cima); agora à vista |
+| Regras, permissões, textos oficiais, envio, Anne, servidor | ✅ nenhum arquivo de servidor ou de regra alterado |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

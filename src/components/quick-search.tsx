@@ -65,7 +65,7 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="sx-search size-10 flex-none justify-center px-0 lg:h-[42px] lg:w-full lg:max-w-[440px] lg:flex-1 lg:justify-start lg:px-3"
+        className="sx-search size-10 flex-none justify-center px-0 max-lg:pointer-coarse:size-11 lg:h-[42px] lg:w-full lg:max-w-[440px] lg:flex-1 lg:justify-start lg:px-3"
         aria-label="Abrir busca rápida"
         aria-keyshortcuts={noAtendimento ? undefined : 'Control+K Meta+K'}
       >

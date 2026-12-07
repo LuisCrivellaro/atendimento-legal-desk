@@ -25,7 +25,7 @@ export function AgendaRapida({ c, onInsert, onOffer, disabled }: { c: Conversa; 
   const inserir = () => { onInsert(sel.map(s => `• ${formatarHorarioCliente(s)}`).join('\n')); setSel([]); setOpen(false); };
   const label = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: '2-digit' }).format(new Date(`${dia}T12:00:00Z`));
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Consultar horários da agenda" title="Consultar horários da agenda" disabled={disabled}><CalendarClock /></Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Consultar horários da agenda" title="Consultar horários da agenda" disabled={disabled}><CalendarClock /></Button></PopoverTrigger>
     <PopoverContent align="start" side="top" className="w-80 max-w-[92vw] p-0">
       <div className="space-y-2 border-b px-3 py-2">
         <p className="section-title">Escolher horários</p>

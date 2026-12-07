@@ -93,7 +93,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      // interactive-widget: no Android a página encolhe com o teclado (o campo de resposta do Atendimento fica acima dele).
+      { name: "viewport", content: "width=device-width, initial-scale=1, interactive-widget=resizes-content" },
       { title: "Manager ADV" },
       { name: "description", content: "Sistema interno de operação jurídica do escritório CS Lawyers | Advocacia." },
       { name: "theme-color", content: "#062C30" }, // = --turquoise-950 (menu lateral)

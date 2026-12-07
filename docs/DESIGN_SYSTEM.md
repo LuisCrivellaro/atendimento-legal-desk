@@ -36,6 +36,8 @@ As classes do Váltrio foram portadas com o prefixo original `sx-` para `src/sty
 | Painel (`dashboard.tsx` + `assessor.tsx`) | Resumo do dia (`.sx-hello`), filtro por etapa (`.sx-chips` com `usePilula`), quatro indicadores (`.sx-kpis`), Fila de trabalho em abas Quadro (`.sx-board`) / Lista / Prazos (`.sx-deadlines`), Carteira de casos; lateral com Hoje no escritório, Agenda (`.sx-agenda`), Atividade (`.sx-live`/`.sx-feed`) e Casos por etapa (`.sx-stage-bar`). Quadro, indicadores e gráficos respondem à largura da coluna (`container: principal`), não à da janela |
 | Atendimento | Lista, conversa e painel do cliente em três cartões com borda e raio de 20px, 16px entre eles (8px no celular); item aberto em `--sx-tint` com faixa de 3px em `--sx-accent`; conversa no formato do WhatsApp mantida |
 | Movimento | Entradas de 400–600ms com `--ease-out` (`data-enter`, `sx-card-in`), pílulas em 500ms; tudo vai ao estado final com `prefers-reduced-motion` |
+| Toque (07/12/2026, `CELULAR_2026-12-07.md`) | Só com `pointer-coarse:` (tela de toque); com mouse nada muda. Botões e campos com altura mínima de 44px (`sm` e `icon-sm` 40px), itens de menu e de lista de seleção com 44px, abas com 40px, "Fechar" de diálogo e gaveta com 44px; `Switch` e `Checkbox` com área de toque ampliada por pseudo-elemento; campos de texto com 16px (o Safari do iPhone não amplia a tela). Altura mínima, e não fixa, para o botão `h-auto` crescer com o conteúdo. Diálogos com 12px de margem e altura máxima da tela. Tabelas largas no celular rolam dentro do bloco com sombra na borda que ainda tem colunas |
+| Atendimento no celular (abaixo de 768px) | Lista e conversa em telas separadas: a conversa aberta ocupa a tela, com "Voltar para a lista de conversas" no cabeçalho e `?conversa=` no histórico (voltar do aparelho); alertas globais no topo, sempre à vista; painel do cliente só pelo botão de detalhes, em gaveta; altura segue a área acima do teclado (`--altura-visivel`) |
 
 ## Princípios aplicados
 
@@ -244,4 +246,4 @@ visível (`src/router.tsx`; no primeiro carregamento e em aba em segundo plano a
 
 Contraste conferido para todos os pares acima (cálculo WCAG 2.x). Foco visível em todos os controles. Contadores do
 menu têm texto para leitor de tela no próprio link. Rolagem e seleção de texto no tom do sistema. Alvos de clique de
-32px ou mais.
+32px ou mais com mouse; na tela de toque, 40–44px nos controles base (07/12/2026).

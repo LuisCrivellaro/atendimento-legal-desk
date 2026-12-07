@@ -1,9 +1,10 @@
 // Captura de telas da demonstração local (http://localhost:8090, dados fictícios) com o Chrome ou o Edge instalados,
 // sem modo visível e com perfil temporário próprio (Chrome DevTools Protocol; nenhuma dependência nova).
 // Antes: abrir a demonstração (configuração "demo-navegador" de .claude/launch.json).
-// Uso: node tools/demo-navegador/capturar-telas.mjs <pastaSaida> <LxA[,LxA..]> <rota[,rota..]> [--full] [--acao=<js>] [--sufixo=<txt>]
+// Uso: node tools/demo-navegador/capturar-telas.mjs <pastaSaida> <LxA[,LxA..]> <rota[,rota..]> [--full] [--acao=<js>] [--sufixo=<txt>] [--toque]
 //   --full   aumenta a altura da janela até caber a página inteira (até 6000px)
 //   --acao   JavaScript rodado na página depois de abrir a rota (ex.: clicar numa conversa)
+//   --toque  abaixo de 1024px emula tela de toque (pointer: coarse, hover: none), como num celular ou tablet
 // Grava um PNG por rota e tamanho e um JSON com medidas (rolagem horizontal, altura do documento, h1).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { join } from "node:path";
 
 const [, , saida, tamanhosArg, rotasArg, ...resto] = process.argv;
 const full = resto.includes("--full");
+const toque = resto.includes("--toque");
 const acaoArg = resto.find((a) => a.startsWith("--acao="));
 const acao = acaoArg ? acaoArg.slice(7) : null;
 const sufixoArg = resto.find((a) => a.startsWith("--sufixo="));
@@ -94,6 +96,9 @@ const relatorio = [];
 for (const [w, h] of tamanhos) {
   const mobile = w < 768;
   await s("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+  const tocar = toque && w < 1024;
+  await s("Emulation.setTouchEmulationEnabled", { enabled: tocar, maxTouchPoints: tocar ? 5 : 1 });
+  await s("Emulation.setEmulatedMedia", { features: [{ name: "pointer", value: tocar ? "coarse" : "fine" }, { name: "hover", value: tocar ? "none" : "hover" }] });
   for (const rota of rotas) {
     // A demo usa histórico em memória: abre na raiz e navega pelo link do menu.
     await ir(`${BASE}/`, 800);

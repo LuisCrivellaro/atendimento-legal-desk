@@ -62,8 +62,8 @@ const SheetContent = React.forwardRef<
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
-      {/* Área de clique de 32px (antes ~16px, só o ícone). */}
-      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-8 cursor-pointer place-items-center rounded-md opacity-70 ring-offset-background transition-[opacity,background-color] duration-150 hover:bg-[var(--sx-tint)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
+      {/* Área de clique de 32px (antes ~16px, só o ícone); 44px no toque. */}
+      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-8 cursor-pointer pointer-coarse:right-1.5 pointer-coarse:top-1.5 pointer-coarse:size-11 place-items-center rounded-md opacity-70 ring-offset-background transition-[opacity,background-color] duration-150 hover:bg-[var(--sx-tint)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
         <X className="h-4 w-4" />
         <span className="sr-only">Fechar</span>
       </SheetPrimitive.Close>

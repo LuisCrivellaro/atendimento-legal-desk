@@ -21,7 +21,7 @@ import { useCalendarQuickReply } from '@/hooks/use-calendar-quick-reply';
 import { pastaCliente, tratoFeitoOficial, comDocumentosBase, avisoProducao, DOCUMENTOS_CONTRATO } from '@/lib/atendimento/trato-feito';
 import { lerBiblioteca } from '@/lib/atendimento/biblioteca/renderizar';
 import { nomeVerificado } from '@/lib/atendimento/biblioteca/selecao';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { enfileirarEnvio, reenviarMensagem, resolverPendentes, usePendentes, type ResultadoEnvioEquipe } from '@/lib/atendimento/fila-envio';
 import { buscarNaConversa, comPendentes, pendentesResolvidos, type MensagemPendente } from '@/lib/atendimento/sincronizacao';
@@ -30,7 +30,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { consultaCasos, salvarCaso } from '@/lib/casos';
 import { createClientCase } from '@/lib/clients.functions';
 import { toast } from 'sonner';
-import { Search, Paperclip, Send, Video, Sparkles, Loader2, Zap, ListChecks, ArrowRight, X, MoreHorizontal, ChevronDown, ShieldAlert, Settings2, ListFilter, MessageSquare, PanelRight, PanelRightClose, AlertTriangle, PauseCircle, Banknote, CheckCircle2, Check, Signpost, CalendarCheck } from 'lucide-react';
+import { ArrowLeft, Search, Paperclip, Send, Video, Sparkles, Loader2, Zap, ListChecks, ArrowRight, X, MoreHorizontal, ChevronDown, ShieldAlert, Settings2, ListFilter, MessageSquare, PanelRight, PanelRightClose, AlertTriangle, PauseCircle, Banknote, CheckCircle2, Check, Signpost, CalendarCheck } from 'lucide-react';
 import { AlcaLargura } from '@/components/ui/resizable';
 import { modoEfetivo } from '@/lib/atendimento/secretaria/modos';
 import { Input } from '@/components/ui/input';
@@ -107,6 +107,8 @@ const guardarPreferencia=(chave:string,valor:string)=>{try{window.localStorage.s
 // Largura escolhida para a lista e o painel do cliente (alça de redimensionar); vazio = padrão do styles.css.
 const LARGURAS={lista:{chave:'atendimento-largura-lista',variavel:'--lista-w'},painel:{chave:'atendimento-largura-painel',variavel:'--painel-w'}} as const;
 const larguraGuardada=(chave:string)=>{const n=Number(lerPreferencia(chave));return Number.isFinite(n)&&n>0?n:null;};
+// Celular: lista e conversa em telas separadas (mesma quebra do styles.css e do useIsMobile).
+const noCelular=()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 767px)').matches;
 // Popover, menu, seleção ou janela abertos: o Esc é deles antes de fechar a conversa.
 const SOBREPOSICAO_ABERTA='[role="dialog"],[role="alertdialog"],[role="menu"][data-state="open"],[role="listbox"][data-state="open"],[data-radix-popper-content-wrapper]';
 // Etiqueta "Atendimento inicial" na linha da conversa (contato-anne.ts): mesmo desenho das etiquetas AC/RT.
@@ -191,9 +193,20 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  const {conversa:conversaLink,fila:filaLink}=Route.useSearch();
  const [list,setList]=useState(inicial);const listRef=useRef(inicial);const [selId,setSelId]=useState(conversaLink??'');const [respFilter,setRespFilter]=useState(filaLink==='advogado'?'advogado':'todos');const [stageFilter,setStageFilter]=useState('todas');const [labelFilter,setLabelFilter]=useState('todas');const [search,setSearch]=useState('');const [limite,setLimite]=useState(50);const qc=useQueryClient();
  useEffect(()=>{setLimite(50);},[respFilter,stageFilter,labelFilter,search]);
+ // Celular (abaixo de 768px): lista e conversa são telas separadas. Abrir uma conversa cria uma entrada no histórico
+ // (?conversa=), então o voltar do aparelho e o botão Voltar do cabeçalho da conversa levam de volta à lista, na mesma
+ // posição de rolagem. No computador e no tablet nada disso roda: lista e conversa continuam lado a lado.
+ const navegar=Route.useNavigate();const roteador=useRouter();const empilhou=useRef(false);const selRef=useRef(selId);selRef.current=selId;
+ const listaRolagem=useRef<HTMLDivElement>(null);const rolagemLista=useRef(0);
+ const fecharConversa=useCallback(()=>{if(noCelular()&&empilhou.current){empilhou.current=false;roteador.history.back();return;}setSelId('');if(noCelular())void navegar({search:s=>(s.fila?{fila:s.fila}:{}),replace:true});},[navegar,roteador]);
+ const fecharRef=useRef(fecharConversa);fecharRef.current=fecharConversa;
  // Links internos (?conversa=, ?fila=advogado) com a tela já aberta, como os da auditoria da fila do Fernando: antes só
  // mudavam a URL. Trocar de conversa remonta o painel e fecha o diálogo de onde o link veio.
  useEffect(()=>{if(conversaLink)setSelId(conversaLink);},[conversaLink]);
+ // Voltar do aparelho no celular: a URL perde ?conversa= e a tela volta para a lista.
+ const linkAntes=useRef(conversaLink);
+ useEffect(()=>{if(linkAntes.current&&!conversaLink&&noCelular()){empilhou.current=false;setSelId('');}linkAntes.current=conversaLink;},[conversaLink]);
+ useLayoutEffect(()=>{if(!selId&&noCelular()&&listaRolagem.current)listaRolagem.current.scrollTop=rolagemLista.current;},[selId]);
  useEffect(()=>{if(filaLink==='advogado')setRespFilter('advogado');},[filaLink]);
  useEffect(()=>{setList(inicial);listRef.current=inicial;},[inicial]);const selected=list.find(c=>c.id===selId);const queue=useMemo(()=>replyQueue(list),[list]);
  // Fila do advogado responsável: pendências aguardando ou em atendimento, da mais antiga para a mais recente.
@@ -202,7 +215,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  // Salvar aplica no cache só a conversa salva (antes: recarregava todas as conversas, o painel e as aprovações de todos os casos).
  const save=async(next:Conversa,baseline?:Conversa)=>{const previous=baseline??listRef.current.find(c=>c.id===next.id);if(!previous)return;const t0=performance.now();const salvo=await salvarCaso(previous,next);aplicarNoCache(qc,salvo);registrarMedida('salvar.conversa',performance.now()-t0);const cadastro=(['nome','cpf','telefone','email','etapa','etapaPipeline','contrato','consultaAgendada','retornoAgendado'] as const).some(k=>previous[k]!==next[k])||JSON.stringify(previous.documentos)!==JSON.stringify(next.documentos);await Promise.all([...(mudouMaterial(previous,next)?[relerAprovacao(qc,next.id)]:[]),...(cadastro?[qc.invalidateQueries({queryKey:['clients-directory']}),qc.invalidateQueries({queryKey:['dashboard']})]:[])]);};
  // Lida: aparece na hora (cache) e grava em segundo plano; abrir a conversa nunca espera o banco.
- const open=(c:Conversa)=>{setSelId(c.id);if(unread(c)){const lido={...c,lidoAte:ultimaRecebida(c)};alterarNoCache(qc,c.id,x=>({...x,lidoAte:lido.lidoAte}));void save(lido,c).catch(()=>{void recarregarConversa(qc,c.id).catch(()=>{});toast.error('Não foi possível marcar a conversa como lida.');});}};
+ const open=(c:Conversa)=>{if(noCelular()){const novo=!selRef.current;if(novo&&listaRolagem.current)rolagemLista.current=listaRolagem.current.scrollTop;void navegar({search:s=>({...s,conversa:c.id}),replace:!novo});if(novo)empilhou.current=true;}setSelId(c.id);if(unread(c)){const lido={...c,lidoAte:ultimaRecebida(c)};alterarNoCache(qc,c.id,x=>({...x,lidoAte:lido.lidoAte}));void save(lido,c).catch(()=>{void recarregarConversa(qc,c.id).catch(()=>{});toast.error('Não foi possível marcar a conversa como lida.');});}};
  // Busca adiada (digitar não trava a lista) e filtros calculados só quando algo muda; a lista já vem ordenada do cache.
  const busca=useDeferredValue(search);const [minuto,setMinuto]=useState(0);useEffect(()=>{const t=setInterval(()=>setMinuto(m=>m+1),60000);return()=>clearInterval(t);},[]);
  // Lista única, como no WhatsApp Business Web: todas as conversas pela última mensagem (a mais recente no topo; a
@@ -216,12 +229,15 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  // Atalhos: Ctrl+K busca; Alt+↓/Alt+↑ próxima/anterior conversa da lista; Esc fecha a conversa só depois do resto:
  // popover, menu ou janela aberta fecham primeiro, a busca com texto é limpa primeiro e campo com texto não fecha nada.
  const buscaRef=useRef<HTMLInputElement>(null);const atalhos=useRef({visible,selId});atalhos.current={visible,selId};
- useEffect(()=>{const tecla=(e:KeyboardEvent)=>{const alvo=e.target as HTMLElement|null;const campo=!!alvo&&(alvo.tagName==='INPUT'||alvo.tagName==='TEXTAREA'||alvo.isContentEditable);if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();buscaRef.current?.focus();buscaRef.current?.select();return;}if(e.altKey&&(e.key==='ArrowDown'||e.key==='ArrowUp')){const {visible:v,selId:s}=atalhos.current;if(!v.length)return;e.preventDefault();const i=v.findIndex(c=>c.id===s);const prox=v[e.key==='ArrowDown'?Math.min(v.length-1,i+1):Math.max(0,i<0?0:i-1)];if(prox){openRef.current(prox);requestAnimationFrame(()=>document.querySelector(`[data-conversa="${prox.id}"]`)?.scrollIntoView({block:'nearest'}));}return;}if(e.key==='Escape'&&!e.defaultPrevented&&atalhos.current.selId){const comTexto=campo&&!!(alvo?.isContentEditable?alvo.textContent?.trim():(alvo as HTMLInputElement|null)?.value);if(!comTexto&&!document.querySelector(SOBREPOSICAO_ABERTA))setSelId('');}};window.addEventListener('keydown',tecla);return()=>window.removeEventListener('keydown',tecla);},[]);
+ useEffect(()=>{const tecla=(e:KeyboardEvent)=>{const alvo=e.target as HTMLElement|null;const campo=!!alvo&&(alvo.tagName==='INPUT'||alvo.tagName==='TEXTAREA'||alvo.isContentEditable);if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();buscaRef.current?.focus();buscaRef.current?.select();return;}if(e.altKey&&(e.key==='ArrowDown'||e.key==='ArrowUp')){const {visible:v,selId:s}=atalhos.current;if(!v.length)return;e.preventDefault();const i=v.findIndex(c=>c.id===s);const prox=v[e.key==='ArrowDown'?Math.min(v.length-1,i+1):Math.max(0,i<0?0:i-1)];if(prox){openRef.current(prox);requestAnimationFrame(()=>document.querySelector(`[data-conversa="${prox.id}"]`)?.scrollIntoView({block:'nearest'}));}return;}if(e.key==='Escape'&&!e.defaultPrevented&&atalhos.current.selId){const comTexto=campo&&!!(alvo?.isContentEditable?alvo.textContent?.trim():(alvo as HTMLInputElement|null)?.value);if(!comTexto&&!document.querySelector(SOBREPOSICAO_ABERTA))fecharRef.current();}};window.addEventListener('keydown',tecla);return()=>window.removeEventListener('keydown',tecla);},[]);
  const createCase=useServerFn(createClientCase);const [creating,setCreating]=useState(false);const phoneDigits=search.replace(/\D/g,'');const isPhone=phoneDigits.length>=10&&phoneDigits.length<=13&&!/[a-zA-Z]/.test(search);const phoneExists=list.some(c=>(c.telefone??'').replace(/\D/g,'').endsWith(phoneDigits.slice(-10)));
  const startChat=()=>{setCreating(true);void executar('Iniciar nova conversa',async()=>{try{const r=await createCase({data:{name:'Novo contato',cpf:'',rg:'',phone:search.trim(),email:'',address:'',caseTitle:'Atendimento iniciado pelo telefone',petitionNumber:'',stage:'inicial'}});await recarregarConversa(qc,r.id);setRespFilter('todos');setStageFilter('todas');setLabelFilter('todas');setSearch('');setSelId(r.id);}finally{setCreating(false);}});};
  // Larguras da lista e do painel do cliente: a alça aplica direto na grade (sem redesenhar a conversa a cada pixel) e
  // guarda a escolha ao soltar; sem escolha guardada valem os padrões do styles.css.
  const workspaceRef=useRef<HTMLDivElement>(null);const listaRef=useRef<HTMLElement>(null);
+ // Teclado no celular: no iPhone o teclado cobre a página sem mudar 100svh. Na tela de toque a altura do Atendimento
+ // segue a área visível (visualViewport) para o campo de resposta ficar logo acima do teclado; com zoom de pinça, não.
+ useEffect(()=>{const vv=window.visualViewport;const el=workspaceRef.current;if(!vv||!el)return;const toque=window.matchMedia('(pointer: coarse)');const aplicar=()=>{if(toque.matches&&Math.abs(vv.scale-1)<0.01)el.style.setProperty('--altura-visivel',`${Math.round(vv.height)}px`);else el.style.removeProperty('--altura-visivel');};aplicar();vv.addEventListener('resize',aplicar);return()=>vv.removeEventListener('resize',aplicar);},[]);
  useLayoutEffect(()=>{const el=workspaceRef.current;if(!el)return;for(const l of Object.values(LARGURAS)){const n=larguraGuardada(l.chave);if(n)el.style.setProperty(l.variavel,`${n}px`);}},[]);
  const ajustarLargura=useCallback((qual:keyof typeof LARGURAS,px:number|null,final:boolean)=>{const el=workspaceRef.current;const l=LARGURAS[qual];if(el){if(px===null)el.style.removeProperty(l.variavel);else el.style.setProperty(l.variavel,`${px}px`);}if(final)guardarPreferencia(l.chave,px===null?'':String(px));},[]);
  const larguraLista=useCallback((px:number|null,final:boolean)=>ajustarLargura('lista',px,final),[ajustarLargura]);const larguraPainel=useCallback((px:number|null,final:boolean)=>ajustarLargura('painel',px,final),[ajustarLargura]);
@@ -275,7 +291,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
         <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
         <Input ref={buscaRef} type="search" name="busca-conversas" autoComplete="off" aria-label="Buscar conversa ou mensagem" aria-keyshortcuts="Control+K" title="Buscar por nome, telefone, CPF ou trecho de mensagem (Ctrl+K)" className={cn('h-9 pl-8 text-sm md:text-sm [&::-webkit-search-cancel-button]:hidden',search?'pr-9':'pr-2 min-[1200px]:pr-16')} placeholder="Nome, telefone, CPF…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&search){e.preventDefault();setSearch('');}}}/>
         {search
-         ?<Button size="icon" variant="ghost" className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Limpar busca" onClick={()=>{setSearch('');buscaRef.current?.focus();}}><X/></Button>
+         ?<Button size="icon" variant="ghost" className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground pointer-coarse:size-9" aria-label="Limpar busca" onClick={()=>{setSearch('');buscaRef.current?.focus();}}><X/></Button>
          :<span aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 min-[1200px]:flex"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>}
        </div>
       </div>
@@ -292,15 +308,15 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
       )}
      </div>
      {/* Alertas globais: sempre à vista, na largura da lista, acima das conversas. */}
-     <AlertaMonitorParado/><AlertaPausaIA/>
-     <div className="min-h-0 flex-1 overflow-y-auto" onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<200)setLimite(n=>Math.min(n+50,visible.length));}}>
+     <div className="attendance-alertas shrink-0"><AlertaMonitorParado/><AlertaPausaIA/></div>
+     <div ref={listaRolagem} className="min-h-0 flex-1 overflow-y-auto" onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<200)setLimite(n=>Math.min(n+50,visible.length));}}>
       {visible.length>0&&<div className="flex flex-col gap-0.5 p-2">{visible.slice(0,limite).map(c=><ItemConversa key={c.id} c={c} nome={nomeVisivel(c)} foto={agenda?.contatos[chaveNomeContato(c.telefone)]?.foto||undefined} selecionada={c.id===selId} userId={user.id} trecho={trechos.get(c.id)} minuto={minuto} onOpen={abrir}/>)}</div>}
       {!visible.length&&<p className="px-4 py-8 text-center text-sm text-muted-foreground">{busca.trim()?'Nenhuma conversa encontrada.':filtrosAtivos?'Nenhuma conversa com esses filtros.':'Nenhuma conversa ainda.'}</p>}
      </div>
      <AlcaLargura alvo={listaRef} lado="direita" min={232} max={440} onMudar={larguraLista} aria-label="Ajustar largura da lista de conversas" aria-controls="atendimento-lista" className="max-md:hidden"/>
     </aside>
     {selected
-     ?<Chat key={selected.id} c={selected} nomeExibicao={nomeVisivel(selected)} conversas={list} save={save} onLarguraPainel={larguraPainel} next={()=>{const next=queue.find(c=>c.id!==selected.id);if(next)open(next);else setSelId('');}}/>
+     ?<Chat key={selected.id} c={selected} nomeExibicao={nomeVisivel(selected)} conversas={list} save={save} onLarguraPainel={larguraPainel} onVoltar={fecharConversa} next={()=>{const next=queue.find(c=>c.id!==selected.id);if(next)open(next);else setSelId('');}}/>
      :<section aria-label="Nenhuma conversa selecionada" className="attendance-vazio flex min-h-0 flex-col items-center justify-center gap-3 bg-surface-subtle p-8 text-center">
        <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full border bg-card text-muted-foreground"><MessageSquare className="size-5"/></span>
        <p className="text-md font-medium text-foreground">Selecione uma conversa para começar</p>
@@ -311,13 +327,14 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
   </ProvedorDicas>
  );
 }
-function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;nomeExibicao:string;conversas:Conversa[];save:(c:Conversa,baseline?:Conversa)=>Promise<void>;next:()=>void;onLarguraPainel:(px:number|null,final:boolean)=>void}){
+function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel,onVoltar}:{c:Conversa;nomeExibicao:string;conversas:Conversa[];save:(c:Conversa,baseline?:Conversa)=>Promise<void>;next:()=>void;onLarguraPainel:(px:number|null,final:boolean)=>void;/** Celular: volta para a lista de conversas. */onVoltar:()=>void}){
  const confirmarPagamento=useServerFn(confirmarPagamentoFunil);const controleAna=useServerFn(controlarAnaConversa);const controlar=async(estado:'ativa'|'humana'|'pausada')=>{await executar('Controle da Anne',async()=>{await controleAna({data:{conversaId:c.id,estado}});await recarregarConversa(qc,c.id);});};
  const apagar=useServerFn(apagarMensagemAgente);const [excluir,setExcluir]=useState<{m:Mensagem;paraTodos:boolean}|null>(null);const [apagando,setApagando]=useState(false);
  const o=useOffice();const {user}=AuthRoute.useRouteContext();const [text,setText]=useState('');const [action,setAction]=useState<AttendanceAction|null>(null);const [suggestion,setSuggestion]=useState(c.iaRetida??'');const [alerts,setAlerts]=useState<string[]>(c.iaRetida?['Tema proibido']:[]);const [busy,setBusy]=useState(false);const [summary,setSummary]=useState('');const [showQuick,setShowQuick]=useState(false);const [panelOpen,setPanelOpen]=useState(false);const [painelLargo,setPainelLargo]=useState(()=>lerPreferencia('atendimento-painel-detalhes')!=='oculto');const [narrow,setNarrow]=useState(false);const [panelTab,setPanelTab]=useState('cliente');const [automationsOpen,setAutomationsOpen]=useState(false);const [expandedSuggestion,setExpandedSuggestion]=useState(false);
  // Painel de detalhes: a partir de 1024px é a terceira coluna (mostrar/ocultar pelo cabeçalho, escolha guardada); abaixo
- // disso é uma gaveta que só abre sozinha se o usuário não a fechou da última vez.
- useEffect(()=>{const media=window.matchMedia('(max-width: 1023px)');setPanelOpen(media.matches&&lerPreferencia('manager-adv-attendance-panel')!=='closed');const update=()=>setNarrow(media.matches);update();media.addEventListener('change',update);return()=>media.removeEventListener('change',update);},[]);
+ // disso é uma gaveta que só abre sozinha se o usuário não a fechou da última vez. No celular ela nunca abre sozinha:
+ // a conversa ocupa a tela e a gaveta abre pelo botão de detalhes do cabeçalho.
+ useEffect(()=>{const media=window.matchMedia('(max-width: 1023px)');setPanelOpen(media.matches&&!noCelular()&&lerPreferencia('manager-adv-attendance-panel')!=='closed');const update=()=>setNarrow(media.matches);update();media.addEventListener('change',update);return()=>media.removeEventListener('change',update);},[]);
  const [quickIndex,setQuickIndex]=useState(0);const [showMore,setShowMore]=useState(false);const [checklistWarning,setChecklistWarning]=useState(false);const [statusConfirm,setStatusConfirm]=useState(false);const file=useRef<HTMLInputElement>(null);const ai=useServerFn(atendimentoAI);const analyze=useServerFn(analisarAnexoSalvo);const qc=useQueryClient();const lastAI=useRef('');const jobsBusy=useRef(false);const a=o.state?.automations??defaultAutomations;const mode=c.modoIA??a.modoIA;const secretariaOn=lerConfigSecretaria((o.state as {secretaria?:unknown}|undefined)?.secretaria).ativa;
  const {data:roles=[]}=useQuery({queryKey:['attendance-roles',user.id],queryFn:async()=>{const r=await supabase.from('user_roles').select('role').eq('user_id',user.id);if(r.error)throw r.error;return r.data.map(r=>r.role);}});const canEdit=roles.some(r=>r==='admin'||r==='advogada_senior');
  const readCanal=useServerFn(lerConfigCanal);const {data:canalData}=useQuery({queryKey:['canal-config'],queryFn:()=>readCanal()});const fonteAgente=canalData?.config.fonte_sugestoes==='agente';
@@ -424,6 +441,7 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;n
     {arrastando&&<div aria-hidden="true" className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/90 p-6 text-center text-sm font-medium">Solte para guardar o arquivo no caso (PDF, JPG, PNG ou WEBP, até 10 MB). Ele só vai ao cliente depois da prévia e da sua confirmação.</div>}
     {/* Cabeçalho da conversa (56px): contato e etapa do caso à esquerda; modo da Anne e ações à direita. */}
     <header className="attendance-chat-header flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
+     <Button size="icon-sm" variant="ghost" className="-ml-1 shrink-0 text-graphite-700 hover:text-foreground md:hidden" aria-label="Voltar para a lista de conversas" title="Voltar para a lista de conversas" onClick={onVoltar}><ArrowLeft/></Button>
      <ClienteAvatar nome={nomeExibicao} className="size-9 text-xs"/>
      <Popover>
       <PopoverTrigger asChild>
@@ -601,11 +619,11 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel}:{c:Conversa;n
       <div className={cn('compositor-campos',gravandoAudio?'hidden':'contents')}>
       {slashOpen&&<SlashList items={slashItems} index={quickIndex} onPick={pickSlash} onHover={setQuickIndex}/>}
       <input ref={file} type="file" aria-label="Anexo do atendimento" className="hidden" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f);e.target.value='';}}/>
-      <Hint label="Anexar arquivo ou imagem"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Anexar arquivo ou imagem" disabled={busy||!!editando} onClick={()=>file.current?.click()}><Paperclip/></Button></Hint>
+      <Hint label="Anexar arquivo ou imagem"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Anexar arquivo ou imagem" disabled={busy||!!editando} onClick={()=>file.current?.click()}><Paperclip/></Button></Hint>
       <AgendaRapida c={c} disabled={busy} onOffer={()=>setAction('horarios')} onInsert={t=>{const base=text.trimEnd();setText(base?`${base}\n${t}`:t);requestAnimationFrame(()=>textRef.current?.focus());}}/>
-      <Hint label="Ações da etapa: horários, documentos, contrato, cobrança…"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Ações da etapa" onClick={()=>setShowQuick(true)}><ListChecks/></Button></Hint>
+      <Hint label="Ações da etapa: horários, documentos, contrato, cobrança…"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Ações da etapa" onClick={()=>setShowQuick(true)}><ListChecks/></Button></Hint>
       <QuickReplyPanel open={replyPanel} onOpenChange={setReplyPanel} replies={replies} c={c} onPick={pickReply} onEdit={r=>{setReplyPanel(false);setEditing(r);setEditorOpen(true);}} onCreate={()=>{setReplyPanel(false);setEditing(null);setEditorOpen(true);}}/>
-      {!fonteAgente&&<Hint label="Sugerir com IA"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground" aria-label="Sugerir com IA" disabled={busy} onClick={()=>suggest()}><Sparkles/></Button></Hint>}
+      {!fonteAgente&&<Hint label="Sugerir com IA"><Button size="icon" variant="ghost" className="mb-0.5 size-9 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10" aria-label="Sugerir com IA" disabled={busy} onClick={()=>suggest()}><Sparkles/></Button></Hint>}
       <Textarea ref={textRef} aria-label="Mensagem" disabled={calendarReply.loading} value={text} onPaste={e=>{if(e.clipboardData.files.length&&receberArquivos(e.clipboardData.files))e.preventDefault();}} onChange={e=>{setText(e.target.value);setSlashClosed(false);setQuickIndex(0);}} onKeyDown={e=>{if(slashOpen){if(e.key==='ArrowDown'){e.preventDefault();setQuickIndex(i=>Math.min(i+1,slashItems.length-1));return;}if(e.key==='ArrowUp'){e.preventDefault();setQuickIndex(i=>Math.max(i-1,0));return;}if(e.key==='Escape'){e.preventDefault();setSlashClosed(true);return;}if((e.key==='Enter'||e.key==='Tab')&&slashItems[quickIndex]){e.preventDefault();pickSlash(slashItems[quickIndex]);return;}/* Atalho sem resultado: Enter não envia "/texto" ao cliente. */if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();return;}}if(editando&&e.key==='Escape'){e.preventDefault();sairDaEdicao();return;}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(editando)pedirEdicao();else trySend();}}} placeholder="Mensagem ou / para atalhos" className="min-h-10 max-h-40 flex-1 resize-none rounded-lg bg-card px-3 py-2.5 text-sm leading-5 shadow-none [field-sizing:content] md:text-sm" rows={1}/>
       <SeletorEmoji campo={textRef} valor={text} aoMudar={setText} desabilitado={calendarReply.loading}/>
       </div>

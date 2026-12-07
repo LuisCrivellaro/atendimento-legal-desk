@@ -47,7 +47,19 @@ node tools/demo-navegador/capturar-telas.mjs <pasta> 1366x768 /auditoria "--acao
 ```
 
 A demonstração usa histórico em memória: o script abre sempre a raiz e chega à rota pelo link do menu (rotas sem link
-no menu, como a ficha de um processo, precisam de `--acao`). Fora do Windows, defina `CHROME_PATH`.
+no menu, como a ficha de um processo, precisam de `--acao`). Fora do Windows, defina `CHROME_PATH`. Com `--toque`,
+abaixo de 1024px a captura emula tela de toque (`pointer: coarse`, sem hover), como num celular ou tablet.
+
+## Auditoria de celular e tablet
+
+`auditar-responsivo.mjs` usa a mesma entrada e a mesma navegação e, para cada tela e tamanho (com toque emulado abaixo
+de 1024px), lista a rolagem horizontal da página, o que passa da borda da tela sem estar dentro de algo que rola de
+lado, texto visível abaixo de 12px e a contagem de controles com menos de 44px. Uma tela que não responde (a demo
+recarrega quando outro arquivo muda) fica marcada com `??` e a auditoria segue.
+
+```sh
+node tools/demo-navegador/auditar-responsivo.mjs 375x812,768x1024 /,/atendimento,/producao --saida=auditoria.json
+```
 
 ## Como gerar o arquivo único
 

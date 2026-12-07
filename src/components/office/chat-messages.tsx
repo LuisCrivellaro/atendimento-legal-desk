@@ -143,7 +143,8 @@ function OpcaoComMotivo({ icone: Icone, rotulo, motivo, perigo, onSelect }: { ic
 
 /**
  * Menu da mensagem do escritório, como no WhatsApp: a seta aparece ao passar o mouse (ou no foco do teclado) e o botão
- * direito sobre o balão abre o mesmo menu. "Editar" só nas mensagens de texto da equipe; cada opção pede confirmação
+ * direito sobre o balão abre o mesmo menu. Na tela de toque a seta fica sempre à vista, com área de toque de 44px
+ * (`.zap-opcoes` no styles.css). "Editar" só nas mensagens de texto da equipe; cada opção pede confirmação
  * na tela antes de qualquer mudança. Os prazos são conferidos na hora em que o menu abre (e de novo no servidor).
  */
 function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Mensagem; aberto: boolean; onAberto: (v: boolean) => void; gestor: boolean; onDelete: (m: Mensagem, paraTodos: boolean) => void; onEdit?: ((m: Mensagem) => void) | undefined }) {
@@ -154,7 +155,7 @@ function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Me
   // seguida ia para a seta e reabria o menu).
   const focoNoCampo = useRef(false);
   return <DropdownMenu open={aberto} onOpenChange={onAberto}>
-    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="zap-opcoes float-right -mr-1 ml-2 size-6 text-[var(--zap-meta)] hover:text-foreground" aria-label={equipe ? 'Opções da mensagem' : 'Opções da mensagem da Anne'}><ChevronDown className="size-4" /></Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="zap-opcoes float-right -mr-1 ml-2 size-6 text-[var(--zap-meta)] hover:text-foreground pointer-coarse:size-7" aria-label={equipe ? 'Opções da mensagem' : 'Opções da mensagem da Anne'}><ChevronDown className="size-4" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={e => { if (focoNoCampo.current) { e.preventDefault(); focoNoCampo.current = false; } }}>
       {equipe && onEdit && <OpcaoComMotivo icone={Pencil} rotulo="Editar" motivo={gestor ? motivoNaoEdita(m, agora) : soGestor} onSelect={() => { focoNoCampo.current = true; onEdit(m); }} />}
       <DropdownMenuItem onSelect={() => onDelete(m, false)}><Trash2 />Apagar para mim</DropdownMenuItem>
