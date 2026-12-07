@@ -1,5 +1,6 @@
 import type { Conversa } from '../mock-data';
 import type { AnaResult } from './ana-rules';
+import { ultimaParaAnne } from './audio-anne';
 
 /**
  * Pausa da IA da Anne (`OfficeState.anaPausa`). O servidor liga sozinho quando o provedor do modelo recusa a chave ou
@@ -53,7 +54,8 @@ export function estacionarMensagem(c: Conversa, messageId: string): Conversa {
  */
 export function mensagemParaRetomar(c: Conversa, pausa: Pick<PausaIA, 'desde'> | undefined, agora: number): string | undefined {
   if (c.agenteAna?.humano || c.agenteAna?.pausa) return undefined;
-  const m = c.mensagens.at(-1);
+  // Áudio do cliente não conta: a Anne nunca o responde, e o texto mandado antes dele continua na vez.
+  const m = ultimaParaAnne(c.mensagens);
   // Recebida com a Anne pausada pelo botão geral: é da equipe (pausa-geral.ts), a volta da IA não a responde.
   if (!m || m.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio' || m.recebidaNaPausaAnne) return undefined;
   const quando = Date.parse(m.dataHora ?? '');

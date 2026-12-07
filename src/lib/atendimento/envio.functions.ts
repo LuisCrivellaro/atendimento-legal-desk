@@ -27,6 +27,7 @@ import { enviarVozUltramsg, ultramsgAdapter } from './canais/ultramsg';
 import { enviarTextoTelegram } from './canais/telegram';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
 import { autorizaEnvioAna } from './ana-execution';
+import { ultimaParaAnne } from './audio-anne';
 import { defaultAutomations, type AIMode } from '../atendimento';
 import type { Conversa, Mensagem } from '../mock-data';
 
@@ -202,7 +203,7 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
       let autorizada=false;
       await atualizarConversa(supabase,entrada.conversaId,c=>{
         autorizada=false;
-        const origem=entrada.mensagemOrigem??c.mensagens.at(-1)?.id;
+        const origem=entrada.mensagemOrigem??ultimaParaAnne(c.mensagens)?.id;
         if(!origem||(c.modoIA??state?.automations?.modoIA??defaultAutomations.modoIA)!=='Automática'||!autorizaEnvioAna(c,origem,entrada.controleHumanoEm,entrada.permitirEncaminhamento))return c;
         autorizada=true;
         return {...c,agenteAna:{...c.agenteAna,envioAna:{mensagemId:origem,texto:entrada.texto,desde:new Date().toISOString()}},mensagens:c.mensagens.map(m=>m.id===origem&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'enviando' as const}}:m)};
@@ -210,7 +211,7 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
       if(!autorizada)throw Object.assign(new Error('Conversa assumida ou alterada; Ana não enviou.'),{code:'ana_envio_bloqueado'});
       const latest=await supabase.from('casos').select('dados').eq('id',entrada.conversaId).single();
       const c=latest.data?.dados as unknown as Conversa|undefined;
-      const origem=entrada.mensagemOrigem??c?.mensagens.at(-1)?.id;
+      const origem=entrada.mensagemOrigem??ultimaParaAnne(c?.mensagens)?.id;
       if(latest.error||!c||!origem||!autorizaEnvioAna(c,origem,entrada.controleHumanoEm,entrada.permitirEncaminhamento))throw Object.assign(new Error('Conversa assumida; Ana não enviou.'),{code:'ana_envio_bloqueado'});
     }
     if(entrada.automacaoId){

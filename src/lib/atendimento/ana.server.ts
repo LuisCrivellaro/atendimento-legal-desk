@@ -27,6 +27,8 @@ import { juntarRespostaAna, MOTIVO_PROMESSA_AGENDA, pedidoAdvogadaAna, semPromes
 import { apenasInsistencia, TEXTOS_CONSULTA } from './consulta-processo';
 import { retornoIdentificadoAna, pedidoAgendaRetornoAna, mensagemRetornoAna } from './ana-retomada';
 import { podeExecutarAna } from './ana-execution';
+// A Anne nunca responde áudio nem fala dele (07/12/2026): para ela, o áudio do cliente não é a última mensagem.
+import { registrarAvisoRespostaAudio, semMencaoAudio, ultimaParaAnne } from './audio-anne';
 // Pausa geral (07/12/2026): com a Anne pausada nada sai; quem escreve vira aviso para a equipe.
 import { anotarMensagemNaPausa } from './pausa-geral.server';
 import { estacionarMensagem, falhaPausaIA, iaPausada, motivoPausaIA, resultadoSemModelo } from './pausa-ia';
@@ -61,7 +63,7 @@ async function assumirAlteracao(db:Db,id:string,messageId:string,eventoId:string
   let claimed=false;
   await atualizarConversa(db,id,x=>{
     claimed=false;
-    if((x.agenteAna?.operacaoConsulta&&!operacaoExpirada(x.agenteAna.operacaoConsulta))||x.agenteAna?.reservaCalendar?.id!==eventoId||x.mensagens.at(-1)?.id!==messageId||x.agenteAna?.humano||x.agenteAna?.pausa)return x;
+    if((x.agenteAna?.operacaoConsulta&&!operacaoExpirada(x.agenteAna.operacaoConsulta))||x.agenteAna?.reservaCalendar?.id!==eventoId||ultimaParaAnne(x.mensagens)?.id!==messageId||x.agenteAna?.humano||x.agenteAna?.pausa)return x;
     claimed=true;
     return {...x,agenteAna:{...x.agenteAna,operacaoConsulta:{mensagemId:messageId,eventoId,tipo,desde:new Date().toISOString()}}};
   });
@@ -137,7 +139,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
   await atualizarConversa(db,id,current=>{
     claimed=false;
     const target=current.mensagens.find(m=>m.id===messageId);
-    if(!target||!podeExecutarAna(target)||current.mensagens.at(-1)?.id!==messageId||current.agenteAna?.humano||current.agenteAna?.pausa)return current;
+    if(!target||!podeExecutarAna(target)||ultimaParaAnne(current.mensagens)?.id!==messageId||current.agenteAna?.humano||current.agenteAna?.pausa)return current;
     claimed=true;
     // As outras mensagens do turno são respondidas junto com esta: nunca viram uma segunda resposta.
     return {...current,mensagens:current.mensagens.map(m=>m.id===messageId?{...m,iaProcessada:true,iaExecucao:{estado:'executando' as const,tentativas:(m.iaExecucao?.tentativas??0)+1,desde:new Date().toISOString()}}:turno.ids.includes(m.id)&&!m.iaExecucao&&!m.iaProcessada?{...m,iaProcessada:true,agrupadaCom:messageId}:m)};
@@ -588,7 +590,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     let accepted=false;
     const salvo=await atualizarConversa(db,id,current=>{
       accepted=false;
-      if(!aceitarRespostaAna(messageId,current.mensagens.at(-1)?.id,current.agenteAna))return current;
+      if(!aceitarRespostaAna(messageId,ultimaParaAnne(current.mensagens)?.id,current.agenteAna))return current;
       accepted=true;
       const base=cobranca?registrarRetorno(current,canal,messageId,row.data.owner_id):current;
       // Escolha alterada por outra execução ou pela equipe durante a geração: vale a gravada, nunca a lida antes.
@@ -620,7 +622,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       if(fresh.error||cfg.error||contact.error||freshWorkspace.error)return;
       // Pausada durante a geração: a resposta não sai e a equipe é avisada.
       if(cfg.data?.canal_ativo===canal&&cfg.data.agente_ativo===false){await encerrarSemResposta();await avisarSePausada();return;}
-      if(!contact.data||!current||cfg.data?.canal_ativo!==canal||!cfg.data.agente_ativo||(current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA)!=='Automática'||current.mensagens.at(-1)?.id!==messageId||current.agenteAna?.pausa||current.agenteAna?.humano&&!r.encaminhar_humano||current.mensagens.some(x=>x.respostaAnaDe===messageId)){await encerrarSemResposta();return;}
+      if(!contact.data||!current||cfg.data?.canal_ativo!==canal||!cfg.data.agente_ativo||(current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA)!=='Automática'||ultimaParaAnne(current.mensagens)?.id!==messageId||current.agenteAna?.pausa||current.agenteAna?.humano&&!r.encaminhar_humano||current.mensagens.some(x=>x.respostaAnaDe===messageId)){await encerrarSemResposta();return;}
       if(!messageId.startsWith(`${canal}:${contact.data.contato_externo}:`)){await encerrarSemResposta();return;}
       let novasLembrete:string[]=[];
       let origemEnvio=messageId;
@@ -726,7 +728,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
         }
         const latest=await db.from('casos').select('dados').eq('id',id).single();
         const x=latest.data?.dados as unknown as Conversa|undefined;
-        const ultima=x?.mensagens.at(-1);
+        const ultima=ultimaParaAnne(x?.mensagens);
         // A reserva leva alguns segundos: se o cliente escreveu de novo nesse meio (sem equipe no meio e sem resposta
         // ainda), a confirmação (ou o aviso de falha) sai como resposta à mensagem nova, em vez de se perder.
         if(!latest.error&&x&&ultima&&ultima.id!==messageId&&ultima.de==='cliente'&&ultima.id.startsWith(`${canal}:${contact.data.contato_externo}:`)&&!x.agenteAna?.pausa&&!x.mensagens.some(mm=>mm.respostaAnaDe===ultima.id))origemEnvio=ultima.id;
@@ -746,6 +748,20 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       r.mensagem=semReintroducao(r.mensagem,atendimentoIniciado(c,canal,messageId)||!!identidade);
       // Vocativo com nome não conferido sai da resposta ("Obrigada, Siim está ótimo." → "Obrigada.", 07/12/2026).
       r.mensagem=semVocativoNaoVerificado(r.mensagem,[nome,identidade,respostaNome,clienteLocal?.nome],textosTurno);
+      // Áudio (07/12/2026, pedido da Dra.): nenhuma frase sobre áudio sai ("não respondo áudio por aqui", "pode me
+      // mandar por escrito?"). Se a resposta inteira falava de áudio, nada sai e a equipe recebe um aviso.
+      const semAudio=semMencaoAudio(r.mensagem);
+      if(semAudio.removidas){
+        console.warn(JSON.stringify({evento:'anne_mencao_audio_removida',conversa:id,frases:semAudio.removidas,vazia:!semAudio.texto}));
+        r.mensagem=semAudio.texto;
+        if(!r.mensagem.trim()){
+          if(reservaFeita){await avisarConfirmacaoPendente('a resposta falava de áudio');return;}
+          await encerrarSemResposta();
+          await atualizarConversa(db,id,x=>registrarAvisoRespostaAudio(x,messageId,new Date())).catch(()=>undefined);
+          await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'anneAudio',p_resumo:'Resposta que falava de áudio não enviada; equipe avisada',p_status:'bloqueado'});
+          return;
+        }
+      }
       // Secretaria ligada: horário, data, valor, processo ou CPF fora das fontes desta conversa retém a resposta.
       if(secretaria){
         const faltando=await conferirRespostaAtual(r.mensagem,async()=>{

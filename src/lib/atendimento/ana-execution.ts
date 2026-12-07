@@ -1,4 +1,5 @@
 import type { Conversa, Mensagem } from '../mock-data';
+import { ultimaParaAnne } from './audio-anne';
 
 export type ExecucaoAna = { estado: 'executando' | 'aguardando' | 'enviando' | 'concluida' | 'incerta'; tentativas: number; desde: string; retryEm?: string };
 
@@ -10,7 +11,8 @@ export function podeExecutarAna(m: Mensagem, agora = Date.now()) {
 }
 
 export function autorizaEnvioAna(c: Conversa, origem: string, controle: string | undefined, encaminhamento = false) {
-  return c.mensagens.at(-1)?.id === origem && !c.agenteAna?.pausa &&
+  // Áudio do cliente não tira a vez do texto: a Anne nunca responde áudio (07/12/2026, audio-anne.ts).
+  return ultimaParaAnne(c.mensagens)?.id === origem && !c.agenteAna?.pausa &&
     c.agenteAna?.controleHumanoEm === controle && (!c.agenteAna?.humano || encaminhamento) &&
     !c.mensagens.some(m => m.respostaAnaDe === origem) && !excessoRespostasAna(c);
 }

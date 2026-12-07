@@ -25,7 +25,9 @@ No mesmo dia a equipe pediu também emoji no campo de resposta: seção "Emojis"
 - Se o download falhar, a mensagem entra na conversa sem arquivo, o player mostra "Áudio não guardado" e a auditoria
   registra "Áudio WhatsApp não pôde ser baixado". O áudio continua no celular do escritório.
 - A Anne fica como estava: áudio não abre atendimento, não chega ao modelo e não é transcrito (`processarAna` sai
-  antes). A importação de histórico do WhatsApp continua sem baixar mídia.
+  antes). A importação de histórico do WhatsApp continua sem baixar mídia. Correção do mesmo dia: a Anne também não
+  fala de áudio, o texto mandado junto com o áudio continua respondido e cada áudio gera aviso à equipe
+  (`docs/ANNE_AUDIO_SILENCIO_2026-12-07.md`).
 - O player tem tocar e pausar, barra de progresso (clique, arraste ou setas do teclado), tempo e velocidade 1×, 1,5× e
   2×. Usa as cores dos tokens do projeto, mostra o foco do teclado e para as animações com "reduzir movimento".
 - A tela só pede o endereço do áudio quando a pessoa clica em tocar (`urlAudioConversa`). O servidor lê a conversa com

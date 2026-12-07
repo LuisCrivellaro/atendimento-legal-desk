@@ -1,4 +1,5 @@
 import type { Conversa, Mensagem } from '../mock-data';
+import { audioDoCliente, ultimaParaAnne } from './audio-anne';
 
 /**
  * Turno do cliente e agrupamento de mensagens consecutivas (regras puras, usadas no webhook, na Anne e no simulador).
@@ -90,7 +91,7 @@ export function turnoAnteriorDoCliente(c: Pick<Conversa, 'mensagens'>, canal: st
 export type DecisaoAgrupamento =
   | { acao: 'processar'; mensagemId: string; mensagens: number }
   | { acao: 'esperar'; ms: number }
-  | { acao: 'encerrar'; motivo: 'mais_nova' | 'respondida' };
+  | { acao: 'encerrar'; motivo: 'mais_nova' | 'respondida' | 'audio' };
 
 export interface OpcoesAgrupamento { janelaMs?: number; maximoMs?: number }
 
@@ -114,7 +115,9 @@ export function decidirAgrupamento(c: Pick<Conversa, 'mensagens'>, canal: string
   const alvo = msgs.find(m => m.id === mensagemId);
   // Gravada mas não lida de volta: processa assim mesmo (a Anne confere tudo de novo e nunca responde duas vezes).
   if (!alvo) return { acao: 'processar', mensagemId, mensagens: 1 };
-  const ultima = msgs.at(-1)!;
+  // Áudio do cliente nunca chama a Anne; e, para ela, não é a mensagem mais nova (o texto antes dele continua na vez).
+  if (audioDoCliente(alvo)) return { acao: 'encerrar', motivo: 'audio' };
+  const ultima = ultimaParaAnne(msgs)!;
   if (ultima.id !== mensagemId) {
     if (ultima.de !== 'cliente' || (ultima.canal && ultima.canal !== canal)) return { acao: 'encerrar', motivo: 'respondida' };
     const turno = turnoDoCliente(c, canal);
@@ -135,7 +138,7 @@ export function decidirAgrupamento(c: Pick<Conversa, 'mensagens'>, canal: string
   return { acao: 'esperar', ms: Math.max(100, Math.min(janela, restante)) };
 }
 
-export interface ResultadoAgrupamento { mensagemId?: string; motivo: 'processar' | 'mais_nova' | 'respondida' | 'leitura_falhou' | 'limite'; esperouMs: number; mensagens: number }
+export interface ResultadoAgrupamento { mensagemId?: string; motivo: 'processar' | 'mais_nova' | 'respondida' | 'audio' | 'leitura_falhou' | 'limite'; esperouMs: number; mensagens: number }
 
 /**
  * Espera o cliente terminar de escrever (janela renovada a cada nova mensagem, com limite) e devolve a mensagem

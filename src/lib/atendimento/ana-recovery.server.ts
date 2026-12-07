@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
 import { podeExecutarAna } from './ana-execution';
+import { ultimaParaAnne } from './audio-anne';
 import { processarAna, atualizarConversa } from './ana.server';
 
 /** Mensagem nunca reivindicada: espera o webhook terminar antes de assumir que ele foi cortado. */
@@ -17,7 +18,8 @@ export const ENVIO_SEM_CONFIRMACAO_MS = 10 * 60000;
  * - nunca reivindicada, entre 90 s e 30 min: a chamada do webhook pode ter sido cortada antes de a Anne começar.
  */
 export function precisaRecuperar(c: Conversa, agora: number): boolean {
-  const m = c.mensagens.at(-1);
+  // Áudio do cliente não conta (a Anne nunca o responde): o texto mandado antes dele continua recuperável.
+  const m = ultimaParaAnne(c.mensagens);
   // Recebida com a Anne pausada (07/12/2026): fica com a equipe, nunca é respondida depois da retomada.
   if (c.agenteAna?.humano || c.agenteAna?.pausa || m?.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio' || m.recebidaNaPausaAnne) return false;
   if (m.iaExecucao) return podeExecutarAna(m, agora);
@@ -30,7 +32,7 @@ export function precisaRecuperar(c: Conversa, agora: number): boolean {
  * resposta em envio sem confirmação há 10 min. A conversa passa para a equipe com o motivo.
  */
 export function motivoEsgotada(c: Conversa, agora: number): string | undefined {
-  const m = c.mensagens.at(-1);
+  const m = ultimaParaAnne(c.mensagens);
   if (c.agenteAna?.humano || m?.de !== 'cliente' || !m.iaExecucao) return undefined;
   const e = m.iaExecucao;
   const desde = Date.parse(e.desde);
@@ -60,10 +62,10 @@ export async function recuperarAna(db: SupabaseClient<Database>, request: Reques
   let devolvidas = 0;
   for (const { id, c } of lista) {
     const motivo = motivoEsgotada(c, t);
-    const alvo = c.mensagens.at(-1)?.id;
+    const alvo = ultimaParaAnne(c.mensagens)?.id;
     if (!motivo || !alvo) continue;
     await atualizarConversa(db, id, x => {
-      if (x.mensagens.at(-1)?.id !== alvo || motivoEsgotada(x, t) !== motivo) return x;
+      if (ultimaParaAnne(x.mensagens)?.id !== alvo || motivoEsgotada(x, t) !== motivo) return x;
       return {
         ...x,
         agenteAna: { ...x.agenteAna, humano: true, erro: motivo, proximoPasso: motivo },
@@ -73,8 +75,8 @@ export async function recuperarAna(db: SupabaseClient<Database>, request: Reques
     }).then(() => { devolvidas++; }, e => console.error('Conversa não devolvida à equipe', e));
   }
 
-  const ordem = (c: Conversa) => { const m = c.mensagens.at(-1); return String(m?.iaExecucao?.desde ?? m?.dataHora ?? ''); };
+  const ordem = (c: Conversa) => { const m = ultimaParaAnne(c.mensagens); return String(m?.iaExecucao?.desde ?? m?.dataHora ?? ''); };
   const candidatos = lista.filter(({ c }) => precisaRecuperar(c, t)).sort((a, b) => ordem(a.c).localeCompare(ordem(b.c))).slice(0, 2);
-  await Promise.all(candidatos.map(async ({ id, c }) => { const m = c.mensagens.at(-1); if (m) await processarAna(db, id, m.id, request); }));
+  await Promise.all(candidatos.map(async ({ id, c }) => { const m = ultimaParaAnne(c.mensagens); if (m) await processarAna(db, id, m.id, request); }));
   return { processados: candidatos.length, devolvidas };
 }

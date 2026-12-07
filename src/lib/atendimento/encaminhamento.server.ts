@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
 import { newMessage } from '../atendimento';
+import { ultimaParaAnne } from './audio-anne';
 import { mensagemEncaminhamento, registrarAvisoEncaminhamento, registrarEncaminhamento, type DadosEncaminhamento } from './encaminhamento-advogado';
 
 type Db = SupabaseClient<Database>;
@@ -70,7 +71,7 @@ export async function encaminharAoAdvogado(db: Db, p: EntradaEncaminhamento): Pr
       // Bloqueado antes de sair. Mensagem nova do mesmo cliente (sem equipe no meio): o aviso sai por ela.
       const fresh = await db.from('casos').select('dados').eq('id', p.conversaId).single();
       const c = fresh.data?.dados as unknown as Conversa | undefined;
-      const ultima = c?.mensagens.at(-1);
+      const ultima = ultimaParaAnne(c?.mensagens);
       const livre = !!c && !!ultima && ultima.de === 'cliente' && ultima.id !== origem && ultima.id.startsWith(`${p.canal}:${p.contato}:`)
         && !c.agenteAna?.humano && !c.agenteAna?.pausa && c.agenteAna?.controleHumanoEm === p.controleHumanoEm
         && !c.mensagens.some(m => m.respostaAnaDe === ultima.id);

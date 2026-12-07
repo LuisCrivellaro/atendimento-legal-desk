@@ -11,6 +11,7 @@ import { horarioDaRespostaNumerica, textoEscolhaHorario } from '@/lib/atendiment
 import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendance';
 import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, esperasEcoManual, mensagemDoSistema } from '@/lib/atendimento/entrada-whatsapp';
 import type { Conversa } from '@/lib/mock-data';
+import type { AIMode } from '@/lib/atendimento';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { analisavel, extensaoDoTipo, LIMITE_ARQUIVO_BYTES, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
@@ -322,7 +323,10 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           const { processarAna } = await import('@/lib/atendimento/ana.server');
           await processarAna(supabaseAdmin, conversaId, ag.mensagemId, request);
         };
-        if (mensagens.some(m => m.id === `ultramsg:${contato.contato_externo}:${data.id}`)) {
+        const jaGravada = mensagens.find(m => m.id === `ultramsg:${contato.contato_externo}:${data.id}`);
+        // Áudio repetido: a Anne nunca responde áudio (07/12/2026), nem pela repetição do webhook.
+        if (jaGravada && jaGravada.de === 'cliente' && jaGravada.tipo === 'audio') return Response.json({ ok: true, repetido: true, ignorado: 'audio' });
+        if (jaGravada) {
           const { registrarEmailConversa } = await import('@/lib/atendimento/email.server');
           await registrarEmailConversa(supabaseAdmin, caso.data.id, caso.data.owner_id, `ultramsg:${contato.contato_externo}:${data.id}`);
           // Webhook repetido: a mensagem já está gravada; a execução da Anne é reivindicada uma vez só.
@@ -352,9 +356,20 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           idExterno: data.id,
         };
         const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
+        // Áudio (07/12/2026): a Anne não fala nada; a conversa ganha um aviso interno para a equipe ouvir e responder.
+        // O modo padrão do escritório decide se a conversa já está com a equipe (sem leitura, o aviso sai mesmo assim).
+        const audioAnne = tipo === 'audio' ? await import('@/lib/atendimento/audio-anne') : undefined;
+        const donoConversa = caso.data.owner_id;
+        const modoPadrao: AIMode = tipo !== 'audio' ? 'Automática' : await (async () => {
+          try {
+            const r = await supabaseAdmin.from('office_workspace').select('modo:dados->automations->>modoIA').eq('owner_id', donoConversa).maybeSingle();
+            const modo = (r.data as { modo?: unknown } | null)?.modo;
+            return modo === 'Desligada' || modo === 'Sugerir' || modo === 'Automática' ? modo : 'Automática';
+          } catch { return 'Automática'; }
+        })();
         let inserida=false;
         try {
-          await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio')return {...c,mensagens:[...c.mensagens,nova]};return classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});});
+          await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio'){const com={...c,mensagens:[...c.mensagens,nova]};return audioAnne?audioAnne.registrarAvisoAudio(com,nova.id,modoPadrao,new Date()):com;}return classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});});
         } catch {
           await auditar('mensagemRecebida', 'Falha ao gravar mensagem WhatsApp', 'erro');
           return Response.json({ error: 'Falha ao registrar' }, { status: 500 });
@@ -397,7 +412,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           }
         }
         await auditar('mensagemRecebida', `WhatsApp ← ${mascararContato(numero)} · ${tipo}`, 'sucesso');
-        if (tipo === 'audio') return Response.json({ ok: true, ignorado: 'audio' });
+        if (tipo === 'audio') {
+          // Sem texto nem número: só a conversa, para conferir em produção que a Anne ficou em silêncio.
+          console.log(JSON.stringify({ evento: 'anne_audio_sem_resposta', conversa: caso.data.id }));
+          return Response.json({ ok: true, ignorado: 'audio' });
+        }
         try {
           const { registrarEmailConversa } = await import('@/lib/atendimento/email.server');
           await registrarEmailConversa(supabaseAdmin, caso.data.id, caso.data.owner_id, nova.id);

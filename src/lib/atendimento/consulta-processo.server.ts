@@ -6,6 +6,7 @@ import { atualizarConversa } from './ana.server';
 import { enviarMensagemSistema } from './envio.functions';
 import { enviarTextoRevisora } from './canais/ultramsg';
 import { pedidoHumano } from './ana-scheduling';
+import { ultimaParaAnne } from './audio-anne';
 import { criarConsultasProjuris } from '../projuris/consultas.server';
 import { redigirNoticiaProcesso } from './processo-redacao.server';
 import { variaveisPendentes } from './biblioteca/renderizar';
@@ -82,7 +83,7 @@ export async function fluxoProcessoReal(db: Db, e: { conversa: Conversa; owner: 
   let claimed = false;
   await atualizarConversa(db, c.id, current => {
     claimed = false;
-    if (current.agenteAna?.consultaProcessoEmCurso || current.agenteAna?.pedidosProcesso?.some(p => p.status === 'pendente' && !p.evento) || current.agenteAna?.humano || current.agenteAna?.pausa || current.mensagens.at(-1)?.id !== e.messageId) return current;
+    if (current.agenteAna?.consultaProcessoEmCurso || current.agenteAna?.pedidosProcesso?.some(p => p.status === 'pendente' && !p.evento) || current.agenteAna?.humano || current.agenteAna?.pausa || ultimaParaAnne(current.mensagens)?.id !== e.messageId) return current;
     claimed = true;
     return { ...current, agenteAna: { ...current.agenteAna, consultaProcessoEmCurso: { mensagemId: e.messageId, desde: new Date().toISOString() } } };
   });
@@ -219,7 +220,7 @@ export async function confirmarVinculoProcesso(db: Db, id: string, por: string) 
   const pergunta = c?.agenteAna?.perguntaProcessoPendente;
   if (row.error || !c || !pergunta) return { confirmado: true, consultaRetomada: false };
   const contato = await destino(db, id);
-  const ultima = c.mensagens.at(-1)?.id ?? '';
+  const ultima = ultimaParaAnne(c.mensagens)?.id ?? '';
   await atualizarConversa(db, id, x => ({ ...x, agenteAna: { ...x.agenteAna, perguntaProcessoPendente: undefined } }));
   await fluxoProcessoReal(db, { conversa: { ...c, agenteAna: { ...c.agenteAna, perguntaProcessoPendente: undefined } }, owner: row.data.owner_id, telefone: contato, contato, texto: pergunta, intencao: 'consulta_processo', messageId: ultima });
   return { confirmado: true, consultaRetomada: true };

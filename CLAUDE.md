@@ -295,6 +295,21 @@ diante:
 - Status em 07/12/2026: testado localmente e na demo (suíte completa, tipos e build ok), **não publicado**, não testado
   com o WhatsApp real; três decisões da equipe no fim do registro.
 
+## A Anne não responde áudio (07/12/2026)
+
+Pedido da Dra.: "Quando o cliente mandar um áudio, ele simplesmente não fala nada", nem "não respondo áudio por aqui".
+Registro em `docs/ANNE_AUDIO_SILENCIO_2026-12-07.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem
+daqui em diante:
+- A Anne ignora o áudio do cliente ao decidir se responde: quem confere a última mensagem usa `ultimaParaAnne`
+  (`audio-anne.ts`), e o texto mandado junto com o áudio é respondido normalmente, sem citar o áudio. Antes, um texto
+  seguido de áudio ficava sem resposta e sem aviso.
+- O modelo não vê o áudio do cliente no histórico, e a resposta perde qualquer frase sobre áudio antes de sair; se não
+  sobrar nada, nada sai e a equipe é avisada.
+- Cada áudio gera um aviso interno prioritário (um aberto por conversa; nenhum no Humano ou no Bloqueado). Nada vai ao
+  cliente. Confirmação 40 min, relatório do Fernando e automações da secretaria não mudaram.
+- Status em 07/12/2026: testado localmente (33 testes novos, suíte completa, tipos e build), **não publicado**, não
+  testado com o WhatsApp real.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

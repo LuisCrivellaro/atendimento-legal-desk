@@ -2,6 +2,7 @@ import type { Conversa, Mensagem } from '../mock-data';
 import type { AnaResult } from './ana-rules';
 import { origemMensagem } from './secretaria/origem';
 import { nomeApresentado, nomeRegistrado } from './nome-cliente';
+import { audioDoCliente } from './audio-anne';
 
 export interface TarefaRetorno {
   id: string; conversaId: string; responsavelId: string; assunto: string;
@@ -46,7 +47,8 @@ export function atendimentoIniciado(c: Conversa, canal: string, messageId: strin
 export function contextoPersistente(c: Conversa, canal: string) {
   return {
     // `origem` separa cliente, equipe (pessoa do escritório), anne (resposta da Anne) e automacao (rotinas).
-    historico: historicoContato(c, canal).map(m => ({ id: m.id, data_hora: m.dataHora ?? null, de: m.de, origem: origemMensagem(m), texto: m.apagadaParaTodos ? '[Mensagem apagada]' : m.texto, arquivo: m.apagadaParaTodos ? '' : m.arquivo ?? '', autor: m.autor ?? '' })),
+    // Áudio do cliente fica fora (07/12/2026): a Anne nunca o responde nem fala dele, e o modelo não o vê.
+    historico: historicoContato(c, canal).filter(m => !audioDoCliente(m)).map(m => ({ id: m.id, data_hora: m.dataHora ?? null, de: m.de, origem: origemMensagem(m), texto: m.apagadaParaTodos ? '[Mensagem apagada]' : m.texto, arquivo: m.apagadaParaTodos ? '' : m.arquivo ?? '', autor: m.autor ?? '' })),
     continuidade: {
       nome_conhecido: nomeConhecido(c, canal), proximo_passo: c.agenteAna?.proximoPasso ?? '',
       assunto: c.agenteAna?.dados?.assunto ?? '', tarefas_retorno: c.tarefasRetorno ?? [],

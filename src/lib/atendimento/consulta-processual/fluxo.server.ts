@@ -23,6 +23,7 @@ import { lerConfigSecretaria } from '../secretaria/config';
 import { origemMensagem, ultimaMensagemEscritorio } from '../secretaria/origem';
 import { inserirRespostaAna } from '../turno-cliente';
 import { podeExecutarAna } from '../ana-execution';
+import { ultimaParaAnne } from '../audio-anne';
 import { associarResposta, automacoesAguardandoResposta } from '../secretaria/automacoes';
 import { hashTexto, mensagemRevisora, type FatoProcesso, type PedidoProcesso } from '../consulta-processo';
 import { configEfetivaEscritorio, lerConfigConsultaProcessual, modoParaContato, type ConfigConsultaProcessual, type ModoConsultaProcessual } from './config';
@@ -237,7 +238,7 @@ async function reivindicar(db: Db, e: EntradaConsultaServidor): Promise<boolean>
   await atualizarConversa(db, e.conversaId, c => {
     ok = false;
     const alvo = c.mensagens.find(m => m.id === e.mensagemId);
-    if (!alvo || !podeExecutarAna(alvo) || c.mensagens.at(-1)?.id !== e.mensagemId || c.agenteAna?.pausa) return c;
+    if (!alvo || !podeExecutarAna(alvo) || ultimaParaAnne(c.mensagens)?.id !== e.mensagemId || c.agenteAna?.pausa) return c;
     ok = true;
     return { ...c, mensagens: c.mensagens.map(m => m.id === e.mensagemId ? { ...m, iaProcessada: true, iaExecucao: { estado: 'executando' as const, tentativas: (m.iaExecucao?.tentativas ?? 0) + 1, desde: new Date().toISOString() } } : e.turnoIds.includes(m.id) && !m.iaExecucao && !m.iaProcessada ? { ...m, iaProcessada: true, agrupadaCom: e.mensagemId } : m) };
   });
@@ -274,7 +275,7 @@ async function enviar(db: Db, e: EntradaConsultaServidor, texto: string, control
     } catch (erro) {
       if ((erro as { code?: string })?.code !== 'ana_envio_bloqueado') return { estado: 'incerto' };
       const c = await lerConversa(db, e.conversaId).catch(() => undefined);
-      const ultima = c?.mensagens.at(-1);
+      const ultima = ultimaParaAnne(c?.mensagens);
       const desde = c?.mensagens.findIndex(m => m.id === origem) ?? -1;
       const livre = !!c && !!ultima && ultima.de === 'cliente' && ultima.id !== origem && ultima.id.startsWith(`${CANAL}:${e.contato}:`)
         && !c.agenteAna?.pausa && c.agenteAna?.controleHumanoEm === controle && (!c.agenteAna?.humano || hibrido)
