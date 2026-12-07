@@ -307,8 +307,8 @@ daqui em diante:
   sobrar nada, nada sai e a equipe é avisada.
 - Cada áudio gera um aviso interno prioritário (um aberto por conversa; nenhum no Humano ou no Bloqueado). Nada vai ao
   cliente. Confirmação 40 min, relatório do Fernando e automações da secretaria não mudaram.
-- Status em 07/12/2026: testado localmente (33 testes novos, suíte completa, tipos e build), **não publicado**, não
-  testado com o WhatsApp real.
+- Status em 07/12/2026: testado localmente (33 testes novos, suíte completa, tipos e build), enviado à `main` do
+  GitHub (publicação, a pedido da equipe, commit 2503538); não testado com o WhatsApp real.
 
 ## Identidade visual (obrigatória)
 

@@ -6,8 +6,8 @@ Pedido da Dra. Carolina em 07/12/2026: "eu quero que você coloque agora no agen
 cliente mandar um áudio, ele simplesmente não fala nada. E no caso, ele não pode falar, tipo, não respondo áudio por
 aqui. Ele não deve falar nada para responder."
 
-Status: testado localmente (33 testes novos, suíte completa, tipos e build), **não publicado**, não testado com o
-WhatsApp real.
+Status: testado localmente (33 testes novos, suíte completa, tipos e build) e enviado à `main` do GitHub em
+07/12/2026 (publicação, a pedido da equipe, commit 2503538). Não testado com o WhatsApp real.
 
 ## Como estava
 
