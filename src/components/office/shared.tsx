@@ -1,4 +1,5 @@
 import { useRouterState } from '@tanstack/react-router';
+import { toast } from 'sonner';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Loader2, RefreshCw, FolderOpen, ChevronsUpDown, Check, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,12 @@ import { SkeletonPagina } from '@/components/skeletons';
 import { FioEtapas } from './fio-etapas';
 import { NAVEGACAO } from '@/components/navegacao';
 export type Office = ReturnType<typeof useOffice>;
+
+/** Arquivos que a IA jurídica não leu (formato, tamanho ou acesso), para a equipe conferir à mão (A25). */
+export function avisarNaoLidos(naoLidos: string[]) {
+  if (!naoLidos.length) return;
+  toast.warning(naoLidos.length === 1 ? 'A IA não leu 1 arquivo' : `A IA não leu ${naoLidos.length} arquivos`, { description: naoLidos.join(' · '), duration: 20000 });
+}
 // Cabeçalho de página no formato do cabeçalho de módulo do Váltrio (sx-mod-head): ícone da página num quadrado de 46px,
 // título de 24–30px, uma linha de descrição e as ações à direita. O ícone vem de `navegacao.ts` pela rota atual (o mesmo
 // do menu); `icone` substitui quando a tela não é uma página do menu.

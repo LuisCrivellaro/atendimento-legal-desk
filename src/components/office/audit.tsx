@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
-import { OfficePage, Bloco, CabecalhoBloco, action, AvisoNaoSalvo, type Office } from './shared';
+import { OfficePage, Bloco, CabecalhoBloco, action, AvisoNaoSalvo, avisarNaoLidos, type Office } from './shared';
 import { useAvisoSemSalvar } from '@/hooks/use-aviso-sem-salvar';
 import { ListaRequisitos, TempoDecorrido, type Requisito } from './blocos';
 import { newReview, readiness, reviewReady, MAX_FINAL_BYTES, type ReviewStatus } from '@/lib/office';
@@ -66,6 +66,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
       setPending(r.pendencias);
       await o.patch(c.id, { revisao: complete, relatorio: r.texto, pendencias: r.pendencias, novosFatos: r.novosFatos });
       await o.avancarEtapa(c.id, 'auditoria-ia');
+      avisarNaoLidos(r.naoLidos);
     });
     setBusy(false);
   };

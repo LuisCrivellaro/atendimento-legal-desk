@@ -183,7 +183,7 @@ describe('runLegalAI: portão jurídico antes da IA', () => {
   });
   it('teste do Treinamento não passa pelo portão nem lê arquivos do caso', async () => {
     const { b, r } = rodar({ caso: pronto, status: { checklist: false, draft: false } }, 'training');
-    await expect(r).resolves.toEqual({ ok: true });
+    await expect(r).resolves.toEqual({ ok: true, naoLidos: [] });
     expect(b.chamadas.rpc).not.toContain('material_status');
     expect(mocks.legalAI.mock.calls[0]?.[4]).toEqual([]);
   });

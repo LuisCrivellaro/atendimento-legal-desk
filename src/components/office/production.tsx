@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { OfficePage, Empty, Bloco, CabecalhoBloco, action, AvisoNaoSalvo, type Office } from './shared';
+import { OfficePage, Empty, Bloco, CabecalhoBloco, action, AvisoNaoSalvo, avisarNaoLidos, type Office } from './shared';
 import { finalAllowed, safeName, MAX_FINAL_BYTES, type Area, type CaseFile } from '@/lib/office';
 import { saveFile, readFile, fileBase64, downloadBlob } from '@/lib/office-store';
 import { analisarDocumento } from '@/lib/documentos.functions';
@@ -244,6 +244,7 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
       setMemorial(r.memorial);
       await o.patch(c.id, { peticao: r.texto, memorial: r.memorial, pendencias: r.pendencias, fase: 'Em redação' });
       setTab('peticao');
+      avisarNaoLidos(r.naoLidos);
     });
     setRunning('');
   };

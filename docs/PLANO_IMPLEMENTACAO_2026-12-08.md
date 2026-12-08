@@ -201,6 +201,17 @@ comprova. O banco precisa do SQL para que a aprovação pare de cair sozinha:
 Até o SQL ser aplicado, a Auditoria IA ainda derruba a aprovação da minuta (regra antiga do banco). Nesse caso a etapa
 "Auditoria humana" não é gravada e aparece o aviso "A etapa do caso não foi atualizada", com o motivo do banco.
 
+### A25. Limite diário da IA jurídica
+Gerar minuta, Auditoria IA e o teste do Treinamento contam juntos numa cota diária do escritório, separada da cota da
+Anne. Sem configuração, são 80 chamadas por dia (dia de São Paulo). Para mudar, crie no Lovable o segredo
+`IA_JURIDICA_LIMITE_DIARIO` com o número inteiro desejado. Ao bater o limite, a tela diz "Limite diário da IA
+jurídica atingido" e nada é alterado no caso. Se o banco não responder na hora de contar, a chamada segue e o erro fica
+no log `ia_juridica_cota`.
+
+Cada chamada para em 4 minutos. Arquivo que a IA não lê (ZIP, áudio, planilha, foto HEIC, arquivo grande demais ou
+inacessível) aparece num aviso na tela depois da minuta ou da auditoria, para conferir à mão. Word, OpenDocument e
+texto entram como texto; PDF e imagem continuam indo como arquivo.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não
