@@ -32,7 +32,7 @@ export function AttendanceProjuris({ c, work, loading, error, refresh }: {
         </div>
         <p className="text-sm font-medium">{c.nome}</p>
         <p className="tabular-nums text-muted-foreground">{c.cpf} · {c.atendimento}</p>
-        <p className="text-muted-foreground">Integração não ativada · registros locais, inclusive de demonstração. Nenhuma consulta ao ProJuris realizada.</p>
+        <p className="text-muted-foreground">Registros guardados no MANAGER ADV (processos e andamentos lançados ou importados). Esta aba não consulta o ProJuris.</p>
         <Button asChild variant="link" className="h-auto p-0 text-xs"><Link to="/integracoes">Ver conexão<ArrowUpRight className="size-3" /></Link></Button>
       </section>
       {loading ? <p className="px-4 py-4 text-muted-foreground">Carregando registros do cliente…</p>

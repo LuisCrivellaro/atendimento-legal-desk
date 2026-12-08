@@ -90,7 +90,7 @@ export const TEMPLATES_OFICIAIS: Record<IdTemplate, TemplateOficial> = {
     gatilho: 'Audiência presencial próxima, com informações verificadas e aprovadas pela advogada; entre 09h e 18h.',
     condicoes: ['presencial', 'janela_09_18', 'aprovado_advogada'],
     fontes: { '[nome do cliente]': NOME, '[data]': AUDIENCIA, '[horário]': AUDIENCIA, '[tipo da audiência / modalidade]': AUDIENCIA, '[número do processo]': PROCESSO, '[vara responsável]': PROCESSO, '[Endereço completo]': AUDIENCIA },
-    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Sem rotina automática: falta a antecedência configurada e a aprovação do lembrete pela advogada.',
+    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Monitor de 5 min (eventos processuais): audiência presencial já comunicada ao cliente, a partir dos dias de antecedência definidos em Secretaria digital, em dia útil das 9h às 18h. Enquanto o modelo aguarda a ativação pela Dra., ou falta um dado conferido, a equipe recebe o texto pronto e nada vai ao cliente.',
   },
   T05: {
     id: 'T05', titulo: 'Solicitação de documentos pessoais para elaboração de contrato', versao: 1,
@@ -176,7 +176,7 @@ export const TEMPLATES_OFICIAIS: Record<IdTemplate, TemplateOficial> = {
     gatilho: 'Audiência válida, previamente verificada, cuja comunicação exige confirmação de recebimento.',
     condicoes: ['aprovado_advogada'],
     fontes: { '[nome]': NOME, '[data]': AUDIENCIA, '[horário]': AUDIENCIA, '[tipo da audiência]': AUDIENCIA, '[presencial/online]': AUDIENCIA, '[endereço]': AUDIENCIA, '[número]': PROCESSO, '[antecedência]': 'orientação aprovada pela advogada' },
-    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Sem rotina automática: falta a antecedência aprovada e a regra de quando pedir confirmação.',
+    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Monitor de 5 min (eventos processuais): audiência já comunicada ao cliente, com a confirmação ligada em Secretaria digital, a partir da antecedência definida lá, em dia útil das 9h às 18h. Enquanto o modelo aguarda a ativação pela Dra., ou falta um dado conferido, a equipe recebe o texto pronto e nada vai ao cliente.',
   },
   'T12.1': {
     id: 'T12.1', titulo: 'Perícia agendada pelo Tribunal', versao: 1,
@@ -190,14 +190,14 @@ export const TEMPLATES_OFICIAIS: Record<IdTemplate, TemplateOficial> = {
     texto: '📍 Lembrete importante!\n⚠️ Sua perícia de [tipo de perícia] será amanhã, [data], às [horário].\n📍 Endereço: [endereço completo]. ✅\n‼️⏰ Lembramos que você deve estar presente no local com 15 minutos de antecedência do horário agendado.\nObrigada! 😊\nEquipe CS Advocacia\ncarolinasantos.com.br',
     gatilho: 'Perícia válida agendada para amanhã, previamente comunicada ao cliente.',
     condicoes: ['pericia_amanha', 'aprovado_advogada'], fontes: { '[tipo de perícia]': PERICIA, '[data]': PERICIA, '[horário]': PERICIA, '[endereço completo]': PERICIA },
-    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Sem rotina automática: falta a rotina diária de perícias comunicadas e a aprovação.',
+    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Monitor de 5 min (eventos processuais): perícia já comunicada ao cliente, na véspera (se a véspera não for dia útil, a equipe recebe uma pendência antes), em dia útil das 9h às 18h. Enquanto o modelo aguarda a ativação pela Dra., ou falta um dado conferido, a equipe recebe o texto pronto e nada vai ao cliente.',
   },
   'T12.3': {
     id: 'T12.3', titulo: 'Confirmação de data de perícia', versao: 1,
     texto: 'Oi, [nome]! Tudo bem? 😊\nPassando para confirmar os dados da sua perícia:\n📆 Data: [data]\n⏰ Horário: [horário]\n📍 Local: [endereço completo]\nPedimos que chegue com 15 minutos de antecedência, portando documento oficial com foto.\nPor gentileza, confirme o recebimento desta mensagem.\nEquipe CS Advocacia ⚖️',
     gatilho: 'Perícia válida cuja comunicação exige confirmação de recebimento.',
     condicoes: ['aprovado_advogada'], fontes: { '[nome]': NOME, '[data]': PERICIA, '[horário]': PERICIA, '[endereço completo]': PERICIA },
-    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Sem rotina automática: falta a regra de quando pedir confirmação e a aprovação.',
+    ativacao: 'aguardando_aprovacao', aprovacao: 'advogada', integracao: 'Monitor de 5 min (eventos processuais): perícia já comunicada ao cliente, com a confirmação ligada em Secretaria digital, a partir da antecedência definida lá, em dia útil das 9h às 18h. Enquanto o modelo aguarda a ativação pela Dra., ou falta um dado conferido, a equipe recebe o texto pronto e nada vai ao cliente.',
   },
 };
 

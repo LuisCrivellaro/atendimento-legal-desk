@@ -87,7 +87,7 @@ export function ConnectionStatusPage(){
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id="integracoes-servicos" className="section-title flex items-center gap-2"><KeyRound aria-hidden className="size-4 shrink-0 text-primary"/>Acesso aos serviços</h2>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success"/>Mensagens, assinaturas, cobranças e importações automáticas desativadas</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success"/>Assinaturas, cobranças e importações automáticas desativadas · o WhatsApp envia de verdade (estado do canal na Visão geral)</p>
         </div>
         <Button variant="outline" size="sm" onClick={()=>void query.refetch()} disabled={query.isFetching}><RefreshCw className={query.isFetching?'animate-spin':''}/>Atualizar status</Button>
       </div>
@@ -109,17 +109,19 @@ export function ConnectionStatusPage(){
                 <EstadoServico variante="pilula" estado={e.estado} rotulo={e.rotulo} className="max-w-full"/>
               </div>
               {!!status?.missing.length&&<p className="mt-2 text-2xs text-muted-foreground">Pendente: {status.missing.join(' · ')}</p>}
+              {/* A12 (08/12/2026): não há verificação do UltraMsg por aqui; o botão só podia dar erro. */}
+              {c.id==='ultramsg'&&<p className="mt-2 text-xs text-muted-foreground">Este cartão só confere as credenciais. O estado real do canal está na linha “WhatsApp (UltraMsg)” da Visão geral.</p>}
               <a href={c.documentation} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-6 items-center gap-1 rounded-sm text-xs pointer-coarse:min-h-10 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ExternalLink aria-hidden className="size-3.5"/>Documentação<span className="sr-only"> de {c.name} (abre em nova aba)</span></a>
               {result&&<p role="status" className={`mt-3 rounded-md border px-3 py-2 text-sm ${result.connected?'border-success-border bg-success-soft text-success-soft-foreground':'border-destructive-border bg-destructive-soft text-destructive-soft-foreground'}`}>{result.message}<span className="mt-0.5 block text-2xs tabular-nums">{dataHoraCurta(result.checkedAt)}</span></p>}
               {c.id==='projuris'&&leitura&&<div role="status" className="mt-3 grid gap-x-6 gap-y-0.5 rounded-md border bg-surface-subtle px-3 py-2 text-sm sm:grid-cols-2"><p>Autenticação: {leitura.autenticacao?'funcionou':'falhou'}</p><p>Consulta de pessoas: {leitura.consulta?'funcionou':'falhou'}</p><p>Total de registros: {leitura.total??'não informado'}</p><p>Situação "Ativo": {leitura.ativoEncontrado===null?'não testada':leitura.ativoEncontrado?'encontrada':'não encontrada'}</p>{leitura.erros.map(e=><p key={e.etapa} className="text-destructive sm:col-span-2">{e.etapa}: {e.tipo}{e.status?` (HTTP ${e.status})`:''}</p>)}{leitura.campos.length>0&&<p className="break-words text-xs text-muted-foreground sm:col-span-2">Campos: {leitura.campos.join(', ')}</p>}</div>}
               {c.id==='ultramsg'&&imp&&<p role="status" className="mt-3 rounded-md border bg-surface-subtle px-3 py-2 text-sm">Importadas: {imp.conversas} conversas e {imp.mensagens} mensagens · Falharam: {imp.falhas}{imp.mantidas?` · Mantidas como estão: ${imp.mantidas}`:''} · {Math.min(imp.proximo,imp.total)} de {imp.total} conversas conferidas</p>}
             </div>
             {/* Ações do serviço no rodapé do cartão (a documentação é um link no corpo, logo abaixo das pendências). */}
-            <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
-              <Button variant="outline" size="sm" disabled={!!busy||!dados.canConnect} title={dados.canConnect?undefined:'Verificação reservada à advogada sênior ou administração'} onClick={()=>action(`Verificar acesso ${c.name}`,async()=>{setBusy(c.id);try{const r=await check({data:{service:c.id}});guardar(c.id,r);if(!r.connected)throw new Error(r.message);}finally{setBusy('');}})}>{busy===c.id?<Loader2 className="animate-spin"/>:<Plug/>}Verificar acesso</Button>
+            {(c.id!=='ultramsg'||dados.canConnect)&&<div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
+              {c.id!=='ultramsg'&&<Button variant="outline" size="sm" disabled={!!busy||!dados.canConnect} title={dados.canConnect?undefined:'Verificação reservada à advogada sênior ou administração'} onClick={()=>action(`Verificar acesso ${c.name}`,async()=>{setBusy(c.id);try{const r=await check({data:{service:c.id}});guardar(c.id,r);if(!r.connected)throw new Error(r.message);}finally{setBusy('');}})}>{busy===c.id?<Loader2 className="animate-spin"/>:<Plug/>}Verificar acesso</Button>}
               {c.id==='projuris'&&dados.canConnect&&<Button variant="outline" size="sm" disabled={!!busy} onClick={()=>action('Testar leitura ProJuris',async()=>{setBusy('projuris-leitura');try{setLeitura(await testRead());}finally{setBusy('');}})}>{busy==='projuris-leitura'?<Loader2 className="animate-spin"/>:<ShieldCheck/>}Testar leitura</Button>}
               {c.id==='ultramsg'&&dados.canConnect&&<Button variant="outline" size="sm" disabled={!!busy} onClick={()=>action('Importar conversas do WhatsApp',async()=>{setBusy('ultramsg-importar');try{setImp(await importar({data:{inicio:imp?.faltam?imp.proximo:0}}));}finally{setBusy('');}})}>{busy==='ultramsg-importar'?<Loader2 className="animate-spin"/>:<RefreshCw/>}{imp?.faltam?'Importar mais':'Importar conversas do WhatsApp'}</Button>}
-            </div>
+            </div>}
           </li>
         );
       })}</ul>}

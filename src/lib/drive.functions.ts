@@ -37,7 +37,7 @@ export const sincronizarDriveCaso = createServerFn({ method: 'POST' })
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { sincronizarArquivosDrive } = await import('@/lib/atendimento/arquivos-drive.server');
     const r = await sincronizarArquivosDrive(supabaseAdmin, data.casoId, { prazoMs: 20000, incluirEsgotados: true });
-    if (r.situacao === 'drive_indisponivel') throw new Error(`Google Drive indisponível agora (${r.erro}). Nova tentativa automática em alguns minutos.`);
+    if (r.situacao === 'drive_indisponivel') throw new Error(`Google Drive indisponível agora (${String(r.erro ?? '').replace(/[.\s]+$/, '')}). Nova tentativa automática em alguns minutos.`);
     if (r.situacao !== 'ok') throw new Error('A pasta do Google Drive ainda não foi criada: ela nasce no Trato feito.');
     return { copiados: r.copiados, falharam: r.falharam, restantes: r.restantes, recriada: r.recriada, pdfs: r.pdfs, url: r.pasta.url };
   });

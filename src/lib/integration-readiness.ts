@@ -1,5 +1,6 @@
 export const integrationCatalog = [
-  { id: 'claude', name: 'Claude', purpose: 'Análise jurídica e revisão', documentation: 'https://platform.claude.com/docs', requirements: [{ key: 'LOVABLE_API_KEY', label: 'Conexão Lovable AI' }], model: 'anthropic/claude-sonnet-5' },
+  // A12 (08/12/2026): a IA jurídica usa o Lovable AI com o modelo openai/gpt-6-astra (`ai.server.ts`), não o Claude.
+  { id: 'ia', name: 'Lovable AI', purpose: 'IA jurídica: minutas e auditorias (modelo openai/gpt-6-astra)', documentation: 'https://docs.lovable.dev', requirements: [{ key: 'LOVABLE_API_KEY', label: 'Conexão Lovable AI' }] },
   { id: 'zapsign', name: 'ZapSign', purpose: 'Contratos e assinaturas', documentation: 'https://docs.zapsign.com.br', requirements: [{ key: 'ZAPSIGN_API_TOKEN', label: 'Token da ZapSign' }] },
   { id: 'mercadopago', name: 'Mercado Pago', purpose: 'Cobranças e confirmação de pagamento', documentation: 'https://www.mercadopago.com.br/developers/pt/docs', requirements: [{ key: 'MERCADOPAGO_ACCESS_TOKEN', label: 'Access Token do Mercado Pago' }] },
   { id: 'ultramsg', name: 'UltraMsg', purpose: 'Mensagens e documentos pelo WhatsApp', documentation: 'https://docs.ultramsg.com', requirements: [{ key: 'ULTRAMSG_INSTANCE_ID', label: 'Identificador da instância' }, { key: 'ULTRAMSG_TOKEN', label: 'Token da UltraMsg' }] },

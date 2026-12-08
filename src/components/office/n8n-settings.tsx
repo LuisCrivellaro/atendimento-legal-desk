@@ -17,8 +17,8 @@ import { dataHoraCurta } from '@/lib/atendimento';
 export function ConexaoN8n() {
   const lista = Object.entries(endpoints);
   return (
-    <SecaoRecolhivel titulo="Conexão n8n" resumo={`Ainda não conectada · ${lista.length} endpoints · ações externas simuladas`}>
-      <p className="mb-3 text-sm text-muted-foreground">Integração n8n ainda não conectada · ações externas simuladas</p>
+    <SecaoRecolhivel titulo="Conexão n8n" resumo={`Não conectada · ${lista.length} endpoints reservados · nenhuma ação usa o n8n`}>
+      <p className="mb-3 text-sm text-muted-foreground">Não conectada: nenhuma ação do sistema passa pelo n8n. Mensagens, Drive, agenda e ProJuris são chamados direto pelo servidor; as ações ainda sem integração só rodam simuladas com o canal do Atendimento desligado.</p>
       <div className="-mx-4 -mb-4 overflow-x-auto border-t"><table className="tabela-dados">
         <caption className="border-b px-4 py-2 text-left text-xs font-semibold text-foreground">Endpoints por ação</caption>
         <thead><tr><th scope="col" className="pl-4">Ação</th><th scope="col" className="pr-4">Caminho</th></tr></thead>

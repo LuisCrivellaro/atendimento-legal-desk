@@ -401,6 +401,26 @@ Pedido da Dra. para usar o sistema pelo celular. Só visual e layout. Conferido 
 | Formatos guardados | ✅ todos os de antes; (novo) qualquer outro, como arquivo genérico; programa continua recusado, com o motivo |
 | Anexo da equipe (clipe, arrastar/colar), Documentos, Produção, registro da consulta | ✅ sem mudança na tela; nome com acento deixou de ser recusado pelo armazenamento |
 
+## Interface honesta (A12, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+Ação aprovada pela Dra.: sai o que se dizia "demonstração" ou simulado sem ser, e o que só podia dar erro fica escondido
+com o motivo à vista.
+
+| Item | Depois |
+|---|---|
+| Protocolo: "Simular autuação" e "Simular vínculo" | ⚠️ aparecem só com o canal do Atendimento desligado, a mesma condição em que já podiam rodar (com o canal real davam "Integração não conectada"); com o canal real, uma nota diz como é feito de verdade (portal do tribunal; cadastro no ProJuris pela equipe). "Salvar dados" e "Confirmação da sênior" não mudaram |
+| Painel do cliente → Consulta: tocador da gravação | ⚠️ saiu: o botão não tocava nada e a barra ficava parada em um terço (a gravação fica no Plaud). A duração continua, em texto |
+| Painel do cliente → Automações | ✅ mesma lista; "demonstração" virou "previsto para", com uma linha dizendo que é previsão e quem envia de verdade |
+| Painel do cliente → ProJuris | ✅ mesmos dados; o texto diz que são registros guardados no MANAGER ADV, sem "demonstração" |
+| Configurações → "Modo das integrações" | ✅ virou "Serviços do sistema", com o mesmo link para Integrações; a frase "Ações externas simuladas" saiu (WhatsApp, ProJuris, Drive e Agenda são reais) |
+| Configurações → Outros serviços | ✅ mesmos seis; ProJuris, Google Drive e Google Agenda: "Em uso · estado em Integrações"; n8n, Jusbrasil e Tribunais: "Não conectado" |
+| Configurações → Integrações preparadas | ✅ mesmas quatro linhas; a da IA mostra o serviço e o modelo reais (Lovable AI, openai/gpt-6-astra) em vez de "Claude Sonnet 5"; UltraMsg não aparece mais como "ativação pendente" |
+| Configurações → Conexão n8n | ✅ mesma tabela; o resumo diz que nenhuma ação usa o n8n |
+| Integrações → Acesso aos serviços: cartão do UltraMsg | ⚠️ sem "Verificar acesso" (sempre respondia erro); nota aponta a linha "WhatsApp (UltraMsg)" da Visão geral. "Importar conversas do WhatsApp" não mudou |
+| Canal e Agente: opção "Desligado (demonstração)" | ✅ mesma opção, agora "Desligado (nada é enviado)" |
+| ProJuris (Contencioso): "Automática: pendente de Inngest" | ✅ diz o que roda: até 3 processos a cada 30 min pelo monitor de 5 min |
+| Biblioteca: "No sistema" de T04, T11.2, T12.2 e T12.3 | ✅ descreve a rotina que existe (monitor de 5 min); o texto oficial das mensagens não mudou |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

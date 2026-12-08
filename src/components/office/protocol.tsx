@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Save, Landmark, Link2, ShieldCheck, Lock, CheckCircle2, AlertTriangle, XCircle, FileText, FlaskConical, FileStack, History, Stamp } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Save, Landmark, Link2, ShieldCheck, Lock, CheckCircle2, AlertTriangle, XCircle, FileText, FlaskConical, FileStack, History, Stamp, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +11,8 @@ import { ListaRequisitos } from './blocos';
 import { readiness, reviewReady } from '@/lib/office';
 import { approveLegal } from '@/lib/office.functions';
 import { n8n } from '@/services/integracoes';
+import { lerConfigCanal } from '@/lib/atendimento/envio.functions';
+import { simulacaoPermitida } from '@/lib/atendimento/trava-simulacao';
 import type { Conversa } from '@/lib/mock-data';
 import { dataHoraCurta, rotuloDia } from '@/lib/atendimento';
 import { cn } from '@/lib/utils';
@@ -36,13 +39,23 @@ function NotaSimulacao({ children }: { children: string }) {
   );
 }
 
+// Como as coisas acontecem de verdade quando não há simulação (canal real ligado): sem ícone de teste.
+function NotaProtocolo({ children }: { children: string }) {
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+      <Info aria-hidden className="mt-px size-3.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
 type Operacao = { data: string; evento: string };
 /** Registro de operações por dia (São Paulo), da mais recente para a mais antiga. Só mostra o que está gravado no caso. */
 function RegistroOperacoes({ historico }: { historico: Operacao[] }) {
   if (!historico.length)
     return (
       <div className="px-3 py-1">
-        <Empty compacto text="Nenhuma operação registrada." dica="A simulação de autuação fica registrada aqui." />
+        <Empty compacto text="Nenhuma operação registrada." dica="As operações do protocolo gravadas no caso aparecem aqui." />
       </div>
     );
   const grupos: { dia: string; itens: Operacao[] }[] = [];
@@ -100,6 +113,11 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
   const [form, setForm] = useState({ tribunal: work.tribunal ?? '', vara: work.vara ?? '', classe: work.classe ?? '', cnj: work.cnj ?? '', recibo: work.recibo ?? '', protocoloData: work.protocoloData ?? '' });
   const [busy, setBusy] = useState(false);
   const approve = useServerFn(approveLegal);
+  // A12 (08/12/2026): as ações simuladas só aparecem com o canal do Atendimento desligado (a mesma condição que as
+  // deixa rodar); com o canal real ligado ou sem leitura, ficam escondidas e a tela diz como é feito de verdade.
+  const lerCanal = useServerFn(lerConfigCanal);
+  const canal = useQuery({ queryKey: ['canal-config'], queryFn: () => lerCanal() });
+  const simular = canal.isSuccess && simulacaoPermitida(canal.data.config.canal_ativo);
   const approved = Boolean(o.approvals[c.id]?.checklist && o.approvals[c.id]?.draft);
   const finais = work.arquivos?.filter((f) => f.destino) ?? [];
   // Com CNJ, recibo e data salvos depois da auditoria validada, o caso passa a esperar a confirmação da sênior (A14).
@@ -183,7 +201,7 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
               ))}
             </div>
             <div className="space-y-3 border-t bg-surface-subtle px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {simular && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Button
                   disabled={!approved || !pronta || !form.tribunal || !form.classe || busy || o.busy}
                   onClick={() =>
@@ -198,8 +216,10 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
                   Simular autuação
                 </Button>
                 {faltaAutuacao && <span className="text-xs text-muted-foreground">Falta preencher: {faltaAutuacao}</span>}
-              </div>
-              <NotaSimulacao>Tribunais: não conectados · Nenhum envio real · A simulação só roda com o canal do Atendimento desligado</NotaSimulacao>
+              </div>}
+              {simular
+                ? <NotaSimulacao>Tribunais: não conectados · Nenhum envio real · A simulação só roda com o canal do Atendimento desligado</NotaSimulacao>
+                : <NotaProtocolo>Os tribunais não estão conectados ao MANAGER ADV: a autuação é feita no portal do tribunal. Depois, registre o número CNJ, o recibo e a data em Registro do protocolo externo.</NotaProtocolo>}
             </div>
           </Bloco>
           <Bloco titulo="Registro do protocolo externo" icone={ShieldCheck}>
@@ -240,13 +260,15 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
                   <ShieldCheck />
                   Confirmação da sênior
                 </Button>
-                <Button variant="outline" disabled={!form.cnj || busy || !approved} onClick={() => execute('Simular vínculo ProJuris', () => n8n.vincularProcessoProjuris({ casoId: c.id, cnj: form.cnj }))}>
+                {simular && <Button variant="outline" disabled={!form.cnj || busy || !approved} onClick={() => execute('Simular vínculo ProJuris', () => n8n.vincularProcessoProjuris({ casoId: c.id, cnj: form.cnj }))}>
                   <Link2 />
                   Simular vínculo
-                </Button>
+                </Button>}
                 {faltaRegistro && <span className="text-xs text-muted-foreground">Falta preencher: {faltaRegistro}</span>}
               </div>
-              <NotaSimulacao>ProJuris: demonstração · Confirmação não realiza protocolo no tribunal · O vínculo simulado só roda com o canal do Atendimento desligado</NotaSimulacao>
+              {simular
+                ? <NotaSimulacao>Vínculo simulado: nada é gravado no ProJuris · A confirmação não realiza protocolo no tribunal · O vínculo simulado só roda com o canal do Atendimento desligado</NotaSimulacao>
+                : <NotaProtocolo>A confirmação da sênior não protocola nada no tribunal e não grava no ProJuris: o processo é cadastrado no ProJuris pela equipe.</NotaProtocolo>}
             </div>
           </Bloco>
         </div>

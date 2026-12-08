@@ -87,7 +87,7 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
             <Select value={cfg?.canal_ativo ?? 'desligado'} onValueChange={mudarCanal}>
               <SelectTrigger aria-label="Canal de mensagens" className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="desligado">Desligado (demonstração)</SelectItem>
+                <SelectItem value="desligado">Desligado (nada é enviado)</SelectItem>
                 <SelectItem value="ultramsg" disabled={!config.data?.segredos.ultramsg}>WhatsApp (UltraMsg)</SelectItem>
               </SelectContent>
             </Select>

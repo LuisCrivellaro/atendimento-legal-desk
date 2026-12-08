@@ -32,7 +32,7 @@ export function Integrations({ userId }: { userId: string }) {
   const comCredencial = query.data?.filter(s => s.credentialsPresent).length ?? 0;
   const resumo = query.isError ? <span className="font-medium text-destructive-soft-foreground">Não foi possível conferir as credenciais</span>
     : !query.data ? 'Conferindo credenciais…'
-    : `${comCredencial} de ${integrationCatalog.length} com credencial · envios, cobranças e assinaturas reais bloqueados`;
+    : `${comCredencial} de ${integrationCatalog.length} com credencial · assinaturas e cobranças reais não ativadas`;
   return (
     <SecaoRecolhivel
       titulo="Integrações preparadas"
@@ -41,7 +41,7 @@ export function Integrations({ userId }: { userId: string }) {
       onAbertoChange={setAberto}
       acoes={<Button variant="outline" size="sm" aria-label="Atualizar situação" title="Atualizar situação" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className={query.isFetching ? 'animate-spin' : ''} /><span aria-hidden="true" className="hidden sm:inline">Atualizar situação</span></Button>}
     >
-      <p className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success" />Envios, cobranças e assinaturas reais: bloqueados</p>
+      <p className="mb-3 flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-success" />Assinaturas (ZapSign) e cobranças (Mercado Pago) reais: não ativadas. O WhatsApp envia de verdade; o estado do canal fica em Integrações.</p>
       {query.isError && <p role="alert" className="mb-3 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-sm text-destructive-soft-foreground">Não foi possível conferir as credenciais. Nenhuma integração foi ativada.</p>}
       <div className="-mx-4 -mb-4 overflow-x-auto border-t">
         <table className="tabela-dados min-w-[640px]">
@@ -50,9 +50,11 @@ export function Integrations({ userId }: { userId: string }) {
             {integrationCatalog.map(service => {
               const status = query.data?.find(item => item.id === service.id);
               return <tr key={service.id}>
-                <td className="min-w-48 pl-4"><p className="text-sm font-medium" translate="no">{service.name}</p><p className="text-2xs text-muted-foreground">{service.purpose}{service.id === 'claude' && ' · Claude Sonnet 5 · IA atual mantida'}</p></td>
+                <td className="min-w-48 pl-4"><p className="text-sm font-medium" translate="no">{service.name}</p><p className="text-2xs text-muted-foreground">{service.purpose}</p></td>
                 <td className="max-w-64">
                   {!status ? <EstadoServico estado="nao-verificado" rotulo="Situação não conferida" />
+                    : status.credentialsPresent && service.id === 'ultramsg' ? <EstadoServico estado="nao-verificado" rotulo="Credencial presente · estado do canal em Integrações" className="[&>span]:whitespace-normal" />
+                    : status.credentialsPresent && service.id === 'ia' ? <EstadoServico estado="nao-verificado" rotulo="Credencial presente · em uso na Produção e na Auditoria" className="[&>span]:whitespace-normal" />
                     : status.credentialsPresent ? <EstadoServico estado="desativado" rotulo="Credencial presente · ativação pendente" className="[&>span]:whitespace-normal" />
                     : <EstadoServico estado="desconectado" rotulo="Aguardando credenciais" />}
                 </td>

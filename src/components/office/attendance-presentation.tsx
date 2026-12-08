@@ -9,7 +9,7 @@
 // (https://reactbits.dev/micro/warm-tooltip, MIT + Commons Clause): só o comportamento, nenhum código copiado. Antes
 // cada dica criava o próprio provider e passar de um ícone para o vizinho esperava de novo.
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { RefreshCw, Play, Upload, Check, ChevronRight, FileText } from 'lucide-react';
+import { RefreshCw, Upload, Check, ChevronRight, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -221,10 +221,12 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
               )}
             </section>
             <div className="px-4 py-2">
-              <SecaoRecolhivel superficie={false} nivel={3} titulo="Automações" resumo={jobs.length === 1 ? '1 programada' : `${jobs.length} programadas`}>
+              <SecaoRecolhivel superficie={false} nivel={3} titulo="Automações" resumo={jobs.length === 1 ? '1 prevista' : `${jobs.length} previstas`}>
                 <div className="space-y-2 pb-2">
-                  {jobs.map(j => <p key={j.key} className="text-sm text-muted-foreground">{j.title} · {dataHoraCurta(j.when)} · demonstração</p>)}
-                  {!jobs.length && <p className="text-sm text-muted-foreground">Nenhum lembrete programado.</p>}
+                  {jobs.map(j => <p key={j.key} className="text-sm text-muted-foreground">{j.title} · previsto para {dataHoraCurta(j.when)}</p>)}
+                  {!jobs.length && <p className="text-sm text-muted-foreground">Nenhum lembrete previsto.</p>}
+                  {/* A12 (08/12/2026): é previsão feita na tela pelas regras de Automações, não a fila do servidor. */}
+                  {jobs.length > 0 && <p className="text-xs text-muted-foreground">Previsão pelas regras de Automações. Quem envia é a rotina do servidor, que confere antes se pode enviar; o que foi enviado aparece na conversa.</p>}
                 </div>
               </SecaoRecolhivel>
             </div>
@@ -256,11 +258,8 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
             )}
             {c.consulta ? (
               <div className="space-y-4 px-4 py-4">
-                <div className="flex items-center gap-2">
-                  <Button size="icon-sm" variant="ghost" aria-label="Reproduzir gravação"><Play /></Button>
-                  <Progress value={33} className="h-1 flex-1" />
-                  <span className="text-xs tabular-nums text-muted-foreground">{c.consulta.duracao}</span>
-                </div>
+                {/* A12 (08/12/2026): o tocador não tocava nada (não há gravação guardada aqui; a consulta é gravada no Plaud). */}
+                {c.consulta.duracao && <p className="text-sm text-muted-foreground">Duração da consulta: <span className="tabular-nums">{c.consulta.duracao}</span></p>}
                 <section>
                   <h3 className="section-title mb-1.5">Resumo da consulta</h3>
                   <p className="text-sm leading-relaxed">{c.consulta.resumo}</p>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ConexaoN8n, LogAuditoria } from './n8n-settings';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, LockKeyhole, CheckCircle2, Plug, RefreshCw, ArrowRight, FlaskConical, UserRound, ShieldCheck, ScrollText, AlertTriangle } from 'lucide-react';
+import { Save, LockKeyhole, CheckCircle2, Plug, RefreshCw, ArrowRight, UserRound, ShieldCheck, ScrollText, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,12 @@ export function SettingsPage(){return <OfficePage title="Configurações" descri
 // aparece como alerta na própria aba "Integrações", para não ficar escondido.
 // Nomes dos papéis iguais aos do menu do perfil (src/routes/_authenticated/route.tsx); o código do papel fica na dica.
 const ROTULO_PAPEL: Record<string, string> = { advogada_senior: 'Advogada Sênior', advogado_junior: 'Advogado Júnior', atendente: 'Atendente/Assessora', operacoes: 'Operações', admin: 'Administrador' };
-const OUTROS_SERVICOS = ['n8n', 'ProJuris', 'Google Drive', 'Google Agenda', 'Jusbrasil', 'Tribunais'];
+// A12 (08/12/2026): ProJuris, Drive e Agenda apareciam como desconectados e de teste, mas são usados de verdade; o
+// estado deles é lido do servidor em Integrações. Os outros três não têm integração no sistema.
+const OUTROS_SERVICOS: { nome: string; emUso: boolean }[] = [
+  { nome: 'n8n', emUso: false }, { nome: 'ProJuris', emUso: true }, { nome: 'Google Drive', emUso: true },
+  { nome: 'Google Agenda', emUso: true }, { nome: 'Jusbrasil', emUso: false }, { nome: 'Tribunais', emUso: false },
+];
 type SecaoConfig = 'perfil' | 'integracoes' | 'auditoria';
 
 /** Largura mínima da janela (para a orientação das abas: verticais a partir de 1024px). */
@@ -93,10 +98,10 @@ function Settings({o}:{o:Office}){
         </TabsContent>
 
         <TabsContent value="integracoes" forceMount className="mt-0 space-y-4 data-[state=inactive]:hidden">
-          <Bloco titulo="Modo das integrações" icone={FlaskConical} acoes={<Button asChild variant="outline" size="sm"><Link to="/integracoes">Ver o estado real em Integrações<ArrowRight/></Link></Button>}>
+          <Bloco titulo="Serviços do sistema" icone={Plug} acoes={<Button asChild variant="outline" size="sm"><Link to="/integracoes">Ver o estado real em Integrações<ArrowRight/></Link></Button>}>
             <div className="space-y-2 p-4">
               {/* Texto inteiro e quebrável (o selo de estado corta em uma linha e estourava a largura no celular). */}
-              <p className="flex items-start gap-2 text-sm font-medium text-info-soft-foreground"><FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0"/>Ações externas simuladas. Nenhum envio real aos serviços.</p>
+              <p className="text-sm">Envios pelo WhatsApp (UltraMsg), leituras do ProJuris, pastas no Google Drive e consultas na Google Agenda são reais, não simulações. O estado de cada serviço, lido do servidor, fica em Integrações.</p>
               <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
                 <p className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success"/>Login, casos e documentos privados: Lovable Cloud</p>
                 <p className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success"/>Análises e minutas: Lovable AI</p>
@@ -109,9 +114,9 @@ function Settings({o}:{o:Office}){
             {/* Linhas finas entre os serviços (fundo da borda aparecendo entre células brancas), sem cartão dentro do bloco. */}
             <ul className="grid gap-px bg-border sm:grid-cols-2 xl:grid-cols-3">
               {OUTROS_SERVICOS.map(s=>(
-                <li key={s} className="flex min-w-0 flex-col gap-1 bg-card px-4 py-3">
-                  <h3 className="text-sm font-semibold" translate="no">{s}</h3>
-                  <EstadoServico estado="desconectado" rotulo="Não conectado · Demonstração" className="font-normal"/>
+                <li key={s.nome} className="flex min-w-0 flex-col gap-1 bg-card px-4 py-3">
+                  <h3 className="text-sm font-semibold" translate="no">{s.nome}</h3>
+                  {s.emUso ? <EstadoServico estado="nao-verificado" rotulo="Em uso · estado em Integrações" className="font-normal"/> : <EstadoServico estado="desconectado" rotulo="Não conectado" className="font-normal"/>}
                 </li>
               ))}
             </ul>
