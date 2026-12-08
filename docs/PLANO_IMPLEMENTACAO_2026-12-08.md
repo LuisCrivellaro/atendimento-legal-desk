@@ -222,6 +222,15 @@ Se as outras etapas do monitor começarem a ficar adiadas com frequência, reduz
 
 Os textos ao cliente de lembrete e confirmação (T04, T11.2, T12.2, T12.3) continuam desligados até a decisão D07.
 
+### A18. Coluna ProJuris do Atendimento
+Nada a configurar no painel. Na conversa, a aba ProJuris passa a mostrar primeiro o que a cópia do ProJuris tem para
+aquele cliente: cadastro vinculado, processos, últimos andamentos e a hora de cada leitura. Depois vêm as audiências e
+perícias registradas e, separados, os registros lançados no próprio MANAGER ADV. A cópia aparece só para a advogada
+sênior e a administração, como já acontece em Clientes; para a atendente ver também, seria preciso mudar uma permissão
+do banco (decisão da Dra., junto com a A11). Conversa sem vínculo mostra o cadastro encontrado pelo CPF ou pelo
+telefone, quando só um cadastro confere, e o botão "Vincular cadastro"; o servidor confere de novo antes de gravar.
+O ProJuris não tem campo de homologação: "Homologado" continua vindo só dos registros do MANAGER ADV.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

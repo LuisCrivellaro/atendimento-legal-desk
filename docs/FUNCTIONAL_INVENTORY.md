@@ -421,6 +421,19 @@ com o motivo à vista.
 | ProJuris (Contencioso): "Automática: pendente de Inngest" | ✅ diz o que roda: até 10 processos a cada 10 min pelo monitor de 5 min (ritmo da A21; antes, 3 a cada 30 min) |
 | Biblioteca: "No sistema" de T04, T11.2, T12.2 e T12.3 | ✅ descreve a rotina que existe (monitor de 5 min); o texto oficial das mensagens não mudou |
 
+## Coluna ProJuris do Atendimento (A18, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+Ação aprovada pela Dra.: a aba ProJuris do painel do cliente mostra dados reais da cópia do ProJuris, com a hora da
+leitura, e oferece o vínculo quando falta.
+
+| Item | Depois |
+|---|---|
+| Registros locais (processos, andamentos, prazos, informações do caso, arquivos, "Abrir Andamentos") | ✅ todos continuam, numa parte própria, "Registros do MANAGER ADV" |
+| "Ver conexão" | ✅ mesmo link para Integrações, no fim da aba ("Ver conexão com o ProJuris") |
+| Cadastro no ProJuris | ✅ novo: sênior/admin veem o cadastro vinculado (nome, código, CPF mascarado, telefone, e-mail, cidade), os processos em que a pessoa é cliente e os 3 últimos andamentos públicos, com a hora da lista de clientes e de cada processo. Outros perfis veem o aviso de que esses dados são da sênior e da administração |
+| Vínculo | ✅ novo: sem vínculo, mostra o cadastro encontrado pelo CPF ou telefone da conversa (só um que confira) e "Vincular cadastro", com confirmação; vínculo pendente por CPF continua no aviso "Vínculo pendente" da conversa |
+| Audiências e perícias | ✅ novo: as registradas na conversa, com data, hora e situação (aviso em revisão, cliente avisado, redesignada, cancelada) |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

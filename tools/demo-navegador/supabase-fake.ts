@@ -65,6 +65,17 @@ function seedDb(): Record<string, Row[]> {
   db.files.push({ path: vozEquipe, type: 'audio/wav', b64: audioFicticio(4.2, [392, 440, 349, 392, 330]) });
   const paulo = db.casos[3]!.dados; paulo.mensagens = paulo.mensagens.map((m: Row) => m.tipo === 'audio' ? { ...m, arquivo: '[audio recebido pelo WhatsApp]', path: vozPaulo, duracaoSeg: 6.4 } : m);
   const helena = db.casos[2]!.dados; helena.mensagens = [...helena.mensagens, { id: 'm4', de: 'escritorio', texto: '', tipo: 'audio', arquivo: 'Áudio 0:04', path: vozEquipe, duracaoSeg: 4.2, hora: 'Ontem', autor: 'Dra. Carolina Santos', status: 'lida' }];
+  // Cópia do ProJuris fictícia (A18): a Helena tem vínculo confirmado, a Mariana tem cadastro sugerido pelo telefone.
+  const lidoEm = new Date(Date.now() - 42 * 60000).toISOString();
+  const pj = (codigo: number, nome: string, telefone: string) => ({ codigo, nome, tipo: 'FISICA', cpfCnpj: null, telefone, email: null, endereco: null, cidade: 'Belo Horizonte', estado: 'MG', nascimento: null, classificacoes: null, habilitado: true, incluidoEm: null });
+  const pjProcesso = { codigoProcesso: 9001, processoNumeroWs: [{ numeroDoProcesso: '5004821-37.2026.4.03.6183', principal: true }], situacaoProcesso: { chave: 1, valor: 'Ativo' }, processoEnvolvidoSimplificadoWs: [{ codigoPessoaEnvolvido: 501, flagCliente: true }], orgaoJudicial: 'Justiça Federal - TRF3', vara: '3ª Vara Previdenciária', assunto: 'Auxílio por incapacidade temporária', segredoJustica: false };
+  db.projuris_base = [{ owner_id: USER, sincronizado_em: lidoEm, carteira: { lista: [pj(501, 'Helena Cardoso Prado', '(31) 98455-2290'), pj(502, 'Mariana Albuquerque Teixeira', '(11) 98812-4471')], processos: { '501': [pjProcesso] }, nomes: {}, semData: 0, em: lidoEm } }];
+  db.projuris_sync_processos = [{ owner_id: USER, codigo_processo: 9001, ultimo_sucesso: new Date(Date.now() - 18 * 60000).toISOString(), erro: null, falhas: 0, atuais: [
+    { codigo: 1, data: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10), tipo: 'Despacho', descricao: 'Designada perícia médica para 11/01/2027 às 14h30, no consultório do perito.', privado: false },
+    { codigo: 2, data: new Date(Date.now() - 9 * 864e5).toISOString().slice(0, 10), tipo: 'Juntada', descricao: 'Juntada de procuração e documentos pessoais.', privado: false },
+  ] }];
+  helena.agenteAna = { ...(helena.agenteAna ?? {}), vinculoProjuris: { codigoPessoa: 501, nome: 'Helena Cardoso Prado', status: 'confirmado', origem: 'telefone', desde: lidoEm },
+    eventosProcessuais: [{ chave: 'pericia:9001:2027-01-11', tipo: 'pericia', codigoProcesso: 9001, data: '11/01/2027', hora: '14h30', tipoPericia: 'médica', estado: 'rascunho', pedido: 'demo', criadoEm: lidoEm }] };
   const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   db.office_workspace.push({
     owner_id: USER, updated_at: now,
