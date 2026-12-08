@@ -30,7 +30,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
 | 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | código pronto, aguardando revisão: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
-| 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
+| 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | código pronto, aguardando revisão: A05 feita (só código), A06 feita (só código), A04 feita (segredo a criar no painel), A19 feita (só código; o nome da pasta espera a D11), A20 feita (só código; o texto depois do contrato espera a D07), A09 com o roteiro pronto (roda depois da publicação) |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
 | 5 Governança e LGPD | A07, A28, A27, A37 | a fazer (a A07 começa com a Dra.) |
@@ -43,6 +43,25 @@ corrigido no b0fbf90. A checagem de tipos passou.
 Fim da etapa 1 (fa2b840): 2.197 testes passaram, mais 1 falha esperada (a do hash da A14, registrada para a
 etapa 3). Checagem de tipos e build ok. A tela de login foi conferida na demonstração local, no computador e no
 celular: sem cadastro, com o aviso de acesso não liberado e com o login entrando no Painel.
+
+Fim da etapa 2 (A05 f0ae558, A06 5faf7f4, A04 5272a3d, A19 dc2f1c9, A20 4d438ba, A09 42af4f6): 2.245 testes
+passaram, mais a mesma falha esperada da A14. Checagem de tipos e build ok. O roteiro de homologação está em
+`docs/HOMOLOGACAO_2026-12-08.md`.
+
+Escolhas feitas na etapa 2, para a revisão:
+- A05: mensagem que chega durante o limite diário da IA fica guardada e é respondida depois da meia-noite, quando a
+  pausa termina sozinha. Toda falha da Anne vira aviso prioritário no Atendimento.
+- A06: as operações de agenda do escritório passam por uma trava única (uma linha fixa em `projuris_base`). A
+  reserva provisória é recusada quando o Google Agenda não responde, porque sem ele não dá para conferir o horário.
+- A04: o aviso vai para o número do segredo `MANAGER_AVISO_ROTINAS_WHATSAPP`, que a equipe ainda precisa escolher
+  (sugestão: o número do Fernando, que o Atendimento já trata como da equipe). O aviso respeita o WhatsApp desligado e
+  não depende do modo de teste. Com as duas rotinas paradas e nenhuma mensagem chegando, ninguém consegue avisar.
+- A19: pastas já criadas não mudam de nome. Pasta que o Drive não criou no Trato feito fica pendente, o monitor tenta
+  de novo e a equipe recebe aviso prioritário depois de 1 hora. O botão "Criar pasta agora" fica na ficha. Conferido
+  na demonstração: com o Drive fora, a mensagem de erro sai com ponto duplicado ("não conectado.)."). Esse texto é de
+  antes da etapa e fica para a A12.
+- A20: só a mensagem oficial 05 conferida pelo servidor deixa a Anne na coleta. Qualquer outra mensagem da equipe
+  continua marcando que a equipe assumiu.
 
 ## Roteiro do painel do Lovable
 
