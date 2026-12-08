@@ -11,7 +11,7 @@
  */
 import { dataLegivel, type AndamentoPJ } from '../../projuris/processos';
 import { tipoEventoProcessual, type TipoEvento } from '../acompanhamento';
-import { cancelamentoDoMovimento } from '../eventos-processuais';
+import { cancelamentoDoMovimento, redesignacaoDoMovimento } from '../eventos-processuais';
 
 const FUSO = 'America/Sao_Paulo';
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -99,7 +99,8 @@ export function classificarMovimento(a: Pick<AndamentoPJ, 'descricao' | 'tipo'>)
   const evento = PALAVRA_EVENTO.test(corpo) ? tipoEventoProcessual(corpo) : undefined;
   if (evento) {
     const nome = evento === 'audiencia' ? 'audiência' : 'perícia';
-    if (cancelamentoDoMovimento(corpo)) return { categoria: 'evento', frase: `foi registrado o cancelamento de uma ${nome}`, resumo: `ao cancelamento de uma ${nome}`, evento: { tipo: evento, acao: 'cancelada' } };
+    // A21: "torno sem efeito… redesigno para" é remarcação, não cancelamento (segue para a regra da designação).
+    if (cancelamentoDoMovimento(corpo) && !redesignacaoDoMovimento(corpo)) return { categoria: 'evento', frase: `foi registrado o cancelamento de uma ${nome}`, resumo: `ao cancelamento de uma ${nome}`, evento: { tipo: evento, acao: 'cancelada' } };
     if (REALIZADA.test(corpo)) return { ...COMPLEXA(evento === 'audiencia' ? 'o registro de uma audiência realizada' : 'o registro do resultado de uma perícia'), evento: { tipo: evento, acao: 'realizada' } };
     if (DESIGNACAO.test(corpo)) {
       const { data, hora } = dataHoraUnicas(descricao);

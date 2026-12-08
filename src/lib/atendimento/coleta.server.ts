@@ -13,6 +13,7 @@ import { contextoRotina, reservarEnvioRotina } from './secretaria/rotinas';
 import { secretariaLigada } from './secretaria/secretaria.server';
 import { automacaoSuspensa } from './instrucoes-operacionais';
 import { nomeVerificado } from './biblioteca/selecao';
+import { contatosLiberados, emLotes, emPaginas } from './conversas-lote.server';
 
 type Db = SupabaseClient<Database>;
 
@@ -36,22 +37,31 @@ export async function enviarLembretesColeta(db: Db, agora = new Date(), relogio:
   const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).single();
   if (cfg.error) throw new Error('Configuração indisponível.');
   if (cfg.data.canal_ativo !== 'ultramsg' || !cfg.data.agente_ativo) return { ...res, motivo: 'canal ou Anne desligados' };
+  // A21 (08/12/2026): em páginas, e checklist e contatos em lotes de ids (centenas num filtro só derrubavam a leitura).
   const [docs, contratos] = await Promise.all([
-    db.from('casos').select('id,owner_id,dados').eq('etapa', 'documentos'),
-    db.from('casos').select('id,owner_id,dados').in('dados->>contrato', ['enviado', 'visualizado']),
+    emPaginas((de, ate) => db.from('casos').select('id,owner_id,dados').eq('etapa', 'documentos').order('id').range(de, ate), 'Atendimentos indisponíveis.'),
+    emPaginas((de, ate) => db.from('casos').select('id,owner_id,dados').in('dados->>contrato', ['enviado', 'visualizado']).order('id').range(de, ate), 'Atendimentos indisponíveis.'),
   ]);
-  if (docs.error || contratos.error) throw new Error('Atendimentos indisponíveis.');
-  const rows = [...new Map([...(docs.data ?? []), ...(contratos.data ?? [])].map(r => [r.id, r])).values()];
+  const rows = [...new Map([...docs, ...contratos].map(r => [r.id, r])).values()];
   if (!rows.length) return res;
   const ids = rows.map(r => r.id);
   const donos = [...new Set(rows.map(r => r.owner_id))];
-  const [itens, contatos, ws] = await Promise.all([
-    db.from('checklist_itens').select('caso_id,nome,recebido').in('caso_id', ids),
-    db.from('atendimento_contatos_teste').select('conversa_id,contato_externo').eq('canal', 'ultramsg').eq('status', 'liberado').in('conversa_id', ids),
+  const lerItens = async () => {
+    const todos: { caso_id: string; nome: string; recebido: boolean }[] = [];
+    for (const lote of emLotes(ids)) {
+      const r = await db.from('checklist_itens').select('caso_id,nome,recebido').in('caso_id', lote);
+      if (r.error) return null;
+      todos.push(...(r.data ?? []));
+    }
+    return todos;
+  };
+  const [itensLidos, porConversa, ws] = await Promise.all([
+    lerItens(),
+    contatosLiberados(db, ids).catch(() => null),
     db.from('office_workspace').select('owner_id,dados').in('owner_id', donos),
   ]);
-  if (itens.error || contatos.error || ws.error) throw new Error('Checklist, contatos ou automações indisponíveis.');
-  const porConversa = new Map((contatos.data ?? []).filter(c => c.conversa_id).map(c => [c.conversa_id as string, c.contato_externo]));
+  if (!itensLidos || !porConversa || ws.error) throw new Error('Checklist, contatos ou automações indisponíveis.');
+  const itens = { data: itensLidos };
   const estados = new Map((ws.data ?? []).map(w => [w.owner_id, w.dados as unknown as OfficeState]));
   const { enviarMensagemSistema } = await import('./envio.functions');
 

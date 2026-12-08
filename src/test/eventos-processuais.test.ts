@@ -99,7 +99,7 @@ function criarDb(c: Conversa, workspace: OfficeState) {
         return { error: null, data: null };
       };
       const q = {
-        select: () => q, eq: () => q, in: () => q, not: () => q,
+        select: () => q, eq: () => q, in: () => q, not: () => q, order: () => q, range: () => q,
         update: (v: { dados: Conversa }) => { patch = v; return q; },
         single: async () => exec(true), maybeSingle: async () => exec(true),
         then: (res: (v: unknown) => unknown) => Promise.resolve(exec(false)).then(res),

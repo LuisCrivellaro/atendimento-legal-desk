@@ -127,6 +127,7 @@ function criarDb(casos: Record<string, Conversa>, opts: { itens?: { caso_id: str
         select: () => q,
         eq: (col: string, val: unknown) => { f.push({ col, op: 'eq', val }); return q; },
         in: (col: string, val: unknown) => { f.push({ col, op: 'in', val }); return q; },
+        order: () => q, range: () => q,
         update: (v: { dados: Conversa }) => { patch = v; return q; },
         single: async () => exec(true), maybeSingle: async () => exec(true),
         then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(exec(false)).then(res, rej),

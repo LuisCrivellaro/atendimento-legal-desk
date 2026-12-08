@@ -13,7 +13,7 @@ import { secretariaLigada } from './secretaria/secretaria.server';
 import { PERGUNTA_ENCERRAMENTO, chaveEvento, dataHoraDoEvento, deveEnviarEncerramento, eventoPodeAvisar, rascunhoAvisoEvento, tipoEventoProcessual, type EventoOficial } from './acompanhamento';
 import { hashTexto, mensagemRevisora, proximoCodigo, type PedidoProcesso } from './consulta-processo';
 import type { AndamentoPJ } from '../projuris/processos';
-import { cancelamentoDoMovimento, registrarEventoCancelado, registrarEventoRascunho, tipoDaPericia } from './eventos-processuais';
+import { cancelamentoDoMovimento, redesignacaoDoMovimento, registrarEventoCancelado, registrarEventoRascunho, ruidoDoMovimento, tipoDaPericia, trechoDaRedesignacao } from './eventos-processuais';
 import { nomeRegistrado } from './nome-cliente';
 
 type Db = SupabaseClient<Database>;
@@ -97,15 +97,21 @@ export async function criarAvisosEventos(db: Db, owner: string, codigoProcesso: 
   const proc = bruto ? processoDe(bruto) : undefined;
   if (!proc) return { criados: 0 };
   // Cancelamento/retirada de pauta recente: não vira rascunho de evento novo; invalida os eventos futuros do tipo.
+  // Remarcação não é cancelamento (A21): vira rascunho com a data nova, e o rascunho marca o evento antigo como
+  // redesignado (`registrarEventoRascunho`).
   const cancelamentos = [...new Set(movimentos.flatMap(m => {
     const texto = `${m.tipo ?? ''} ${m.descricao}`;
     const tipo = tipoEventoProcessual(texto);
-    return tipo && cancelamentoDoMovimento(texto) && eventoAtual({}, m.data, agora) ? [tipo] : [];
+    return tipo && cancelamentoDoMovimento(texto) && !redesignacaoDoMovimento(texto) && eventoAtual({}, m.data, agora) ? [tipo] : [];
   }))];
   const candidatos = movimentos.flatMap(m => {
-    const tipo = tipoEventoProcessual(`${m.tipo ?? ''} ${m.descricao}`);
-    if (!tipo || cancelamentoDoMovimento(`${m.tipo ?? ''} ${m.descricao}`)) return [];
-    const e: EventoOficial = { codigoProcesso, ...(proc.numero ? { numero: proc.numero } : {}), ...(proc.vara ? { vara: proc.vara } : {}), tipo, descricao: m.descricao, ...dataHoraDoEvento(m.descricao), privado: m.privado, segredoJustica: proc.segredoJustica };
+    const texto = `${m.tipo ?? ''} ${m.descricao}`;
+    const tipo = tipoEventoProcessual(texto);
+    if (!tipo) return [];
+    const remarcado = redesignacaoDoMovimento(texto);
+    // A21: laudo, ata, quesitos e afins citam audiência/perícia sem marcar uma; não viram rascunho para a revisora.
+    if (!remarcado && (cancelamentoDoMovimento(texto) || ruidoDoMovimento(texto))) return [];
+    const e: EventoOficial = { codigoProcesso, ...(proc.numero ? { numero: proc.numero } : {}), ...(proc.vara ? { vara: proc.vara } : {}), tipo, descricao: m.descricao, ...dataHoraDoEvento(remarcado ? trechoDaRedesignacao(m.descricao) : m.descricao), privado: m.privado, segredoJustica: proc.segredoJustica };
     return eventoPodeAvisar(e) && eventoAtual(e, m.data, agora) ? [{ e, m }] : [];
   });
   if (!candidatos.length && !cancelamentos.length) return { criados: 0 };

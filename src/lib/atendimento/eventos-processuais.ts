@@ -41,6 +41,38 @@ export function cancelamentoDoMovimento(texto: string): boolean {
   return /\b(?:cancelad[ao]|cancelamento|desmarcad[ao]|retirad[ao] de pauta|sem efeito|nao (?:sera|vai ser) realizad[ao])\b/.test(t);
 }
 
+/**
+ * Remarcação ("redesigno a audiência para 15/01/2027", "remarcada para", "adiada para", "nova data"), A21 (08/12/2026).
+ * Não é cancelamento: o registro traz a data nova, escrita depois da palavra. Antes, "torno sem efeito… redesigno para"
+ * caía no cancelamento, os eventos futuros eram cancelados e a data nova se perdia.
+ */
+const REDESIGNACAO = /\b(?:redesign\w*|remarc\w*|reagend\w*|adiad[ao]s? para|transferid[ao]s? para|nova data)/;
+export function redesignacaoDoMovimento(texto: string): boolean {
+  return REDESIGNACAO.test(fold(texto));
+}
+
+/** Mesmo texto sem acento e em minúsculas, com o mesmo tamanho (para achar a posição no texto original). */
+function foldPosicional(s: string) {
+  return s.split('').map(ch => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().charAt(0) || ch).join('');
+}
+
+/** Trecho a partir da remarcação: é dali que sai a data nova (a antiga costuma vir antes, no mesmo registro). */
+export function trechoDaRedesignacao(texto: string): string {
+  const i = foldPosicional(texto).search(REDESIGNACAO);
+  return i < 0 ? texto : texto.slice(i);
+}
+
+/**
+ * Registro que cita audiência ou perícia sem marcar uma (A21): laudo, ata, termo, quesitos, honorários, manifestação,
+ * juntada, audiência já realizada. Com sinal de agendamento ("designada", "marcada", "pauta", "comparecer", "será
+ * realizada") nunca é ruído. Registro sem nenhum dos dois continua valendo, como antes.
+ */
+export function ruidoDoMovimento(texto: string): boolean {
+  const t = fold(texto);
+  if (/\b(?:designad[ao]s?|designo|marcad[ao]s?|agendad[ao]s?|aprazad[ao]s?|pautad[ao]s?|em pauta|comparecer|comparecimento|ser(?:a|ao) realizad[ao]s?|realizar-se-(?:a|ao))\b/.test(t)) return false;
+  return /\b(?:laudos?|atas?|termo de audiencia|(?:audiencia|pericia) realizad[ao]|foi realizad[ao]|realizou-se|honorarios|quesitos?|impugna\w*|esclareciment\w*|manifest\w*|juntad[ao]|assistente tecnico)\b/.test(t);
+}
+
 /** Tipo da perícia escrito no registro ("perícia médica"). Sem tipo, o T12.2 vira pendência. */
 export function tipoDaPericia(texto: string): string | undefined {
   const m = /per[ií]cia\s+(m[eé]dica|t[eé]cnica|cont[aá]bil|psicol[oó]gica|social|grafot[eé]cnica|ergon[oô]mica|de insalubridade|de periculosidade)/i.exec(texto);

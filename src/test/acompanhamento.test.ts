@@ -179,4 +179,62 @@ describe('aviso de audiência na sincronização (servidor)', () => {
     expect(mocks.revisora).toHaveBeenCalledOnce();
     expect(await criarAvisosEventos(db, 'owner-1', 77, movs, new Date('2026-11-25T12:30:00Z'))).toEqual({ criados: 0 });
   });
+  // A21 (08/12/2026): textos no formato dos registros reais do ProJuris.
+  function bancoEvento(cliente: Conversa) {
+    let saved = cliente;
+    const db = {
+      from(table: string) {
+        let patch: { dados: Conversa } | undefined;
+        const result = (single: boolean) => {
+          if (table === 'casos') {
+            if (patch) { saved = JSON.parse(JSON.stringify(patch.dados)) as Conversa; return { error: null, data: [{ id: cliente.id }] }; }
+            return single ? { error: null, data: { dados: saved, updated_at: 'r' } } : { error: null, data: [{ id: cliente.id, dados: saved }] };
+          }
+          if (table === 'office_workspace') return { error: null, data: { dados: defaultState } };
+          return { error: null, data: null };
+        };
+        const q = { select: () => q, eq: () => q, update: (v: { dados: Conversa }) => { patch = v; return q; }, single: async () => result(true), maybeSingle: async () => result(true), then: (res: (v: unknown) => unknown) => Promise.resolve(result(false)).then(res) };
+        return q;
+      },
+      rpc: async () => ({ error: null }),
+    } as unknown as SupabaseClient<Database>;
+    return { db, ler: () => saved };
+  }
+  const vinculado = (eventos: NonNullable<Conversa['agenteAna']>['eventosProcessuais'] = []): Conversa => ({ ...base, id: 'c-a21', agenteAna: { telefone: '5511900000004', eventosProcessuais: eventos, vinculoProjuris: { codigoPessoa: 501, nome: 'HELENA FICTÍCIA', status: 'confirmado', origem: 'telefone', desde: '2026-11-01T00:00:00Z' } } });
+
+  it('redesignação ("torno sem efeito… redesigno para") guarda a data nova e marca a antiga como redesignada', async () => {
+    vi.clearAllMocks();
+    mocks.revisora.mockResolvedValue({ ok: true });
+    const antigo = { chave: '77|audiencia|10/12/2026|14h30', tipo: 'audiencia' as const, codigoProcesso: 77, data: '10/12/2026', hora: '14h30', estado: 'comunicado' as const, pedido: 'P-1', criadoEm: '2026-11-20T10:00:00Z' };
+    const { db, ler } = bancoEvento(vinculado([antigo]));
+    const movs = [{ codigo: 9, data: '2026-11-24T10:00:00Z', tipo: 'Despacho', descricao: 'Torno sem efeito a audiência de instrução designada para 10/12/2026 às 14:30. Redesigno a audiência de instrução para 15/01/2027 às 10:00, mantidas as determinações anteriores.', privado: false }];
+    expect(await criarAvisosEventos(db, 'owner-1', 77, movs, new Date('2026-11-25T12:00:00Z'))).toEqual({ criados: 1 });
+    const eventos = ler().agenteAna?.eventosProcessuais ?? [];
+    expect(eventos.find(e => e.chave === antigo.chave)?.estado).toBe('redesignado');
+    expect(eventos.find(e => e.estado === 'rascunho')).toMatchObject({ data: '15/01/2027', hora: '10h' });
+    expect(ler().agenteAna?.pedidosProcesso?.[0]?.textoProposto).toContain('📆 Data: 15/01/2027');
+    expect(eventos.some(e => e.estado === 'cancelado')).toBe(false);
+  });
+
+  it('cancelamento sem data nova continua cancelando', async () => {
+    vi.clearAllMocks();
+    const antigo = { chave: '77|audiencia|10/12/2026|14h30', tipo: 'audiencia' as const, codigoProcesso: 77, data: '10/12/2026', hora: '14h30', estado: 'comunicado' as const, pedido: 'P-1', criadoEm: '2026-11-20T10:00:00Z' };
+    const { db, ler } = bancoEvento(vinculado([antigo]));
+    const movs = [{ codigo: 10, data: '2026-11-24T10:00:00Z', descricao: 'Audiência cancelada por determinação do juízo.', privado: false }];
+    expect(await criarAvisosEventos(db, 'owner-1', 77, movs, new Date('2026-11-25T12:00:00Z'))).toEqual({ criados: 0 });
+    expect(ler().agenteAna?.eventosProcessuais?.[0]?.estado).toBe('cancelado');
+  });
+
+  it('laudo, ata, quesitos e manifestação não viram rascunho para a revisora', async () => {
+    vi.clearAllMocks();
+    const { db } = bancoEvento(vinculado());
+    const movs = [
+      { codigo: 11, data: '2026-11-24T10:00:00Z', descricao: 'Juntada de laudo pericial', privado: false },
+      { codigo: 12, data: '2026-11-24T10:00:00Z', tipo: 'Ata', descricao: 'Ata de audiência de conciliação realizada em 20/11/2026', privado: false },
+      { codigo: 13, data: '2026-11-24T10:00:00Z', descricao: 'Intimação para manifestação sobre o laudo pericial no prazo de 15 dias', privado: false },
+      { codigo: 14, data: '2026-11-24T10:00:00Z', descricao: 'Apresentação de quesitos para a perícia médica', privado: false },
+    ];
+    expect(await criarAvisosEventos(db, 'owner-1', 77, movs, new Date('2026-11-25T12:00:00Z'))).toEqual({ criados: 0 });
+    expect(mocks.revisora).not.toHaveBeenCalled();
+  });
 });

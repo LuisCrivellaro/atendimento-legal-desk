@@ -39,6 +39,21 @@ export async function contatosLiberados(db: Db, conversas?: readonly string[]): 
   }
 }
 
+/**
+ * Todas as linhas de uma leitura, em páginas (A21, 08/12/2026). `ler(de, ate)` monta a consulta com ordem fixa e
+ * `.range(de, ate)`. As rotinas liam tudo de uma vez e ficavam presas ao limite de 1.000 linhas do banco.
+ */
+export async function emPaginas<T>(ler: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: unknown }>, erro: string, tamanho = 200): Promise<T[]> {
+  const saida: T[] = [];
+  for (let de = 0; ; de += tamanho) {
+    const r = await ler(de, de + tamanho - 1);
+    if (r.error) throw new Error(erro);
+    const linhas = r.data ?? [];
+    saida.push(...linhas);
+    if (linhas.length < tamanho) return saida;
+  }
+}
+
 /** Conversas por id, em lotes de `LOTE_IDS`. `colunas` é o select do Supabase (ex.: 'id,owner_id,dados'). */
 export async function conversasPorIds<T = { id: string; dados: unknown }>(db: Db, ids: readonly string[], colunas: string): Promise<T[]> {
   const saida: T[] = [];

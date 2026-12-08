@@ -201,7 +201,8 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     // (`operacional/camada.server.ts`), que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.
     { nome: 'registro-consultas', executar: () => avisarRegistrosPendentes(db, agora) },
     { nome: 'eventos-processuais', executar: async () => (await import('./eventos-processuais.server')).enviarLembretesEventos(db, agora) },
-    { nome: 'andamentos-projuris', quando: () => aCada(30)('andamentos-projuris'), limiteMs: 25000, executar: async () => (await import('./eventos-processuais.server')).sincronizarAndamentosPrioritarios(db, agora) },
+    // A21: a cada 10 min, com o tempo que sobra no ciclo (no máximo 12 s), para a carteira inteira girar em poucas horas.
+    { nome: 'andamentos-projuris', quando: () => aCada(10)('andamentos-projuris'), limiteMs: 25000, executar: async () => { const m = await import('./eventos-processuais.server'); return m.sincronizarAndamentosPrioritarios(db, agora, { relogio, orcamentoMs: Math.max(3000, Math.min(m.ORCAMENTO_ANDAMENTOS_MS, orcamento - (relogio() - comeco) - MINIMO_RESTANTE_MS)) }); } },
     { nome: 'pendencias-processo', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), executar: async () => (await import('./consulta-processo.server')).executarPendenciasProcesso(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'recuperar-ana', executar: async () => (await import('./ana-recovery.server')).recuperarAna(db, request) },
     // Pedido de andamento sem nenhuma resposta do escritório há 3 min a 3 h: uma tentativa por mensagem (03/12/2026).

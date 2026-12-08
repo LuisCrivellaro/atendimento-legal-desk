@@ -212,6 +212,16 @@ Cada chamada para em 4 minutos. Arquivo que a IA não lê (ZIP, áudio, planilha
 inacessível) aparece num aviso na tela depois da minuta ou da auditoria, para conferir à mão. Word, OpenDocument e
 texto entram como texto; PDF e imagem continuam indo como arquivo.
 
+### A21. Andamentos e avisos de audiência e perícia
+Nada a configurar no painel. Depois da publicação, o monitor de 5 minutos passa a sincronizar os andamentos a cada
+10 minutos, até 10 processos por vez e no máximo 12 segundos, com o processo de audiência ou perícia mais próxima
+primeiro. Antes eram 3 processos a cada 30 minutos. Na tela Automações, no monitor das automações, a linha
+"Andamentos do ProJuris" mostra quantos foram sincronizados e quantos ficaram para a próxima rodada ("restantes").
+Se as outras etapas do monitor começarem a ficar adiadas com frequência, reduza o lote; o número fica em
+`LIMITE_ANDAMENTOS_POR_RODADA`.
+
+Os textos ao cliente de lembrete e confirmação (T04, T11.2, T12.2, T12.3) continuam desligados até a decisão D07.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não
