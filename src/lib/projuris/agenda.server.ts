@@ -1,5 +1,6 @@
 // Agenda do ProJuris — parte de servidor: leitura de compromissos e criação com proteção de overbooking.
-// Regras: bloqueio serializado no banco (projuris_claim, código 0), releitura da agenda antes de gravar,
+// Regras: bloqueio serializado no banco (projuris_claim, código 0, linha única do escritório), releitura da agenda
+// (compromissos e audiências) antes de gravar,
 // idempotência por codigoExterno, verificação por leitura após a criação e NENHUM retry automático de escrita
 // (em timeout/resposta inconclusiva, consulta-se pelo codigoExterno antes de qualquer nova tentativa).
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -60,8 +61,9 @@ export async function listarAudiencias(
 export async function buscarPorCodigoExterno(
   codigoExterno: string,
   cliente: ClienteAgenda = projuris,
+  espera: Pick<ChamadaProjuris, 'timeoutMs' | 'tentativas'> = {},
 ): Promise<CompromissoPJ | undefined> {
-  const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: { codigoExterno, flagCompromisso: true } });
+  const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: { codigoExterno, flagCompromisso: true }, ...espera });
   return compromissosDaResposta(raw).find(c => c.codigoExterno === codigoExterno);
 }
 
@@ -84,9 +86,18 @@ let esperasTrava: readonly number[] = ESPERAS_TRAVA_AGENDA_MS;
 /** Só para testes: troca as esperas entre tentativas da trava. */
 export function definirEsperasTravaAgenda(ms: readonly number[]) { esperasTrava = ms; }
 
-async function travarAgenda(db: Db, owner: string, token: string): Promise<boolean> {
+/**
+ * Trava única da agenda do escritório (A06 do plano de 08/12/2026). A agenda do ProJuris é uma só, mas a trava era por
+ * conta: a Anne travava a conta dona da conversa e a equipe, a conta de quem estava logado, e duas reservas no mesmo
+ * horário feitas por contas diferentes podiam passar juntas. Agora toda operação de agenda usa a mesma linha de
+ * `projuris_base`, com este id fixo, que não é de nenhuma conta (`projuris_claim` cria a linha na primeira vez). A
+ * sincronização cadastral continua na linha de cada conta.
+ */
+export const TRAVA_AGENDA_ESCRITORIO = '00000000-0000-4000-8000-00000000a6e0';
+
+async function travarAgenda(db: Db, token: string): Promise<boolean> {
   for (let i = 0; ; i++) {
-    const claim = await db.rpc('projuris_claim', { p_owner: owner, p_codigo: 0, p_token: token });
+    const claim = await db.rpc('projuris_claim', { p_owner: TRAVA_AGENDA_ESCRITORIO, p_codigo: 0, p_token: token });
     if (!claim.error && claim.data) return true;
     // Erro do banco (ex.: permissão) não é "agenda em uso": registra para não ficar silencioso.
     if (claim.error) console.error('Trava da agenda recusada pelo banco', claim.error.message);
@@ -94,6 +105,65 @@ async function travarAgenda(db: Db, owner: string, token: string): Promise<boole
     if (espera === undefined) return false;
     await new Promise(r => setTimeout(r, espera));
   }
+}
+
+async function liberarAgenda(db: Db, token: string): Promise<void> {
+  await db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', TRAVA_AGENDA_ESCRITORIO).eq('lease_token', token)
+    .then(() => undefined);
+}
+
+/** Roda `fn` com a trava única da agenda; sem a trava (outra operação em andamento), não roda. */
+export async function comTravaAgenda<T>(db: Db, fn: () => Promise<T>): Promise<{ ok: true; valor: T } | { ok: false }> {
+  const token = crypto.randomUUID();
+  if (!await travarAgenda(db, token)) return { ok: false };
+  try {
+    return { ok: true, valor: await fn() };
+  } finally {
+    await liberarAgenda(db, token);
+  }
+}
+
+/**
+ * Espera da releitura antes de gravar: a mesma da oferta de horários (30 s por tentativa e uma nova tentativa em falha
+ * passageira). Antes era o padrão do cliente (15 s), e uma agenda que a oferta conseguia ler não era relida na reserva.
+ */
+export const ESPERA_RELEITURA_AGENDA: Pick<ChamadaProjuris, 'timeoutMs' | 'tentativas'> = { timeoutMs: 30000, tentativas: 2 };
+/** Prazo da leitura das audiências na releitura (o mesmo da oferta). */
+export const PRAZO_AUDIENCIAS_RELEITURA_MS = 8000;
+
+/**
+ * Audiência em aberto no horário pedido, conferida junto com os compromissos (a oferta já as excluía; a reserva não).
+ * Como na oferta, a leitura das audiências ainda não foi conferida contra o ProJuris real: falha, demora ou formato
+ * desconhecido não param a reserva e ficam no log `anne_reserva_audiencias`.
+ */
+async function audienciaNoHorario(inicioMs: number, fimMs: number, cliente: ClienteAgenda): Promise<AudienciaPJ | undefined> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<'prazo'>(r => { relogio = setTimeout(() => r('prazo'), PRAZO_AUDIENCIAS_RELEITURA_MS); });
+  try {
+    const lidas = await Promise.race([listarAudiencias(inicioMs, fimMs, cliente), prazo]);
+    if (lidas === 'prazo') {
+      console.warn(JSON.stringify({ evento: 'anne_reserva_audiencias', resultado: 'prazo' }));
+      return undefined;
+    }
+    return lidas.audiencias.find(a => sobrepoe(inicioMs, fimMs, a.inicioMs, a.fimMs));
+  } catch (e) {
+    console.warn(JSON.stringify({ evento: 'anne_reserva_audiencias', resultado: 'falha', tipo: (e as { tipo?: string }).tipo ?? 'erro' }));
+    return undefined;
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
+/** Releitura sob a trava: compromissos (exceto `ignorar`) e audiências que cruzam o horário. */
+async function conflitoNaReleitura(inicioMs: number, fimMs: number, cliente: ClienteAgenda, ignorar?: number): Promise<string | undefined> {
+  const [agenda, audiencia] = await Promise.all([
+    listarCompromissos(inicioMs, fimMs, cliente, ESPERA_RELEITURA_AGENDA),
+    audienciaNoHorario(inicioMs, fimMs, cliente),
+  ]);
+  const conflito = agenda.find(c => { const o = intervaloOcupado(c); return c.codigo !== ignorar && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs); });
+  if (conflito) return `Horário ocupado por "${conflito.titulo || 'compromisso'}".`;
+  if (audiencia) return 'Horário ocupado por uma audiência.';
+  return undefined;
 }
 
 export type ResultadoReserva =
@@ -118,14 +188,13 @@ export async function reservarCompromisso(
     throw new Error('codigoExterno fora do padrão do Manager ADV.');
   }
   if (!(pedido.fimMs > pedido.inicioMs)) throw new Error('Horário de término inválido.');
+  void owner; // a trava é a do escritório (TRAVA_AGENDA_ESCRITORIO), não a da conta
   const token = crypto.randomUUID();
-  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
-  const liberar = () =>
-    db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
-      .then(() => undefined);
+  if (!await travarAgenda(db, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  const liberar = () => liberarAgenda(db, token);
   try {
     // Idempotência: se uma tentativa anterior gravou sem resposta, reutiliza o registro existente.
-    const existente = await buscarPorCodigoExterno(pedido.codigoExterno, cliente);
+    const existente = await buscarPorCodigoExterno(pedido.codigoExterno, cliente, ESPERA_RELEITURA_AGENDA);
     if (existente) {
       const raw = await cliente.chamar('tarefa.compromissoObter', { parametros: { codigo: existente.codigo } });
       if (eventoDeDto(raw)?.['concluido'] === true) {
@@ -139,9 +208,8 @@ export async function reservarCompromisso(
     }
 
     // Releitura da agenda já com o bloqueio: ninguém grava entre a verificação e a criação.
-    const agenda = await listarCompromissos(pedido.inicioMs, pedido.fimMs, cliente);
-    const conflito = agenda.find(c => { const o = intervaloOcupado(c); return sobrepoe(pedido.inicioMs, pedido.fimMs, o.inicioMs, o.fimMs); });
-    if (conflito) return { ok: false, motivo: 'conflito', detalhe: `Horário ocupado por "${conflito.titulo || 'compromisso'}".` };
+    const conflito = await conflitoNaReleitura(pedido.inicioMs, pedido.fimMs, cliente);
+    if (conflito) return { ok: false, motivo: 'conflito', detalhe: conflito };
 
     let criado: unknown;
     try {
@@ -217,19 +285,17 @@ export async function alterarHorarioCompromisso(
   cliente: ClienteAgenda = projuris,
 ): Promise<ResultadoAlteracao> {
   if (!(fimMs > inicioMs)) throw new Error('Horário de término inválido.');
+  void owner;
   const token = crypto.randomUUID();
-  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
-  const liberar = () =>
-    db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
-      .then(() => undefined);
+  if (!await travarAgenda(db, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  const liberar = () => liberarAgenda(db, token);
   try {
     const dto = await obterCompromisso(codigo, cliente);
     if (!dto) return { ok: false, motivo: 'ausente', detalhe: 'Compromisso não encontrado no ProJuris.' };
     const evento = eventoDeDto(dto)!;
     if (evento['concluido'] === true) return { ok: false, motivo: 'ausente', detalhe: 'Compromisso já concluído.' };
-    const agenda = await listarCompromissos(inicioMs, fimMs, cliente);
-    const conflito = agenda.find(c => { const o = intervaloOcupado(c); return c.codigo !== codigo && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs); });
-    if (conflito) return { ok: false, motivo: 'conflito', detalhe: `Horário ocupado por "${conflito.titulo || 'compromisso'}".` };
+    const conflito = await conflitoNaReleitura(inicioMs, fimMs, cliente, codigo);
+    if (conflito) return { ok: false, motivo: 'conflito', detalhe: conflito };
     await cliente.chamar('tarefa.compromissoAlterar', { corpo: corpoAlteracaoCompromisso(dto, { inicioMs, fimMs }) });
     const confirmacao = await obterCompromisso(codigo, cliente);
     const ev = confirmacao ? eventoDeDto(confirmacao) : undefined;
@@ -251,11 +317,10 @@ export async function concluirCompromisso(
   codigo: number,
   cliente: ClienteAgenda = projuris,
 ): Promise<ResultadoAlteracao> {
+  void owner;
   const token = crypto.randomUUID();
-  if (!await travarAgenda(db, owner, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
-  const liberar = () =>
-    db.from('projuris_base').update({ lease_token: null, lease_ate: null }).eq('owner_id', owner).eq('lease_token', token)
-      .then(() => undefined);
+  if (!await travarAgenda(db, token)) return { ok: false, motivo: 'ocupado', detalhe: 'Outra operação de agenda em andamento.' };
+  const liberar = () => liberarAgenda(db, token);
   try {
     const dto = await obterCompromisso(codigo, cliente);
     if (!dto) return { ok: false, motivo: 'ausente', detalhe: 'Compromisso não encontrado no ProJuris.' };

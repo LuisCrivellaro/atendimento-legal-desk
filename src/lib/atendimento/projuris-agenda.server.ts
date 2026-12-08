@@ -44,6 +44,10 @@ export interface PortasAgenda {
   fonteReserva?: (f: FonteReservaAgenda) => void;
   /** Ocupados do Google Agenda (testes); padrão: o Google real, só sem dublê do ProJuris. */
   ocupadosGoogle?: (agora: Date, dias: number) => Promise<{ start: string; end: string }[] | null>;
+  /** Testes: permite a reserva provisória com dublê do ProJuris (em produção ela vale sem dublê). */
+  permitirProvisoria?: boolean;
+  /** Eventos do Google no horário, sem o do próprio Meet (testes); padrão: `outrosEventosGoogle`. */
+  eventosGoogle?: (inicio: string, fim: string, ignorarId: string) => Promise<number | null>;
 }
 
 /** Fonte usada quando o ProJuris não pôde ser lido ao vivo nem havia cópia recente. */
@@ -53,7 +57,7 @@ export interface FonteReservaAgenda {
   google: boolean;
 }
 
-async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'fonteReserva' | 'ocupadosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
+async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'fonteReserva' | 'ocupadosGoogle' | 'permitirProvisoria' | 'eventosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
   const google = await import('./google-calendar.server');
   return {
     cliente: p.cliente,
@@ -303,11 +307,25 @@ export async function reservarAgenda(
   try {
     resultado = await reservarCompromisso(db, owner, { titulo, inicioMs: Date.parse(inicio), fimMs: Date.parse(fim), codigoExterno, descricao }, p.cliente);
   } catch (e) {
-    // ProJuris fora (credencial/bloqueio/rede) antes de gravar: o evento do Google vale como reserva provisória.
+    // ProJuris fora (credencial/bloqueio/rede) antes de gravar: o evento do Google vale como reserva provisória, mas só
+    // depois de conferir as outras provisórias, a cópia da agenda e o Google (A06, 08/12/2026). Antes não conferia nada.
     const tipo = (e as { tipo?: string }).tipo;
-    if (meet && !portas.cliente && (tipo === 'autenticacao' || tipo === 'configuracao' || tipo === 'indisponivel')) {
-      console.error('ProJuris indisponível; consulta reservada no Google Agenda e pendente no ProJuris', e);
-      return { id: meet.id, inicio, fim, ...(meet.meetUrl ? { meetUrl: meet.meetUrl } : {}), pendenteProjuris: { titulo, descricao, codigoExterno } };
+    if (meet && (!portas.cliente || portas.permitirProvisoria) && (tipo === 'autenticacao' || tipo === 'configuracao' || tipo === 'indisponivel')) {
+      const meetId = meet.id;
+      const inicioMs = Date.parse(inicio), fimMs = Date.parse(fim);
+      const { conferirProvisoria } = await import('./reservas-provisorias.server');
+      const conferencia = await conferirProvisoria(db, { codigoExterno, conversaId, inicioMs, fimMs }, {
+        copia: async () => ocupadosDaCopia(await copiaGravada(db), new Date(), inicioMs, fimMs, { compromissosMs: VALIDADE_COPIA_RESERVA_MS, audienciasMs: VALIDADE_COPIA_RESERVA_MS })?.periodos,
+        google: async () => portas.eventosGoogle ? portas.eventosGoogle(inicio, fim, meetId) : (await import('./google-calendar.server')).outrosEventosGoogle(inicio, fim, meetId),
+      }, now);
+      console.warn(JSON.stringify({ evento: 'anne_reserva_provisoria', resultado: conferencia }));
+      if (conferencia === 'livre') {
+        console.error('ProJuris indisponível; consulta reservada no Google Agenda e pendente no ProJuris', e);
+        return { id: meet.id, inicio, fim, ...(meet.meetUrl ? { meetUrl: meet.meetUrl } : {}), pendenteProjuris: { titulo, descricao, codigoExterno } };
+      }
+      await p.apagarMeet(meet.id).catch(() => undefined);
+      if (conferencia === 'ocupado') throw new Error('Esse horário acabou de ficar ocupado. Escolha outro horário.');
+      throw e;
     }
     if (meet) await p.apagarMeet(meet.id).catch(() => undefined);
     throw e;
@@ -343,7 +361,11 @@ export async function cancelarAgenda(db: Db, owner: string, conversaId: string, 
   if (!autorizado) throw new Error('Cancelamento exige autorização explícita.');
   const codigo = codigoDoRecibo(reserva.id);
   const p = await resolverPortas(portas);
-  if (codigo === undefined) return p.legado.cancelar(conversaId, reserva, autorizado);
+  if (codigo === undefined) {
+    const r = await p.legado.cancelar(conversaId, reserva, autorizado);
+    if (reserva.pendenteProjuris) await (await import('./reservas-provisorias.server')).removerProvisoria(db, reserva.pendenteProjuris.codigoExterno);
+    return r;
+  }
   const dto = await obterCompromisso(codigo, p.cliente);
   if (!dto || !compromissoDoAtendimento(dto, reserva)) throw new Error('Compromisso não pertence a este atendimento.');
   if (eventoDeDto(dto)!['concluido'] === true) return 'ausente';
@@ -427,6 +449,7 @@ export async function sincronizarReservasPendentes(db: Db): Promise<number> {
       await atualizarConversa(db, row.id, x => x.agenteAna?.reservaCalendar?.pendenteProjuris?.codigoExterno === pend.codigoExterno
         ? { ...x, agenteAna: { ...x.agenteAna, reservaCalendar: nova }, timeline: [...x.timeline, { data: new Date().toISOString(), evento: 'Consulta lançada no ProJuris após a volta do sistema.' }] }
         : x);
+      await (await import('./reservas-provisorias.server')).removerProvisoria(db, pend.codigoExterno);
       feitas++;
     } catch (e) { console.error('ProJuris ainda indisponível para pendências', e); break; }
   }

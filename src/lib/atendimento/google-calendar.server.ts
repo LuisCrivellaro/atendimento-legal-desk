@@ -4,11 +4,17 @@ import { telefoneAgenda, type TipoCliente } from './intake-rules';
 import { reservaDoAtendimento } from './appointment-management';
 const GATEWAY_URL = 'https://connector-gateway.lovable.dev/google_calendar/calendar/v3';
 
+/**
+ * Tempo-limite de cada chamada ao Google Agenda (A06 do plano de 08/12/2026). Antes não havia: um Google lento prendia a
+ * reserva, o cancelamento e o turno da Anne até a plataforma cortar a execução.
+ */
+export const TEMPO_GOOGLE_MS = 10000;
+
 async function calendarRequest(path: string, init: RequestInit = {}) {
   const lovable = process.env['LOVABLE_API_KEY'];
   const key = process.env['GOOGLE_CALENDAR_API_KEY'];
   if (!lovable || !key) throw new Error('Google Calendar não configurado. Nenhuma reserva confirmada.');
-  return fetch(`${GATEWAY_URL}${path}`, { ...init, headers: { Authorization: `Bearer ${lovable}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json', ...init.headers } });
+  return fetch(`${GATEWAY_URL}${path}`, { ...init, signal: init.signal ?? AbortSignal.timeout(TEMPO_GOOGLE_MS), headers: { Authorization: `Bearer ${lovable}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json', ...init.headers } });
 }
 
 async function erroCalendar(res: Response): Promise<never> {
@@ -122,6 +128,7 @@ export async function ocupadosGoogleCalendar(now = new Date(), dias = 14): Promi
   try {
     const res = await fetch(`${GATEWAY_URL}/freeBusy`, {
       method: 'POST',
+      signal: AbortSignal.timeout(TEMPO_GOOGLE_MS),
       headers: { Authorization: `Bearer ${lovable}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ timeMin: now.toISOString(), timeMax: new Date(now.getTime() + dias * 86400000).toISOString(), timeZone: 'America/Sao_Paulo', items: [{ id: 'primary' }] }),
     });
@@ -131,6 +138,40 @@ export async function ocupadosGoogleCalendar(now = new Date(), dias = 14): Promi
     if (!cal || cal.errors?.length || !Array.isArray(cal.busy)) return null;
     return cal.busy;
   } catch (e) { console.error('Google Calendar indisponível', e); return null; }
+}
+
+type EventoLista = { id?: string; status?: string; transparency?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
+
+/** Início e fim de um evento da lista; o de dia inteiro vai de meia-noite a meia-noite de São Paulo. */
+function periodoEvento(e: EventoLista): { inicioMs: number; fimMs: number } | undefined {
+  const ponta = (p?: { dateTime?: string; date?: string }) => p?.dateTime ? Date.parse(p.dateTime) : p?.date ? Date.parse(`${p.date}T00:00:00-03:00`) : NaN;
+  const inicioMs = ponta(e.start), fimMs = ponta(e.end);
+  return Number.isFinite(inicioMs) && Number.isFinite(fimMs) ? { inicioMs, fimMs } : undefined;
+}
+
+/**
+ * Quantos eventos ativos da agenda principal cruzam o horário, sem contar `ignorarId` (o evento do Meet da própria
+ * reserva) nem os marcados como livres. null se a leitura falhar. Usado pela reserva provisória (A06): o freeBusy não
+ * serve ali, porque o próprio evento do Meet já ocupa o horário.
+ */
+export async function outrosEventosGoogle(inicio: string, fim: string, ignorarId?: string): Promise<number | null> {
+  try {
+    const q = new URLSearchParams({ timeMin: new Date(inicio).toISOString(), timeMax: new Date(fim).toISOString(), singleEvents: 'true', maxResults: '50' });
+    const res = await calendarRequest(`/calendars/primary/events?${q.toString()}`);
+    if (!res.ok) { console.error(`Google Calendar eventos [${res.status}]`); return null; }
+    const body = await res.json() as { items?: EventoLista[] };
+    if (!Array.isArray(body.items)) return null;
+    const i = Date.parse(inicio), f = Date.parse(fim);
+    return body.items.filter(e => {
+      if (e.status === 'cancelled' || e.id === ignorarId || e.transparency === 'transparent') return false;
+      const p = periodoEvento(e);
+      // Evento sem horário legível conta como ocupado: na dúvida, a provisória não é feita.
+      return !p || (p.inicioMs < f && i < p.fimMs);
+    }).length;
+  } catch (e) {
+    console.error('Google Calendar indisponível para conferir a reserva provisória', e instanceof Error ? e.name : 'erro');
+    return null;
+  }
 }
 
 /** Nenhum ID enviado pelo modelo é aceito; o recibo salvo deve pertencer à conversa. */
