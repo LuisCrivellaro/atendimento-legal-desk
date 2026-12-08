@@ -325,6 +325,19 @@ celular"). Valem daqui em diante:
   no commit a064764 (feito pela conta da equipe no meio do trabalho); o complemento está no commit aad62b7, não
   enviado. Não testado num celular de verdade.
 
+## Arquivos recebidos: guardar, abrir e baixar (08/12/2026)
+
+Pedido da Dra.: documento do cliente aparecia com "Arquivo não guardado (o armazenamento recusou o arquivo)"; ela quer
+baixar qualquer documento e abrir o arquivo para ver. Registro em `docs/ARQUIVOS_RECEBIDOS_2026-12-08.md`; regra
+técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- O armazenamento recusa caminho com acento ou símbolo ("Procuração.pdf"). Todo envio ao armazenamento monta o caminho
+  com `src/lib/nome-arquivo.ts`; o nome original fica no registro (mensagem, Documentos, Drive) e no arquivo baixado.
+- Qualquer formato de até 16 MB é guardado (o não reconhecido como arquivo genérico); só programa fica de fora.
+- Na conversa, todo arquivo guardado tem Baixar à vista e prévia (PDF, foto, vídeo, áudio, texto, Word e Excel só com
+  texto/valores); arquivo que falhou tem "Tentar de novo", que busca de novo no WhatsApp pelo id da mensagem.
+- Status em 08/12/2026: testado localmente (suíte, tipos, build e demonstração) e enviado à `main` do GitHub
+  (publicação, a pedido da Dra.); não testado com o WhatsApp nem o armazenamento reais (conferência no fim do registro).
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

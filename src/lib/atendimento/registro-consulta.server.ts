@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { ArquivoConsulta } from '../mock-data';
 import { atualizarConversa } from './ana.server';
+import { nomeParaArmazenamento } from '../nome-arquivo';
 
 type Db = SupabaseClient<Database>;
 
@@ -37,7 +38,8 @@ export async function anexarRegistroConsulta(db: Db, portas: PortasRegistro, e: 
   const existente = c.consulta?.arquivos?.find(a => a.hash === hash);
   if (existente) return { duplicado: true as const, arquivo: existente };
   const nomeSeguro = e.nome.replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 100) || 'registro';
-  const path = `${e.ownerId}/${e.conversaId}/consulta/${crypto.randomUUID()}-${nomeSeguro}`;
+  // Caminho só com caracteres aceitos pelo armazenamento ("Transcrição.txt" era recusado); o nome fica no registro.
+  const path = `${e.ownerId}/${e.conversaId}/consulta/${crypto.randomUUID()}-${nomeParaArmazenamento(nomeSeguro, 'registro')}`;
   await portas.guardar(path, e.bytes, e.mime);
   let driveUrl: string | undefined;
   let pendenciaDrive: string | undefined;

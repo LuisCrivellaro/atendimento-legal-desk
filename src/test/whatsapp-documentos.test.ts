@@ -35,7 +35,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
     expect(conversa.mensagens[0]?.driveUrl).toBeUndefined();
     expect(conversa.mensagens[0]?.erroArquivo).toBeUndefined();
   });
-  it('arquivo fora dos formatos aceitos não some: a mensagem diz o motivo e nada é analisado', async () => {
+  it('programa (executável) não é guardado: a mensagem diz o motivo, sem nova tentativa, e nada é analisado', async () => {
     vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'test-secret'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'test-instance'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     let conversa: any = { mensagens: [], timeline: [] };
     const upload = vi.fn(async () => ({ error: null }));
@@ -52,8 +52,59 @@ describe('documentos recebidos pelo WhatsApp', () => {
     const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'arquivo-2', from: '5511999600306@c.us', type: 'document', media: 'https://example.test/setup.exe', filename: 'setup.exe' } }) });
     expect((await post({ request })).status).toBe(200);
     expect(conversa.mensagens[0]?.path).toBeUndefined();
-    expect(conversa.mensagens[0]?.erroArquivo).toMatch(/formato de arquivo não aceito/);
+    expect(conversa.mensagens[0]?.erroArquivo).toMatch(/programa de computador, não guardado por segurança/);
+    expect(conversa.mensagens[0]?.erroArquivoFinal).toBe(true);
+    expect(conversa.mensagens[0]?.arquivo).toBe('setup.exe');
     expect(upload).not.toHaveBeenCalled();
     expect(mocks.analisar).not.toHaveBeenCalled();
+  });
+
+  /** Webhook com banco e armazenamento de mentira; devolve a conversa gravada e o upload. */
+  async function receber(arquivo: { nome?: string; tipo?: string; bytes: Uint8Array; contentType: string }, upload = vi.fn(async (..._a: unknown[]) => ({ error: null as unknown }))) {
+    vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'test-secret'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'test-instance'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
+    let conversa: any = { mensagens: [], timeline: [] };
+    mocks.db.rpc.mockResolvedValue({ error: null });
+    mocks.db.storage.from.mockReturnValue({ upload });
+    mocks.db.from.mockImplementation((table: string) => {
+      const value = () => ({ error: null, data: table === 'atendimento_canal_config' ? { canal_ativo: 'ultramsg' } : table === 'atendimento_contatos_teste' ? [{ id: 'contato', conversa_id: 'caso', contato_externo: '5511999600306', status: 'liberado' }] : table === 'casos' ? { id: 'caso', owner_id: 'owner', dados: conversa } : null });
+      const q: any = { select: () => q, eq: () => q, like: () => q, maybeSingle: async () => value(), single: async () => value(), then: (resolve: any) => Promise.resolve(value()).then(resolve) };
+      return q;
+    });
+    mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { conversa = fn(conversa); return conversa; });
+    mocks.analisar.mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(arquivo.bytes as unknown as BodyInit, { headers: { 'content-type': arquivo.contentType } })));
+    const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
+    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'arquivo-3', from: '5511999600306@c.us', type: arquivo.tipo ?? 'document', media: 'https://example.test/arquivo', ...(arquivo.nome ? { filename: arquivo.nome } : {}) } }) });
+    expect((await post({ request })).status).toBe(200);
+    return { m: conversa.mensagens[0], upload };
+  }
+  /** Regra de chave do armazenamento (Supabase Storage): acento e símbolo fora dela eram a recusa de 08/12/2026. */
+  const CHAVE_ACEITA = /^(\w|\/|!|-|\.|\*|'|\(|\)| |&|\$|@|=|;|:|\+|,|\?)*$/;
+
+  it('documento com acento no nome é guardado: caminho aceito pelo armazenamento, nome original na conversa', async () => {
+    const { m, upload } = await receber({ nome: 'Procuração e declaração nº 2.pdf', bytes: new TextEncoder().encode('%PDF-1.7 x'), contentType: 'application/pdf' });
+    const path = upload.mock.calls[0]?.[0] as string;
+    expect(path).toMatch(CHAVE_ACEITA);
+    expect(path).toMatch(/^owner\/caso\/[0-9a-f-]{36}\/Procuracao_e_declaracao_no_2\.pdf$/);
+    expect(m).toMatchObject({ arquivo: 'Procuração e declaração nº 2.pdf', path, salvoStart: true, tipo: 'documento' });
+    expect(m.erroArquivo).toBeUndefined();
+    expect(mocks.analisar).toHaveBeenCalledOnce();
+  });
+
+  it('formato que o sistema não reconhece também é guardado (arquivo genérico), sem identificação por IA', async () => {
+    const { m, upload } = await receber({ nome: 'Documentos do processo.rar', bytes: new Uint8Array([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0, 1]), contentType: 'application/x-rar-compressed' });
+    expect((upload.mock.calls[0]?.[2] as { contentType: string }).contentType).toBe('application/octet-stream');
+    expect(m).toMatchObject({ arquivo: 'Documentos do processo.rar', salvoStart: true, tipo: 'documento' });
+    expect(m.path).toMatch(/Documentos_do_processo\.rar$/);
+    expect(mocks.analisar).not.toHaveBeenCalled();
+  });
+
+  it('recusa do armazenamento: motivo legível, nome original à vista e nova tentativa possível', async () => {
+    const upload = vi.fn(async () => ({ error: { message: 'mime type application/pdf is not supported', statusCode: '415' } as unknown }));
+    const { m } = await receber({ nome: 'RG frente e verso.pdf', bytes: new TextEncoder().encode('%PDF-1.7 x'), contentType: 'application/pdf' }, upload);
+    expect(m.path).toBeUndefined();
+    expect(m.arquivo).toBe('RG frente e verso.pdf');
+    expect(m.erroArquivo).toMatch(/não aceita este tipo de arquivo.*Tentar de novo/);
+    expect(m.erroArquivoFinal).toBeUndefined();
   });
 });

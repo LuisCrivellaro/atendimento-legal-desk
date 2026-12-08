@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, ChevronDown, Pencil, Trash2, AlertCircle } from 'lucide-react';
+import { ChevronDown, Pencil, Trash2, AlertCircle } from 'lucide-react';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import { mensagemDaEquipe, motivoNaoApagaParaTodos, motivoNaoEdita, temMenuMensagem } from '@/lib/atendimento/apagar-mensagem';
 import { cn } from '@/lib/utils';
@@ -8,12 +8,12 @@ import { readFile } from '@/lib/office-store';
 import type { CaseFile } from '@/lib/office';
 import type { Conversa, Mensagem, StatusMensagem } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RotuloOrigem } from './anne-secretaria';
 import { TEXTO_FILTRO } from '@/lib/atendimento/filtro-comercial';
 import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
 import { duracaoAudio, duracaoDaMensagem, ehAudio } from '@/lib/atendimento/audio';
 import { PlayerAudio, type FonteAudio } from './audio-player';
+import { DocumentoConversa, ImagemConversa, TentarGuardarDeNovo } from './arquivo-conversa';
 
 // Conversa no padrão visual do WhatsApp: balões com "rabinho" no início de cada bloco, horário e status dentro do
 // balão, separador de dia, foto (ou iniciais) do cliente ao lado das mensagens dele, imagens como foto e documentos
@@ -41,23 +41,6 @@ export function StatusTique({ status }: { status: StatusMensagem }) {
   </svg>;
 }
 
-function extensao(nome: string) { const e = /\.([a-z0-9]{2,5})$/i.exec(nome)?.[1]; return e ? e.toUpperCase() : 'ARQ'; }
-const tamanho = (bytes?: number) => !bytes ? '' : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-
-/** Lê o arquivo guardado (armazenamento privado do caso) só para exibir; nunca altera o original. */
-function useArquivo(path: string | undefined) {
-  const [estado, setEstado] = useState<{ url?: string; blob?: Blob; erro?: boolean }>({});
-  useEffect(() => {
-    if (!path) return;
-    let vivo = true; let url = '';
-    readFile(path).then(blob => { if (!vivo) return; url = URL.createObjectURL(blob); setEstado({ url, blob }); }).catch(() => { if (vivo) setEstado({ erro: true }); });
-    return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
-  }, [path]);
-  return estado;
-}
-
-function baixar(url: string, nome: string) { const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); }
-
 /**
  * Mensagem de voz (recebida ou enviada): player com tocar/pausar, progresso, tempo e velocidade. O arquivo fica no
  * armazenamento privado do caso; a tela toca por URL assinada de curta duração pedida ao servidor só ao tocar
@@ -74,52 +57,6 @@ function Audio({ m, obterUrl }: { m: Mensagem; obterUrl?: ((m: Mensagem) => Prom
   }, [m.id, m.path, obterUrl]);
   const rotulo = `Mensagem de voz${dur !== undefined ? ` de ${duracaoAudio(dur)}` : ''}${m.de === 'cliente' ? ' do cliente' : ''}`;
   return <PlayerAudio fonte={fonte} duracao={dur} rotulo={rotulo} className="w-64 max-w-full" />;
-}
-
-function Visualizador({ open, onOpenChange, nome, url, imagem }: { open: boolean; onOpenChange: (v: boolean) => void; nome: string; url: string; imagem: boolean }) {
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-w-4xl gap-3 p-4">
-    <DialogHeader><DialogTitle className="truncate pr-8 font-sans text-base">{nome}</DialogTitle></DialogHeader>
-    {imagem ? <img src={url} alt={nome} className="mx-auto max-h-[75vh] w-auto rounded-md object-contain" /> : <iframe title={nome} src={url} className="h-[75vh] w-full rounded-md border" />}
-    <div className="flex items-center justify-between gap-3">{!imagem ? <p className="text-2xs text-muted-foreground">Se a prévia não aparecer no seu navegador, use Baixar.</p> : <span />}<Button variant="outline" size="sm" onClick={() => baixar(url, nome)}><Download />Baixar</Button></div>
-  </DialogContent></Dialog>;
-}
-
-function Imagem({ m, arquivo, meta }: { m: Mensagem; arquivo?: CaseFile | undefined; meta: React.ReactNode }) {
-  const nome = m.arquivo ?? '';
-  const { url, erro } = useArquivo(m.path ?? arquivo?.path);
-  const [aberto, setAberto] = useState(false);
-  const semTexto = !m.texto;
-  if (!url) return <div className="relative flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1.5 rounded-md bg-[var(--zap-placeholder)] text-center text-[var(--zap-meta)]">
-    <ImageIcon className="size-8 opacity-70" />
-    <span className="px-3 text-2xs">{m.path || arquivo ? (erro ? 'Não foi possível abrir a imagem' : 'Carregando imagem…') : 'Pré-visualização indisponível'}</span>
-    <span className="max-w-full truncate px-3 text-2xs font-medium" title={nome}>{nome}</span>
-  </div>;
-  return <>
-    <button type="button" onClick={() => setAberto(true)} aria-label={`Abrir imagem ${nome}`} className="relative block overflow-hidden rounded-md focus-visible:outline-2">
-      <img src={url} alt={nome} className="block max-h-80 w-full min-w-48 max-w-[300px] object-cover" />
-      {semTexto && <span className="absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-black/45 to-transparent px-2 pb-1 pt-6 text-2xs text-white">{meta}</span>}
-    </button>
-    <Visualizador open={aberto} onOpenChange={setAberto} nome={nome} url={url} imagem />
-  </>;
-}
-
-function Documento({ m, arquivo }: { m: Mensagem; arquivo?: CaseFile | undefined }) {
-  const nome = m.arquivo ?? '';
-  const ext = extensao(nome);
-  const { url, erro } = useArquivo(m.path ?? arquivo?.path);
-  const [aberto, setAberto] = useState(false);
-  // "Start" só com o recibo da cópia no Drive; antes disso o original está guardado no MANAGER ADV (07/12/2026).
-  const detalhe = [ext, tamanho(arquivo?.bytes), m.driveUrl ? 'Na pasta Start do Drive' : m.salvoStart ? 'Guardado no MANAGER ADV' : ''].filter(Boolean).join(' · ');
-  const corpo = <>
-    <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md text-avatar-ink', ext === 'PDF' ? 'bg-[var(--file-pdf)]' : 'bg-[var(--file-generic)]')}><FileText className="size-5" /></span>
-    <span className="min-w-0 flex-1 text-left"><span className="block truncate font-medium" title={nome}>{nome}</span><span className="block text-2xs text-[var(--zap-meta)]">{detalhe}</span></span>
-  </>;
-  if (!url) return <div className="flex min-w-56 items-center gap-3 rounded-md bg-black/[0.045] px-2.5 py-2" title={m.path || arquivo ? (erro ? 'Não foi possível abrir o arquivo' : 'Carregando arquivo…') : 'Arquivo sem conteúdo guardado para abrir'}>{corpo}</div>;
-  return <>
-    <button type="button" onClick={() => setAberto(true)} aria-label={`Abrir ${nome}`} className="flex w-full min-w-56 items-center gap-3 rounded-md bg-black/[0.045] px-2.5 py-2 transition-colors hover:bg-black/[0.07] focus-visible:outline-2">{corpo}</button>
-    {m.driveUrl && <a href={m.driveUrl} target="_blank" rel="noreferrer" className="mt-1 block text-2xs text-primary underline">Ver no Google Drive</a>}
-    <Visualizador open={aberto} onOpenChange={setAberto} nome={nome} url={url} imagem={false} />
-  </>;
 }
 
 /** Quem respondeu: mensagens da IA aparecem como ANNE; as humanas, com o nome do atendente. O autor gravado continua "ANA". */
@@ -168,17 +105,18 @@ function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Me
 const JANELA_MENSAGENS = 80;
 
 /** `janela`: quantas mensagens desenhar ao abrir (padrão 80; as medições usam Infinity para reproduzir o comportamento antigo). */
-type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
+type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;/** Busca de novo no WhatsApp um arquivo do cliente que não foi guardado. */onGuardarDeNovo?:(m:Mensagem)=>Promise<unknown>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
 
 // memo: digitar no campo de texto não redesenha a conversa (as props só mudam quando a conversa muda).
-export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
+export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,onGuardarDeNovo,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
   const todos = useMemo(() => agruparMensagens(c.mensagens.filter(m=>!userId||!m.ocultaPara?.includes(userId))), [c.mensagens, userId]);
   // Menu aberto (id da mensagem): um por vez, aberto pela seta ou pelo botão direito sobre o balão.
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
   const [mostrar, setMostrar] = useState(janela);
   const ocultas = Math.max(0, todos.length - mostrar);
   const itens = ocultas ? todos.slice(ocultas) : todos;
-  const porId = useMemo(() => new Map(arquivos.map(a => [a.id, a])), [arquivos]);
+  // Registro do arquivo (tamanho e tipo): pelo id da mensagem (anexo da equipe) ou pelo caminho (arquivo recebido).
+  const porId = useMemo(() => new Map(arquivos.flatMap(a => [[a.id, a], [a.path, a]] as const)), [arquivos]);
   const raiz = useRef<HTMLDivElement>(null);
   const ancora = useRef<{ altura: number; topo: number } | null>(null);
   // Mensagens que já estavam na conversa ao abrir (inclusive as anteriores ainda não desenhadas) entram paradas; só as
@@ -202,7 +140,7 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
     const out = m.de === 'escritorio';
     const audio = ehAudio(m);
     const imagem = !audio && !!m.arquivo && (m.tipo === 'imagem' || /\.(jpe?g|png|webp|heic|gif)$/i.test(m.arquivo));
-    const arquivo = porId.get(m.id);
+    const arquivo = porId.get(m.id) ?? (m.path ? porId.get(m.path) : undefined);
     const status = out ? m.status : undefined;
     const envio = out && !status ? m.envio : undefined;
     // "Enviando" há mais que o prazo de um envio: o servidor caiu no meio. Pode ter chegado; a equipe confere e reenvia.
@@ -221,14 +159,14 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
       <div onContextMenu={aoMenuContexto} className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
         {comMenu && onDelete && <MenuMensagem m={m} aberto={menuAberto === m.id} onAberto={v => setMenuAberto(v ? m.id : null)} gestor={canDeleteForEveryone} onDelete={onDelete} onEdit={onEdit} />}
         {emissor && <p className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
-        {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <Imagem m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <Documento m={m} arquivo={arquivo} />}
+        {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <ImagemConversa m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <DocumentoConversa m={m} arquivo={arquivo} />}
         {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
         {m.tipoIdentificado && <p className="mt-1 px-0.5 text-xs text-primary">{m.tipoIdentificado}</p>}
         {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{TEXTO_FILTRO[m.filtroComercial.resultado]}</p>}
         {m.pdfStart && <div className="mt-1 min-w-0 px-0.5 text-2xs"><a href={m.pdfStart.url} target="_blank" rel="noreferrer" className="break-all text-primary underline">PDF em Start · {m.pdfStart.nome}</a><p className="text-muted-foreground">Tipo: {m.pdfStart.tipoDocumento} · Descrição: {m.pdfStart.descricao}</p></div>}
         {m.pendenciaPdf && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaPdf}</p>}
         {m.pendenciaDrive && !m.driveUrl && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaDrive}</p>}
-        {m.erroArquivo && !m.path && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.erroArquivo}</p>}
+        {m.erroArquivo && !m.path && <div className="mt-1 px-0.5 text-2xs text-pending-foreground"><p>{m.erroArquivo}</p>{onGuardarDeNovo && m.de === 'cliente' && !m.erroArquivoFinal && <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} />}</div>}
         {m.confirmarTipo && <p className="mt-1 inline-block rounded-sm border border-pending-border bg-pending px-1.5 text-xs font-medium text-pending-foreground">Confirmar tipo de documento</p>}
         {/* Só anexos guardados pela equipe neste fluxo (Storage + "Start"), ainda sem recibo do canal. */}
         {out && m.arquivo && m.path && m.salvoStart && !m.idExterno && !m.status && <p className="mt-1 flex flex-wrap items-center gap-x-2 px-0.5 text-2xs">

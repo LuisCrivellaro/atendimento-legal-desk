@@ -14,7 +14,8 @@ import type { Conversa } from '@/lib/mock-data';
 import type { AIMode } from '@/lib/atendimento';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
-import { analisavel, extensaoDoTipo, LIMITE_ARQUIVO_BYTES, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
+import { analisavel } from '@/lib/atendimento/arquivos-drive';
+import { nomeDeExibicao } from '@/lib/nome-arquivo';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
@@ -38,54 +39,6 @@ const Payload = z.object({
     pushname: z.string().max(200).optional(),
   }).passthrough(),
 }).passthrough();
-
-type MidiaBaixada = { bytes: Uint8Array; informado: string } | { erro: string; passageiro: boolean };
-
-async function baixarMidia(url: string): Promise<MidiaBaixada> {
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    if (!r.ok || !r.body) return { erro: 'o WhatsApp não entregou o arquivo', passageiro: r.status >= 500 || r.status === 429 };
-    const reader = r.body.getReader(); const partes: Uint8Array[] = []; let total = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > LIMITE_ARQUIVO_BYTES) { await reader.cancel(); return { erro: 'arquivo acima de 16 MB', passageiro: false }; } partes.push(value); }
-    const bytes = new Uint8Array(total); let o = 0; for (const p of partes) { bytes.set(p, o); o += p.length; }
-    return { bytes, informado: r.headers.get('content-type') ?? '' };
-  } catch { return { erro: 'falha de rede ao baixar o arquivo', passageiro: true }; }
-}
-
-/**
- * Baixa a mídia recebida (até 16 MB; PDF, imagem, vídeo, DOCX/XLSX/ODT e texto), guarda o original no caso e devolve o
- * motivo quando não guarda (a equipe vê na mensagem). A cópia ao Drive vem depois, por `sincronizarArquivosDrive`.
- */
-async function guardarMidia(admin: any, url: string, nomeOriginal: string | undefined, tipo: string, caso: { id: string; owner_id: string; dados: unknown }): Promise<{ nome: string; path: string; mime: string; bytes: number } | { erro: string }> {
-  try {
-    if (!/^https:\/\//.test(url)) return { erro: 'link do arquivo inválido' };
-    let baixada = await baixarMidia(url);
-    if ('erro' in baixada && baixada.passageiro) { await new Promise(r => setTimeout(r, 800)); baixada = await baixarMidia(url); }
-    if ('erro' in baixada) return { erro: baixada.erro };
-    const { bytes } = baixada; const total = bytes.length;
-    const mime = tipoDoArquivo(bytes, baixada.informado, nomeOriginal);
-    if (!mime || !total) return { erro: 'formato de arquivo não aceito' };
-    const ext = extensaoDoTipo(mime) ?? 'bin';
-    const nome = (nomeOriginal || `${tipo}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`).replace(/[\\/]/g, '_').slice(0, 200);
-    const path = `${caso.owner_id}/${caso.id}/${crypto.randomUUID()}/${nome}`;
-    const up = await admin.storage.from('case-documents').upload(path, bytes, { upsert: false, contentType: mime });
-    if (up.error) return { erro: 'o armazenamento recusou o arquivo' };
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)), b => b.toString(16).padStart(2, '0')).join('');
-    // Gravação condicional (mesma versão lida): sem ela, uma alteração da área de trabalho feita ao mesmo tempo
-    // (pausa da IA, configurações, outro anexo) era apagada por esta cópia antiga.
-    const arquivo = { id: crypto.randomUUID(), nome, path, hash, mime, bytes: total, revisado: false, contrato: false };
-    for (let tentativa = 0; tentativa < 4; tentativa++) {
-      const ws = await admin.from('office_workspace').select('dados,updated_at').eq('owner_id', caso.owner_id).maybeSingle();
-      if (ws.error || !ws.data?.dados) break;
-      const dados = ws.data.dados as { casos?: Record<string, { arquivos?: unknown[] }> };
-      const casos = { ...(dados.casos ?? {}) }; const atual = casos[caso.id] ?? {};
-      casos[caso.id] = { ...atual, arquivos: [...(atual.arquivos ?? []), arquivo] };
-      const w = await admin.from('office_workspace').update({ dados: { ...dados, casos }, updated_at: new Date().toISOString() }).eq('owner_id', caso.owner_id).eq('updated_at', ws.data.updated_at).select('owner_id');
-      if (w.error || w.data?.length) break;
-    }
-    return { nome, path, mime, bytes: total };
-  } catch { return { erro: 'falha ao guardar o arquivo' }; }
-}
 
 type Admin = Parameters<typeof import('@/lib/atendimento/ana.server').atualizarConversa>[0];
 
@@ -390,9 +343,14 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         let mimeGuardado: string | undefined; let bytesGuardados = 0;
         const figurinha = data.type === 'sticker';
         if ((tipo === 'imagem' || tipo === 'arquivo' || tipo === 'video') && data.media) {
-          const salvo = await guardarMidia(supabaseAdmin, data.media, data.filename, tipo, caso.data as { id: string; owner_id: string; dados: unknown });
-          if ('erro' in salvo) nova.erroArquivo = `Arquivo não guardado (${salvo.erro}). Peça ao cliente para reenviar ou mandar em PDF.`;
-          else {
+          const { guardarArquivoRecebido, textoErroArquivo } = await import('@/lib/atendimento/midia-recebida.server');
+          const salvo = await guardarArquivoRecebido(supabaseAdmin, data.media, data.filename, tipo, caso.data as { id: string; owner_id: string });
+          if ('erro' in salvo) {
+            nova.erroArquivo = textoErroArquivo(salvo);
+            if (salvo.final) nova.erroArquivoFinal = true;
+            // O nome original ajuda a equipe a saber qual documento pedir de novo.
+            if (data.filename) nova.arquivo = nomeDeExibicao(data.filename, nova.arquivo ?? 'arquivo');
+          } else {
             mimeGuardado = salvo.mime; bytesGuardados = salvo.bytes;
             nova.arquivo = salvo.nome; nova.path = salvo.path; nova.salvoStart = true;
             nova.tipo = salvo.mime.startsWith('image/') ? 'imagem' : salvo.mime.startsWith('video/') ? 'video' : 'documento';

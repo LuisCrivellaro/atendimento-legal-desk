@@ -3,6 +3,20 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 08/12/2026: arquivos do cliente guardados, com prévia e Baixar
+
+Pedido da Dra. Carolina. Testado localmente e na demonstração e enviado à `main` do GitHub (publicação); ainda não
+testado com o WhatsApp real.
+Detalhes em `docs/ARQUIVOS_RECEBIDOS_2026-12-08.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Documento com acento no nome ("Procuração.pdf") | "Arquivo não guardado (o armazenamento recusou o arquivo)" | Guardado, com o nome original |
+| Formato pouco comum (.rar, .tif, .xls…) | "formato de arquivo não aceito" | Guardado; a equipe baixa (programa continua recusado) |
+| Baixar um arquivo | Só dentro da prévia | Botão ao lado de cada arquivo na conversa |
+| Abrir um arquivo | PDF e foto; Word e outros não mostravam nada | PDF, foto, vídeo, áudio, texto, Word e Excel (texto e valores); os demais explicam e oferecem Baixar |
+| Arquivo que não foi guardado | Só o aviso | Nome do arquivo e "Tentar de novo" (busca de novo no WhatsApp) |
+
 ## 07/12/2026: MANAGER ADV no celular
 
 Pedido da Dra. Carolina. Só visual e layout; o desktop ficou igual. Testado na demonstração. A maior parte foi

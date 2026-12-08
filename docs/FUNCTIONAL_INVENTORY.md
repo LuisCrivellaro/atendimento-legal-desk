@@ -386,6 +386,17 @@ Pedido da Dra. para usar o sistema pelo celular. Só visual e layout. Conferido 
 | Atendimento: lápis de editar mensagem pronta | ✅ antes invisível no toque (só com o mouse por cima); agora à vista |
 | Regras, permissões, textos oficiais, envio, Anne, servidor | ✅ nenhum arquivo de servidor ou de regra alterado |
 
+## Arquivos recebidos: guardar, abrir e baixar (08/12/2026, `ARQUIVOS_RECEBIDOS_2026-12-08.md`)
+
+| Item | Depois |
+|---|---|
+| Documento do cliente na conversa (antes: cartão que abria a prévia; Baixar só dentro da prévia; todos os arquivos baixados ao abrir a conversa) | ✅ cartão abre a prévia; botão Baixar ao lado, à vista; o arquivo só é lido ao abrir ou baixar |
+| Foto do cliente | ✅ igual no balão; Baixar no canto (ao passar o mouse; sempre visível no toque); formato que o navegador não mostra vira cartão de arquivo |
+| Prévia | ✅ PDF, fotos e Baixar como antes; (novo) vídeo, áudio, texto/CSV, Word (.docx, só o texto) e Excel (.xlsx, só os valores); formato sem prévia explica e oferece Baixar |
+| Arquivo não guardado ("Arquivo não guardado (…)") | ✅ continua visível com o motivo; (novo) nome original do arquivo e "Tentar de novo" |
+| Formatos guardados | ✅ todos os de antes; (novo) qualquer outro, como arquivo genérico; programa continua recusado, com o motivo |
+| Anexo da equipe (clipe, arrastar/colar), Documentos, Produção, registro da consulta | ✅ sem mudança na tela; nome com acento deixou de ser recusado pelo armazenamento |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

@@ -37,9 +37,15 @@ export const extensaoDoTipo = (mime: string) => EXTENSAO[mime];
 const comeca = (b: Uint8Array, sig: number[], desde = 0) => sig.every((v, i) => b[desde + i] === v);
 const texto = (b: Uint8Array, de: number, ate: number) => String.fromCharCode(...b.slice(de, ate));
 
+/** PDF: a assinatura "%PDF" pode vir depois de alguns bytes (a norma aceita até 1024). */
+const ehPdf = (b: Uint8Array) => {
+  for (let i = 0; i + 4 <= Math.min(b.length, 1024); i++) if (comeca(b, [0x25, 0x50, 0x44, 0x46], i)) return true;
+  return false;
+};
+
 /** Tipo pelos primeiros bytes, quando o formato tem assinatura própria. */
 function tipoPelosBytes(b: Uint8Array): string | undefined {
-  if (comeca(b, [0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
+  if (ehPdf(b)) return 'application/pdf';
   if (comeca(b, [0xff, 0xd8, 0xff])) return 'image/jpeg';
   if (comeca(b, [0x89, 0x50, 0x4e, 0x47])) return 'image/png';
   if (texto(b, 0, 4) === 'RIFF' && texto(b, 8, 12) === 'WEBP') return 'image/webp';
@@ -59,7 +65,7 @@ function tipoPelosBytes(b: Uint8Array): string | undefined {
 /**
  * Tipo do arquivo recebido: os bytes decidem quando têm assinatura; formatos de escritório (ZIP/OLE: DOCX, XLSX, DOC…)
  * e texto vêm do tipo informado pelo provedor ou da extensão do nome. Executável e tipo fora da lista: undefined
- * (o arquivo não é guardado e a mensagem diz isso à equipe).
+ * (desde 08/12/2026 `tipoParaGuardar` guarda o que não é programa como arquivo genérico).
  */
 export function tipoDoArquivo(bytes: Uint8Array, informado: string, nome?: string): string | undefined {
   if (comeca(bytes, [0x4d, 0x5a])) return undefined; // executável do Windows
@@ -77,6 +83,32 @@ export function tipoDoArquivo(bytes: Uint8Array, informado: string, nome?: strin
   if (/msword|ms-excel|ms-powerpoint/.test(candidato)) return ole ? candidato : undefined;
   if (candidato.startsWith('text/')) return zip || ole ? undefined : candidato;
   return undefined;
+}
+
+/** Tipo guardado quando o formato não é reconhecido: o arquivo é guardado assim mesmo e a equipe baixa. */
+export const TIPO_GENERICO = 'application/octet-stream';
+
+const EXTENSOES_PROGRAMA = /\.(exe|msi|bat|cmd|com|scr|pif|cpl|ps1|vbs|vbe|js|jse|wsf|wsh|hta|jar|apk|dll|lnk|reg)$/i;
+
+/** Programa de computador (Windows, Linux, Mac ou script): nunca é guardado, por segurança. */
+export function ehPrograma(bytes: Uint8Array, nome?: string): boolean {
+  if (comeca(bytes, [0x4d, 0x5a]) || comeca(bytes, [0x7f, 0x45, 0x4c, 0x46])) return true;
+  if (comeca(bytes, [0xfe, 0xed, 0xfa, 0xce]) || comeca(bytes, [0xfe, 0xed, 0xfa, 0xcf]) || comeca(bytes, [0xce, 0xfa, 0xed, 0xfe]) || comeca(bytes, [0xcf, 0xfa, 0xed, 0xfe])) return true;
+  return EXTENSOES_PROGRAMA.test(nome ?? '');
+}
+
+/**
+ * Tipo com que o arquivo do cliente é guardado (08/12/2026): qualquer documento é aceito. O tipo reconhecido vale
+ * (`tipoDoArquivo`); o não reconhecido é guardado como arquivo genérico. Só programa fica de fora (undefined).
+ */
+export function tipoParaGuardar(bytes: Uint8Array, informado: string, nome?: string): string | undefined {
+  if (ehPrograma(bytes, nome)) return undefined;
+  return tipoDoArquivo(bytes, informado, nome) ?? TIPO_GENERICO;
+}
+
+/** Extensão do arquivo guardado: a do tipo reconhecido, a do nome original ou "bin". */
+export function extensaoParaGuardar(mime: string, nome?: string): string {
+  return extensaoDoTipo(mime) ?? /\.([a-z0-9]{1,8})$/i.exec(nome ?? '')?.[1]?.toLowerCase() ?? 'bin';
 }
 
 export const analisavel = (mime: string, bytes: number) => (MIMES_ANALISE as readonly string[]).includes(mime) && bytes > 0 && bytes <= LIMITE_ANALISE_BYTES;

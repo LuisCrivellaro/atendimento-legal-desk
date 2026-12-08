@@ -50,6 +50,7 @@ import { replyQueue, horaMensagem, needsReply, matchesConversation, nextStep, ne
 import { atendimentoAI } from '@/lib/atendimento.functions';
 import { lerConfigCanal, enviarAnexoCanal, enviarAudioEquipe, enviarMensagemEquipe } from '@/lib/atendimento/envio.functions';
 import { urlAudioConversa } from '@/lib/atendimento/audio.functions';
+import { guardarArquivoDeNovo } from '@/lib/atendimento/arquivo-recebido.functions';
 import { BUCKET_AUDIO, caminhoAudioEquipe } from '@/lib/atendimento/audio';
 import { GravadorAudio, type AudioGravado } from '@/components/office/gravador-audio';
 import { SeletorEmoji } from '@/components/office/seletor-emoji';
@@ -368,6 +369,9 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel,onVoltar}:{c:C
  // do texto e grava o recibo. Falha depois da reserva fica na conversa ("Não enviada" com nova tentativa).
  const urlAudioFn=useServerFn(urlAudioConversa);const urlAudioRef=useRef(urlAudioFn);urlAudioRef.current=urlAudioFn;
  const obterUrlAudio=useCallback(async(m:Mensagem)=>(await urlAudioRef.current({data:{conversaId:c.id,mensagemId:m.id}})).url,[c.id]);
+ /* Arquivo do cliente que não foi guardado: o servidor busca de novo no WhatsApp pelo id da mensagem (08/12/2026). */
+ const guardarDeNovoFn=useServerFn(guardarArquivoDeNovo);const guardarDeNovoRef=useRef(guardarDeNovoFn);guardarDeNovoRef.current=guardarDeNovoFn;
+ const guardarDeNovo=useCallback(async(m:Mensagem)=>{try{const r=await guardarDeNovoRef.current({data:{conversaId:c.id,mensagemId:m.id}});toast.success('Arquivo guardado: '+r.nome);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível guardar o arquivo. Tente de novo.');}await recarregarConversa(qc,c.id).catch(()=>undefined);},[c.id,qc]);
  const enviarAudioFn=useServerFn(enviarAudioEquipe);const [gravandoAudio,setGravandoAudio]=useState(false);
  const executarAudio=async(p:{id:string;path:string},conferido:boolean):Promise<boolean>=>{follow.current=true;const r=await enviarAudioFn({data:{conversaId:c.id,mensagemId:p.id,path:p.path,...(conferido?{reenvioConferido:true}:{})}}).catch((e:unknown)=>({ok:false as const,erro:e instanceof Error?e.message:'Sem resposta do servidor. O áudio pode ter saído; confira a conversa antes de reenviar.',ambiguo:true}));if(r.ok&&r.mensagem){const m=r.mensagem as Mensagem;alterarNoCache(qc,c.id,x=>({...x,iaRetida:undefined,mensagens:x.mensagens.some(y=>y.id===m.id)?x.mensagens.map(y=>y.id===m.id?m:y):[...x.mensagens,m]}));if(m.status==='simulada')toast.info('WhatsApp desligado: áudio registrado como simulado; nada saiu do sistema.');return true;}if(!r.ok)toast.error(r.erro);const atual=await recarregarConversa(qc,c.id).catch(()=>undefined);/* Reservado (enviado, com falha registrada ou incerto): já está na conversa e o gravador fecha. */return !!atual?.mensagens.some(m=>m.id===p.id);};
  const enviarAudioRef=useRef(executarAudio);enviarAudioRef.current=executarAudio;
@@ -556,7 +560,7 @@ function Chat({c,nomeExibicao,conversas,save,next,onLarguraPainel,onVoltar}:{c:C
     </Dialog>
     <div className="relative flex min-h-0 flex-1 flex-col">
      <div ref={messagesViewport} onScroll={()=>{const el=messagesViewport.current;if(!el)return;const dist=el.scrollHeight-el.scrollTop-el.clientHeight;follow.current=dist<48;setLonge(dist>240);if(follow.current){setNovas(0);void markVisibleRead();}}} aria-label="Mensagens da conversa" className="attendance-messages min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-[4%]">
-      <ChatMessages c={exibida} arquivos={o.state?.casos[c.id]?.arquivos} userId={user.id} canDeleteForEveryone={canEdit} onDelete={aoApagar} onEdit={aoEditar} onEnviarAnexo={aoEnviarAnexo} onReenviar={reenviar} obterUrlAudio={obterUrlAudio} mostrarOrigem={secretariaOn}/>
+      <ChatMessages c={exibida} arquivos={o.state?.casos[c.id]?.arquivos} userId={user.id} canDeleteForEveryone={canEdit} onDelete={aoApagar} onEdit={aoEditar} onEnviarAnexo={aoEnviarAnexo} onReenviar={reenviar} obterUrlAudio={obterUrlAudio} onGuardarDeNovo={guardarDeNovo} mostrarOrigem={secretariaOn}/>
      </div>
      {/* Ir para a última mensagem (como no WhatsApp Web): aparece ao subir na conversa e conta as mensagens do cliente que chegaram nesse meio-tempo. */}
      {(longe||novas>0)&&<button type="button" onClick={()=>{const el=messagesViewport.current;if(!el)return;el.scrollTo({top:el.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}} aria-label={novas>0?`Ir para ${novas===1?'a mensagem nova':`as ${novas} mensagens novas`}`:'Ir para a última mensagem'} title="Ir para a última mensagem" className="entrada-suave absolute bottom-3 right-4 z-10 grid size-10 cursor-pointer place-items-center rounded-full border bg-card text-graphite-700 shadow-md transition-colors duration-[var(--motion-quick)] hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ChevronDown aria-hidden className="size-5"/>{novas>0&&<span aria-hidden className="absolute -right-1 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-2xs font-semibold tabular-nums text-primary-foreground">{novas>99?'99+':novas}</span>}</button>}
