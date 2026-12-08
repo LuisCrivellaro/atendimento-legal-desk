@@ -7,6 +7,7 @@ import { pendenciasExcluidas, pendenciasFernando, textoRelatorioFernando, type P
 import { lerConfigEncaminhamento, CONFIG_ENCAMINHAMENTO_PADRAO, type ConfigEncaminhamento } from './secretaria/encaminhamento-config';
 import { urlPublicaApp } from './url-publica';
 import { automacaoSuspensa } from './instrucoes-operacionais';
+import { gestoresEntre } from './gestores.server';
 import type { ResultadoEnvio } from './canais/tipos';
 import { classificarFalha, type Conferencia } from './operacional/tarefas';
 import { conferirNaLista } from './operacional/provedor';
@@ -80,6 +81,19 @@ export function idRelatorio(numero: string, dia: string, horario: string) {
 
 export interface Destinatario { numero: string; responsavel: string; horarios: string[]; owners: Set<string>; padrao: boolean }
 
+/**
+ * Áreas de trabalho como valem para o relatório (A02, 08/12/2026): o encaminhamento (número, horários, relatório
+ * ligado) e a suspensão por instrução só contam se o dono for advogada sênior ou admin, que são quem grava isso pela
+ * tela. A área de outra conta passa a valer como "sem configuração" (o padrão), e as conversas dela continuam no
+ * relatório do padrão. Se a leitura dos papéis falhar, nada é montado: nenhum relatório sai para um número errado nem
+ * passa por cima de uma suspensão, e a rotina tenta de novo na próxima passada.
+ */
+export async function soConfigDeGestores<T extends { owner_id: string; dados: unknown }>(db: Db, workspaces: T[]): Promise<T[]> {
+  const gestores = await gestoresEntre(db, workspaces.map(w => w.owner_id));
+  if (!gestores) throw new Error('Papéis da equipe indisponíveis.');
+  return workspaces.map(w => (gestores.has(w.owner_id) ? w : { ...w, dados: null }));
+}
+
 /** Destinatários pela configuração de cada área de trabalho (sem configuração = padrão); mesmo número = um envio. */
 export function destinatariosRelatorio(workspaces: { owner_id: string; dados: unknown }[], agora = new Date()): { lista: Destinatario[]; configPorOwner: Map<string, ConfigEncaminhamento> } {
   const configPorOwner = new Map(workspaces.map(w => [w.owner_id, lerConfigEncaminhamento((w.dados as { secretaria?: { encaminhamento?: unknown } } | null)?.secretaria?.encaminhamento)]));
@@ -134,7 +148,7 @@ export async function enviarRelatoriosAdvogado(db: Db, agora = new Date(), deps:
   const ws = await db.from('office_workspace').select('owner_id,secretaria:dados->secretaria,instrucoesOperacionais:dados->instrucoesOperacionais');
   if (ws.error) throw new Error('Configuração indisponível.');
   const linhas = (ws.data ?? []) as unknown as { owner_id: string; dados?: unknown; secretaria?: unknown; instrucoesOperacionais?: unknown }[];
-  const { lista, configPorOwner } = destinatariosRelatorio(linhas.map(w => ({ owner_id: w.owner_id, dados: w.dados ?? { secretaria: w.secretaria, instrucoesOperacionais: w.instrucoesOperacionais } })), agora);
+  const { lista, configPorOwner } = destinatariosRelatorio(await soConfigDeGestores(db, linhas.map(w => ({ owner_id: w.owner_id, dados: w.dados ?? { secretaria: w.secretaria, instrucoesOperacionais: w.instrucoesOperacionais } }))), agora);
   const devidos = lista.flatMap(d => { const h = horarioRelatorioDevido(d.horarios, agora); return h ? [{ d, ...h, id: idRelatorio(d.numero, h.dia, h.horario) }] : []; });
   const resultado = { devidos: devidos.length, enviados: 0, falhas: 0, incertos: 0, pendentes: 0, aguardandoVerificacao: 0, conferidos: 0 };
   if (!devidos.length) return resultado;

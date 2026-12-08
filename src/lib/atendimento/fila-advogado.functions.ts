@@ -25,7 +25,7 @@ async function exigirGestor(supabase: Db, userId: string) {
 
 async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date) {
   const { lerEstadoReconciliacao } = await import('./reconciliacao-advogado.server');
-  const { destinatariosRelatorio, pendenciasDoDestinatario } = await import('./relatorio-advogado.server');
+  const { destinatariosRelatorio, pendenciasDoDestinatario, soConfigDeGestores } = await import('./relatorio-advogado.server');
   const { lerConfigEncaminhamento } = await import('./secretaria/encaminhamento-config');
   const { linkFilaAdvogado, verificacaoSemFalhas, horarioRelatorioDevido, horaSP } = await import('./encaminhamento-advogado');
   const { textoRelatorioFernando } = await import('./relatorio-fernando');
@@ -37,7 +37,7 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   ]);
   if (todos.error) throw new Error('Configuração indisponível.');
   const cfg = lerConfigEncaminhamento((proprio.data?.dados as { secretaria?: { encaminhamento?: unknown } } | null)?.secretaria?.encaminhamento);
-  const { lista, configPorOwner } = destinatariosRelatorio((todos.data ?? []) as { owner_id: string; dados: unknown }[]);
+  const { lista, configPorOwner } = destinatariosRelatorio(await soConfigDeGestores(admin, (todos.data ?? []) as { owner_id: string; dados: unknown }[]));
   const destinatario = lista.find(d => d.numero === cfg.whatsapp) ?? lista[0];
   const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
   const { itens, excluidas } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], excluidas: [] };

@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |

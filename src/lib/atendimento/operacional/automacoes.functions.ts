@@ -58,7 +58,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     const agora = new Date();
     const { ID_CAMADA } = await import('./camada-estado');
     const { listarTarefas } = await import('./tarefas.server');
-    const { destinatariosRelatorio } = await import('../relatorio-advogado.server');
+    const { destinatariosRelatorio, soConfigDeGestores } = await import('../relatorio-advogado.server');
     const { lerConfigSecretaria } = await import('../secretaria/config');
     const { decidirConfirmacaoOperacional, previstaConfirmacao } = await import('./confirmacao');
     const { consultaNoDia } = await import('../confirmacao-consulta');
@@ -74,7 +74,8 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     ]);
     const tarefas = await listarTarefas(db, new Date(agora.getTime() - 36 * 3600000).toISOString(), 150).catch(() => []);
     const workspaces = (ws.data ?? []) as { owner_id: string; dados: unknown }[];
-    const { lista: destinatarios } = destinatariosRelatorio(workspaces, agora);
+    // Só para mostrar os próximos envios: sem os papéis, mostra o padrão (o envio de verdade para, em soConfigDeGestores).
+    const { lista: destinatarios } = destinatariosRelatorio(await soConfigDeGestores(db, workspaces).catch(() => workspaces.map(w => ({ ...w, dados: null }))), agora);
     const proximos = await Promise.all(destinatarios.map(async d => ({ responsavel: d.responsavel, numero: final4(d.numero), horarios: d.horarios, proximos: await proximosRelatorios(d.horarios, agora) })));
     // Consultas de hoje ainda não começadas: quando a confirmação sai e se há impedimento conhecido agora.
     const hoje = ((lista.data ?? []) as unknown as { id: string; consulta: string | null }[]).filter(r => r.consulta && consultaNoDia(r.consulta, agora) && Date.parse(r.consulta) > agora.getTime());
@@ -169,11 +170,11 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       // antes, ela bloqueava o teste com "pertence a um contato de cliente".
       if (!cfg.encaminhamento.whatsapp) throw new Error('WhatsApp do responsável não configurado.');
       numero = cfg.encaminhamento.whatsapp;
-      const { destinatariosRelatorio, pendenciasDoDestinatario } = await import('../relatorio-advogado.server');
+      const { destinatariosRelatorio, pendenciasDoDestinatario, soConfigDeGestores } = await import('../relatorio-advogado.server');
       const { linkFilaAdvogado, horaSP } = await import('../encaminhamento-advogado');
       const { textoRelatorioFernando } = await import('../relatorio-fernando');
       const { urlPublicaApp } = await import('../url-publica');
-      const { lista, configPorOwner } = destinatariosRelatorio(workspaces, agora);
+      const { lista, configPorOwner } = destinatariosRelatorio(await soConfigDeGestores(db, workspaces), agora);
       const d = lista.find(x => x.numero === numero) ?? lista[0];
       if (!d) throw new Error('Relatório do responsável desligado na configuração.');
       numero = d.numero;

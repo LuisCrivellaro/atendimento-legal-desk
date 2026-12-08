@@ -263,6 +263,8 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
       let op: 'select' | 'insert' | 'update' = 'select'; let valor: { id?: string; estado?: EstadoRelatorioAdvogado } = {}; const filtros: [string, string][] = []; let campos = '';
       const exec = () => {
         if (tabela === 'office_workspace') return { data: workspaces, error: null };
+        // A02: a configuração do relatório só vale de sênior/admin; aqui os donos das áreas de trabalho são gestores.
+        if (tabela === 'user_roles') return { data: workspaces.map(w => ({ user_id: w.owner_id, role: 'advogada_senior' })), error: null };
         if (tabela === 'casos') { if (op !== 'select') escritasCasos.push(valor); return { data: campos.startsWith('telefone:') ? casos.map(c => ({ telefone: c.dados.telefone, vinculo: c.dados.agenteAna?.vinculoProjuris?.status, tipo: c.dados.tipoClienteAgenda, contrato: c.dados.contrato, consulta: c.dados.consultaAgendada, etapa: c.dados.etapa })) : casos, error: null }; }
         const id = filtros.find(f => f[0] === 'id')?.[1] ?? '';
         if (op === 'insert') { if (monitor.has(valor.id ?? '')) return { error: { message: 'duplicate key' } }; monitor.set(valor.id ?? '', valor.estado!); return { error: null }; }
@@ -273,7 +275,7 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
         }
         return { data: monitor.has(id) ? { estado: monitor.get(id) } : null, error: null };
       };
-      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, like: () => q, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
+      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, like: () => q, in: () => q, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
         maybeSingle: async () => exec(), single: async () => exec(), then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro) };
       return q;
     },

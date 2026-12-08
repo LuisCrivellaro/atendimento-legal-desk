@@ -471,7 +471,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const r=primeiroContato?respostaAtendimentoInicialAna(raw,{horarios,agendaReal,agendaIndisponivel,semHorario,urgente:inicial.urgente}):saudacaoClienteNovo(aplicarRegrasAna(raw,mode,texto,state.training.proibidos,{teste,horarios,ultimaResposta:previous,agendaReal,tipoCliente,nome,telefone,emailPendente:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),consultaInicial:rel.consultaInicial&&!infoComConsulta,consultaComAdvogada}),texto,{apresentado:!primeiroContato,tipoCliente,horarios,agendaReal,agendaIndisponivel,semHorario});
     if(canal==='ultramsg'&&mode==='Automática') {
       const {consultaProcessualLigada,tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
-      if(await consultaProcessualLigada(db,state,remetente.data?.contato_externo??telefone)){
+      if(await consultaProcessualLigada(db,state,remetente.data?.contato_externo??telefone,row.data.owner_id)){
         // Consulta nova ligada: a classificação do modelo só reforça a leitura do pedido (o fluxo anterior não roda).
         if(raw.intencao==='consulta_processo'||raw.intencao==='processo'){
           const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),intencaoModelo:raw.intencao,fase:'depois_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});

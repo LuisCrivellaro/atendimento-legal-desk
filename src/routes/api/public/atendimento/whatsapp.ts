@@ -186,9 +186,14 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           .then(m => m.donaEntradaWhatsApp(supabaseAdmin)).then(d => d ?? {}, () => ({ motivo: 'Configuração de entrada indisponível', falha: true }));
         const pContatos = lerContatos().then(c => ({ ok: true as const, c }), () => ({ ok: false as const }));
         // Número do advogado responsável pelo relatório (Fernando, ou o configurado na secretaria): é da equipe.
+        // Só vale o número gravado por sênior/admin (A02, 08/12/2026): uma conta atendente que gravasse o número de um
+        // cliente na própria área de trabalho faria a Anne ignorar esse cliente. Falha nos papéis: só o padrão.
         const pResponsaveis = import('@/lib/atendimento/secretaria/encaminhamento-config').then(async m => {
-          const r = await supabaseAdmin.from('office_workspace').select('enc:dados->secretaria->encaminhamento');
-          const configurados = r.error ? [] : ((r.data ?? []) as unknown as { enc: unknown }[]).map(w => m.lerConfigEncaminhamento(w.enc).whatsapp);
+          const r = await supabaseAdmin.from('office_workspace').select('owner_id,enc:dados->secretaria->encaminhamento');
+          const linhas = r.error ? [] : ((r.data ?? []) as unknown as { owner_id: string; enc: unknown }[]);
+          const { gestoresEntre } = await import('@/lib/atendimento/gestores.server');
+          const gestores = (await gestoresEntre(supabaseAdmin, linhas.map(w => w.owner_id))) ?? new Set<string>();
+          const configurados = linhas.filter(w => gestores.has(w.owner_id)).map(w => m.lerConfigEncaminhamento(w.enc).whatsapp);
           return [m.WHATSAPP_ENCAMINHAMENTO_PADRAO, ...configurados].filter((n): n is string => !!n);
         }).catch(() => [] as string[]);
 

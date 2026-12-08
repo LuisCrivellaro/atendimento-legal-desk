@@ -215,7 +215,7 @@ export const lerConfigSecretariaAnne = createServerFn({ method: 'GET' })
     // essa escolha (e de onde veio), para nunca exibir "desligada" enquanto outra conta a ligou.
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { configConsultaEscritorio } = await import('../consulta-processual/fluxo.server');
-    const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {});
+    const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {}, context.userId);
     return { config: { ...config, consultaProcessual }, consultaProcessualOrigem, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? '') };
   });
 

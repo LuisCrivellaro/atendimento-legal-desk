@@ -132,8 +132,9 @@ function ambiente(o: OpcoesAmbiente = {}) {
         if (update) return { error: null, data: [{ id: saved.id }] };
         return { error: null, data: lista ? [{ id: saved.id, owner_id: 'owner', dados: saved }] : { owner_id: 'owner', dados: saved, updated_at: 'rev' } };
       }
-      // Chave da consulta de todas as contas do escritório (a própria e as outras).
-      if (table === 'office_workspace') return { error: null, data: colunas.startsWith('cfg:') ? [cp, ...(o.outrasContas ?? [])].map(cfg => ({ cfg })) : { dados: estado } };
+      // Chave da consulta de todas as contas do escritório (a própria e as outras), todas de gestor (A02).
+      if (table === 'office_workspace') return { error: null, data: colunas.includes('cfg:') ? [cp, ...(o.outrasContas ?? [])].map((cfg, i) => ({ owner_id: i ? `outra-${i}` : 'owner', cfg })) : { dados: estado } };
+      if (table === 'user_roles') return { error: null, data: ['owner', ...(o.outrasContas ?? []).map((_, i) => `outra-${i + 1}`)].map(user_id => ({ user_id, role: 'advogada_senior' })) };
       if (table === 'atendimento_canal_config') return { error: null, data: { agente_ativo: o.agenteAtivo ?? true, canal_ativo: 'ultramsg', modo_teste: true } };
       if (table === 'checklist_itens') return { error: null, data: [] };
       if (table === 'atendimento_contatos_teste' && lista) return { error: null, data: [{ conversa_id: saved.id, contato_externo: saved.telefone }] };

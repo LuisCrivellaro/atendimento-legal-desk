@@ -26,7 +26,8 @@ import { podeExecutarAna } from '../ana-execution';
 import { ultimaParaAnne } from '../audio-anne';
 import { associarResposta, automacoesAguardandoResposta } from '../secretaria/automacoes';
 import { hashTexto, mensagemRevisora, type FatoProcesso, type PedidoProcesso } from '../consulta-processo';
-import { configEfetivaEscritorio, lerConfigConsultaProcessual, modoParaContato, type ConfigConsultaProcessual, type ModoConsultaProcessual } from './config';
+import { CONFIG_CONSULTA_PROCESSUAL_PADRAO, configEfetivaEscritorio, lerConfigConsultaProcessual, modoParaContato, type ConfigConsultaProcessual, type ModoConsultaProcessual } from './config';
+import { gestoresEntre } from '../gestores.server';
 import { registrarPendenciaConsulta } from './encaminhamento';
 import { comEstadoConsulta, esperaCpfVigente, liberarConsulta, registrarEtapas, registrarResultadoConsulta, reservarConsulta, selecaoVigente, type EstadoPedido } from './estado';
 import { conferirDecisao, decidirConsultaProcessual, detalheFalha, nomeDoContato, permissaoConversa, type DecisaoConsulta, type EncaminhamentoConsulta, type PortasConsultaProcessual } from './fluxo';
@@ -150,24 +151,36 @@ async function portasProjuris(db: Db, owner: string): Promise<PortasConsultaProc
 /**
  * Configuração da consulta que vale para o escritório (03/12/2026): a última alteração feita em qualquer conta
  * (`configEfetivaEscritorio`). Lê só o campo da chave de cada área de trabalho; se a leitura falhar, vale a da conta.
+ *
+ * Desde 08/12/2026 (A02) só contam as áreas de trabalho de advogada sênior ou admin (`gestoresEntre`): a chave é gravada
+ * pela tela só por gestor, mas a tabela aceita gravação direta do próprio dono. `ownerId` é o dono de `state`; se ele
+ * não for gestor, a configuração própria dele vale como o padrão (desligada). Falha na leitura dos papéis mantém o
+ * comportamento de falha de antes (vale a da conta).
  */
-export async function configConsultaEscritorio(db: Db, state: unknown): Promise<ConfigConsultaProcessual & { origem: 'propria' | 'escritorio' }> {
+export async function configConsultaEscritorio(db: Db, state: unknown, ownerId?: string): Promise<ConfigConsultaProcessual & { origem: 'propria' | 'escritorio' }> {
   const s = (state && typeof state === 'object' ? state : {}) as { secretaria?: unknown };
   const propria = lerConfigSecretaria(s.secretaria).consultaProcessual;
   try {
-    const r = await db.from('office_workspace').select('cfg:dados->secretaria->consultaProcessual');
+    const r = await db.from('office_workspace').select('owner_id,cfg:dados->secretaria->consultaProcessual');
     const linhas: unknown = r.data;
     if (r.error || !Array.isArray(linhas)) return { ...propria, origem: 'propria' };
-    const todas = linhas.map(l => (l && typeof l === 'object' ? (l as { cfg?: unknown }).cfg : undefined)).filter(v => v && typeof v === 'object').map(lerConfigConsultaProcessual);
-    return configEfetivaEscritorio(propria, todas);
+    const lidas = linhas.flatMap(l => (l && typeof l === 'object' ? [l as { owner_id?: unknown; cfg?: unknown }] : []));
+    const donos = lidas.flatMap(l => (typeof l.owner_id === 'string' ? [l.owner_id] : []));
+    const gestores = await gestoresEntre(db, ownerId ? [...donos, ownerId] : donos);
+    if (!gestores) return { ...propria, origem: 'propria' };
+    const todas = lidas
+      .filter(l => typeof l.owner_id === 'string' && gestores.has(l.owner_id))
+      .map(l => l.cfg).filter(v => v && typeof v === 'object').map(lerConfigConsultaProcessual);
+    const propriaValida = !ownerId || gestores.has(ownerId) ? propria : { ...CONFIG_CONSULTA_PROCESSUAL_PADRAO };
+    return configEfetivaEscritorio(propriaValida, todas);
   } catch {
     return { ...propria, origem: 'propria' };
   }
 }
 
 /** A consulta nova vale para este contato agora? (senão o fluxo anterior, com revisão, continua como era). */
-export async function consultaProcessualLigada(db: Db, state: unknown, contato: string): Promise<boolean> {
-  const cfg = await configConsultaEscritorio(db, state);
+export async function consultaProcessualLigada(db: Db, state: unknown, contato: string, ownerId?: string): Promise<boolean> {
+  const cfg = await configConsultaEscritorio(db, state, ownerId);
   return modoParaContato(cfg, contato, process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA']) !== 'desligado' && !automacaoSuspensa(state, 'consulta_processual');
 }
 
@@ -303,7 +316,7 @@ function destinos(d: DecisaoConsulta) { return d.acao === 'ignorar' || d.acao ==
 export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServidor): Promise<ResultadoConsultaServidor> {
   const state = (e.state && typeof e.state === 'object' ? e.state : {}) as { secretaria?: unknown; automations?: { modoIA?: AIMode } };
   const configSecretaria = lerConfigSecretaria(state.secretaria);
-  const cfg = e.configEscritorio ?? await configConsultaEscritorio(db, e.state);
+  const cfg = e.configEscritorio ?? await configConsultaEscritorio(db, e.state, e.owner);
   const modoChave: ModoConsultaProcessual = modoParaContato(cfg, e.contato || e.telefone, process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA']);
   // Instrução operacional vigente da equipe suspendendo a consulta automática vale como chave desligada.
   const desligada = modoChave === 'desligado' || automacaoSuspensa(e.state, 'consulta_processual');
