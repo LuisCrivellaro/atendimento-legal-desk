@@ -65,6 +65,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
       setNotes(r.texto);
       setPending(r.pendencias);
       await o.patch(c.id, { revisao: complete, relatorio: r.texto, pendencias: r.pendencias, novosFatos: r.novosFatos });
+      await o.avancarEtapa(c.id, 'auditoria-ia');
     });
     setBusy(false);
   };
@@ -207,6 +208,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                     await save();
                     await approve({ data: { casoId: c.id, kind: 'audit' } });
                     await o.patch(c.id, { fase: 'Revisão concluída' });
+                    await o.avancarEtapa(c.id, 'auditoria-validada');
                   })
                 }
               >

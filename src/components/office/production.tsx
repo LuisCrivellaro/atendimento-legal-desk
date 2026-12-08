@@ -190,6 +190,7 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
       if (kind === 'draft') await saveDraft();
       await approve({ data: { casoId: c.id, kind } });
       await o.refreshApprovals();
+      if (kind === 'checklist') await o.avancarEtapa(c.id, 'checklist-aprovado');
     });
   const saveDraft = () => o.patch(c.id, { fatos, fontes, peticao, memorial });
   const upload = async (list: FileList | null) => {
@@ -674,7 +675,7 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                     onClick={() =>
                       action('Encaminhar à auditoria', async () => {
                         await o.patch(c.id, { fase: 'Em auditoria' });
-                        await o.setPipeline(c.id, 4);
+                        await o.avancarEtapa(c.id, 'enviado-auditoria');
                       })
                     }
                   >

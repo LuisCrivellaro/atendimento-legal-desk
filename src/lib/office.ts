@@ -15,5 +15,39 @@ export function reviewReady(c: OfficeCase) { return Boolean(c.peticao?.trim() &&
 export function safeName(s: string) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\\/:*?<>|]/g, '').toUpperCase(); }
 export function finalAllowed(f: CaseFile) { return !f.contrato && f.revisado && Boolean(f.analise) && f.mime === 'application/pdf' && f.bytes <= MAX_FINAL_BYTES && ['B','C','D'].includes(f.classe ?? 'E'); }
 export function readiness(c: OfficeCase) { if (c.pendencias?.length || c.revisao?.some(r => r.status === 'NÃO')) return 'NÃO APTO PARA PROTOCOLO'; return reviewReady(c) ? 'APTO PARA PROTOCOLO' : 'APTO COM RESSALVAS — VALIDAÇÃO DO ADVOGADO'; }
-export async function revisionHash(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, ...material } = c; const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(material))); return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join(''); }
+/**
+ * Versão do material que a auditoria humana aprova e que a confirmação do protocolo confere. Ficam de fora o andamento
+ * do caso (fase, histórico, andamentos, versões antigas da minuta) e os dados do protocolo externo (tribunal, vara,
+ * classe, CNJ, recibo e data), que só entram depois da auditoria. Antes eles entravam na conta, e a confirmação da sênior
+ * nunca achava a auditoria aprovada (A14, 08/12/2026).
+ */
+export async function revisionHash(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, versoes: _v, tribunal: _t, vara: _va, classe: _c, cnj: _n, recibo: _r, protocoloData: _p, ...material } = c; return sha256(JSON.stringify(material)); }
+/** Conta usada até a A14. A confirmação do protocolo ainda aceita a auditoria aprovada com ela, para não pedir de novo. */
+export async function revisionHashLegado(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, ...material } = c; return sha256(JSON.stringify(material)); }
+async function sha256(texto: string) { const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)); return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join(''); }
+
+/**
+ * Arquivos que o servidor acrescentou depois que a tela leu a área de trabalho (documento recebido pelo WhatsApp, por
+ * exemplo). O salvamento da tela gravava a lista antiga por cima, e o arquivo sumia da Produção (A15, 08/12/2026).
+ * Arquivo que a tela tirou de propósito (estava na leitura e não está mais) continua fora; caso que só o servidor tem
+ * entra inteiro.
+ */
+export function manterArquivosDoServidor(proximo: Record<string, OfficeCase>, lido: Record<string, OfficeCase> | undefined, banco: Record<string, OfficeCase> | undefined) {
+  if (!lido || !banco) return proximo;
+  const casos = { ...proximo };
+  const acrescentar = (atual: OfficeCase, novos: CaseFile[]) => {
+    const ids = new Set((atual.arquivos ?? []).map(f => f.id));
+    const extra = novos.filter(f => !ids.has(f.id));
+    return extra.length ? { ...atual, arquivos: [...(atual.arquivos ?? []), ...extra] } : atual;
+  };
+  for (const [id, doBanco] of Object.entries(banco)) {
+    const naLeitura = lido[id]; const atual = casos[id];
+    if (!naLeitura) { casos[id] = atual ? acrescentar(atual, doBanco.arquivos ?? []) : doBanco; continue; }
+    if (!atual) continue;
+    const idsLidos = new Set((naLeitura.arquivos ?? []).map(f => f.id));
+    const novos = (doBanco.arquivos ?? []).filter(f => !idsLidos.has(f.id));
+    if (novos.length) casos[id] = acrescentar(atual, novos);
+  }
+  return casos;
+}
 export function paulistaReference(applicable: boolean) { return applicable ? 1874.36 : null; }

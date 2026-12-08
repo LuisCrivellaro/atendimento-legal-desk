@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MAX_FINAL_BYTES, newReview, revisionHash, type CaseFile, type OfficeCase } from '@/lib/office';
+import { MAX_FINAL_BYTES, newReview, revisionHash, revisionHashLegado, type CaseFile, type OfficeCase } from '@/lib/office';
 
 /**
  * Travas jurídicas no servidor (plano de 08/12/2026, A43): `approveLegal` e `runLegalAI`.
  * Estes testes registram o que precisa continuar valendo quando as etapas e as aprovações forem corrigidas (A14/A15):
  * papel exigido, aprovação de checklist e minuta da versão atual, revisão pronta, auditoria humana antes do protocolo
- * e dados do protocolo externo. O erro conhecido do hash (A14) fica marcado com `it.fails` até ser corrigido.
+ * e dados do protocolo externo. O erro do hash (A14) foi corrigido em 08/12/2026: o teste que o marcava virou `it`.
  */
 
 const mocks = vi.hoisted(() => ({ legalAI: vi.fn(), adminInsert: vi.fn() }));
@@ -56,13 +56,15 @@ function banco(c: Cenario) {
       if (tabela === 'user_roles') return { error: null, data: (c.papeis ?? []).map(role => ({ role })) };
       if (tabela === 'legal_approvals') {
         chamadas.filtrosAprovacao.push({ ...filtros });
-        return { error: null, data: (c.auditorias ?? []).filter(a => a.revision === filtros['revision']).map((_, i) => ({ id: `a${i}` })) };
+        const aceitas = filtros['revision'];
+        return { error: null, data: (c.auditorias ?? []).filter(a => Array.isArray(aceitas) ? aceitas.includes(a.revision) : a.revision === aceitas).map((_, i) => ({ id: `a${i}` })) };
       }
       return { error: null, data: null };
     };
     const q = {
       select: () => q,
       eq: (campo: string, valor: unknown) => { filtros[campo] = valor; return q; },
+      in: (campo: string, valores: unknown[]) => { filtros[campo] = valores; return q; },
       single: async () => resultado(),
       maybeSingle: async () => resultado(),
       then: (ok: (v: unknown) => unknown, falha?: (e: unknown) => unknown) => Promise.resolve(resultado()).then(ok, falha),
@@ -147,13 +149,24 @@ describe('approveLegal: confirmação do protocolo', () => {
     const { r } = aprovar({ papeis: ['advogada_senior'], caso: pronto, auditorias: [{ revision: await revisionHash(pronto) }] }, 'protocol');
     await expect(r).rejects.toThrow('Informe CNJ, data e recibo');
   });
-  // Erro conhecido (auditoria de 08/12/2026, A14): a auditoria é aprovada antes do protocolo externo, e o CNJ, o recibo e
-  // a data entram no caso depois. Como o hash do código inclui esses campos, a confirmação nunca encontra a auditoria.
-  // Quando a A14 corrigir, este teste passa a falhar como `it.fails` e deve virar `it`.
-  it.fails('confirma depois de preencher CNJ, recibo e data na versão auditada (corrigir na A14)', async () => {
+  // A14 (08/12/2026): a auditoria é aprovada antes do protocolo externo, e o CNJ, o recibo e a data entram no caso depois.
+  // O hash incluía esses campos, e a confirmação nunca encontrava a auditoria. Até a correção, este teste era `it.fails`.
+  it('confirma depois de preencher CNJ, recibo e data na versão auditada', async () => {
     const auditada = await revisionHash(pronto);
-    const { r } = aprovar({ papeis: ['advogada_senior'], caso: comProtocolo, auditorias: [{ revision: auditada }] }, 'protocol');
+    const { r } = aprovar({ papeis: ['advogada_senior'], caso: { ...comProtocolo, tribunal: 'TRT-2', vara: '1ª Vara', classe: 'Ação trabalhista' }, auditorias: [{ revision: auditada }] }, 'protocol');
     await expect(r).resolves.toEqual({ ok: true });
+    expect(mocks.adminInsert).toHaveBeenCalledWith(expect.objectContaining({ kind: 'protocol', revision: auditada }));
+  });
+  it('auditoria aprovada antes da A14 (conta antiga, com os dados do protocolo já preenchidos) continua valendo', async () => {
+    const { r } = aprovar({ papeis: ['advogada_senior'], caso: comProtocolo, auditorias: [{ revision: await revisionHashLegado(comProtocolo) }] }, 'protocol');
+    await expect(r).resolves.toEqual({ ok: true });
+  });
+  it('minuta ou revisão mudada depois da auditoria exige nova auditoria', async () => {
+    const auditada = await revisionHash(pronto);
+    for (const mudado of [{ ...comProtocolo, peticao: 'Minuta alterada' }, { ...comProtocolo, relatorio: 'Outro relatório' }, { ...comProtocolo, arquivos: [] }]) {
+      const { r } = aprovar({ papeis: ['advogada_senior'], caso: mudado, auditorias: [{ revision: auditada }] }, 'protocol');
+      await expect(r).rejects.toThrow(/precisa de auditoria humana aprovada|impedem a liberação/);
+    }
   });
 });
 

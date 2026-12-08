@@ -102,7 +102,11 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
   const approve = useServerFn(approveLegal);
   const approved = Boolean(o.approvals[c.id]?.checklist && o.approvals[c.id]?.draft);
   const finais = work.arquivos?.filter((f) => f.destino) ?? [];
-  const save = () => o.patch(c.id, form);
+  // Com CNJ, recibo e data salvos depois da auditoria validada, o caso passa a esperar a confirmação da sênior (A14).
+  const save = async () => {
+    await o.patch(c.id, form);
+    if (form.cnj && form.recibo && form.protocoloData) await o.avancarEtapa(c.id, 'protocolo-registrado');
+  };
   const execute = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(true);
     await action(label, fn);
@@ -229,7 +233,7 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
                       if (!/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(form.cnj)) throw new Error('Informe o CNJ no formato 0000000-00.0000.0.00.0000.');
                       await save();
                       await approve({ data: { casoId: c.id, kind: 'protocol' } });
-                      await o.setPipeline(c.id, 7);
+                      await o.avancarEtapa(c.id, 'protocolo-confirmado');
                     })
                   }
                 >

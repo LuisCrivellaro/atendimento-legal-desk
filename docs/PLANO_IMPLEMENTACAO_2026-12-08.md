@@ -185,6 +185,22 @@ Teto diário de envios: não foi criado um contador próprio. O que limita os en
 contatos novos, o orçamento diário de IA (1.500 chamadas) e o número de consultas do dia. Um contador próprio pede
 uma tabela nova; fica para decisão se a Dra. quiser.
 
+### A14 + A15. Aprovações jurídicas e etapas do caso
+O código da etapa 3 já corrige, sem mexer no banco: a confirmação da sênior encontra a auditoria aprovada (o CNJ, o
+recibo e a data entram depois e não mudam mais a conta), o Painel da sênior mostra as checklists aprovadas de verdade, o
+arquivo recebido pelo WhatsApp não some quando alguém salva a Produção, e cada etapa do caso é gravada no evento que a
+comprova. O banco precisa do SQL para que a aprovação pare de cair sozinha:
+1. Depois da A10 e da A03, rode a conferência 1 do fim de `docs/sql/A14_A15_aprovacoes_e_etapas.sql` (só leitura) e
+   guarde o resultado.
+2. Aplique o arquivo inteiro numa execução só. Ele roda numa transação: entra tudo ou nada.
+3. Rode as conferências 1 e 2 de novo. Todo "true" de antes continua "true"; pode aparecer "true" novo onde quem aprovou
+   foi o admin. A conferência 2 mostra quantas aprovações foram copiadas para a versão nova.
+4. Para desfazer: `docs/sql/A14_A15_aprovacoes_e_etapas_desfazer.sql`. Aprovação feita depois da aplicação deixa de
+   valer com a regra antiga, e o advogado aprova de novo.
+
+Até o SQL ser aplicado, a Auditoria IA ainda derruba a aprovação da minuta (regra antiga do banco). Nesse caso a etapa
+"Auditoria humana" não é gravada e aparece o aviso "A etapa do caso não foi atualizada", com o motivo do banco.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

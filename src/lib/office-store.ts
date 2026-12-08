@@ -1,9 +1,10 @@
 import { supabase } from '@/integrations/supabase/client';
-import { defaultState, type OfficeState } from '@/lib/office';
+import { defaultState, manterArquivosDoServidor, type OfficeState } from '@/lib/office';
 import type { Json } from '@/integrations/supabase/types';
 import { caminhoArquivoCaso } from '@/lib/nome-arquivo';
 export async function loadOffice(owner: string): Promise<OfficeState> { const {data,error} = await supabase.from('office_workspace').select('dados').eq('owner_id',owner).maybeSingle(); if(error) throw error; const saved = data?.dados as unknown as Partial<OfficeState> | undefined; return { ...defaultState, ...saved, casos: saved?.casos ?? {}, training: {...defaultState.training, ...saved?.training} }; }
-export async function saveOffice(owner: string, state: OfficeState) {
+/** `lido`: a área de trabalho de que a tela partiu; com ela, arquivo que o servidor acrescentou nesse meio-tempo fica (A15). */
+export async function saveOffice(owner: string, state: OfficeState, lido?: OfficeState) {
  for(let attempt=0;attempt<5;attempt++){
   const row=await supabase.from('office_workspace').select('dados,updated_at').eq('owner_id',owner).maybeSingle();
   if(row.error)throw row.error;
@@ -20,7 +21,8 @@ export async function saveOffice(owner: string, state: OfficeState) {
   const codigos=(row.data?.dados as Record<string,Json>|null)?.['codigosProcessoReservados'];
   const migracao=(row.data?.dados as Record<string,Json>|null)?.['migracaoAgenda'];
   const agenda=(row.data?.dados as Record<string,Json>|null)?.['agendaWhatsApp'];
-  const next={...estado,...(secretaria?{secretaria}:{}),...(biblioteca?{bibliotecaMensagens:biblioteca}:{}),...(agenda?{agendaWhatsApp:agenda}:{}),...(pause?.ativa?{anaPausa:pause}:{}),...(salvo?.entradaWhatsApp?{entradaWhatsApp:salvo.entradaWhatsApp}:{}),...(codigos?{codigosProcessoReservados:codigos}:{}),...(migracao?{migracaoAgenda:migracao}:{}),...(instrucoes?{instrucoesOperacionais:instrucoes}:{})};
+  const casos=manterArquivosDoServidor(estado.casos,lido?.casos,salvo?.casos);
+  const next={...estado,casos,...(secretaria?{secretaria}:{}),...(biblioteca?{bibliotecaMensagens:biblioteca}:{}),...(agenda?{agendaWhatsApp:agenda}:{}),...(pause?.ativa?{anaPausa:pause}:{}),...(salvo?.entradaWhatsApp?{entradaWhatsApp:salvo.entradaWhatsApp}:{}),...(codigos?{codigosProcessoReservados:codigos}:{}),...(migracao?{migracaoAgenda:migracao}:{}),...(instrucoes?{instrucoesOperacionais:instrucoes}:{})};
   const r=row.data?await supabase.from('office_workspace').update({dados:next as unknown as Json,updated_at:new Date().toISOString()}).eq('owner_id',owner).eq('updated_at',row.data.updated_at).select('owner_id'):await supabase.from('office_workspace').insert({owner_id:owner,dados:next as unknown as Json}).select('owner_id');
   if(r.error)throw r.error;
   if(r.data?.length)return;
