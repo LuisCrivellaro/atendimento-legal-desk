@@ -1,0 +1,95 @@
+# Plano de implementação da auditoria (08/12/2026)
+
+Em 08/12/2026 o MANAGER ADV foi auditado contra os dois documentos do "Plano Operacional do Manager ADV" (reunião de
+19/10/2026). Saíram 48 ações. Cada uma foi aprovada, reprovada ou adiada, e a implementação começou com o comando
+"INICIAR IMPLEMENTAÇÃO DO PLANO APROVADO". O trabalho é feito na branch `feat/plano-auditoria`. Cada etapa só vai para a
+`main`, e portanto para o Lovable, com autorização.
+
+## Decisões
+
+- **Aprovadas (37):** A01, A02, A03, A04, A05, A06, A07, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19,
+  A20, A21, A22, A23, A24, A25, A27, A28, A30, A31, A32, A33, A35, A37, A41, A42, A43, A45, A48.
+- **Reprovadas (4):** A08 (enviar à IA só o necessário), A40 (gravação e transcrição automáticas, porque o escritório
+  já usa o Plaud), A44 (API oficial do WhatsApp, porque o escritório já usa o UltraMsg) e A47 (C6 Bank).
+- **Adiadas (7):** A26 (Claude ou GPT na Produção), A29 (ZapSign), A34 (aviso à Dra. para protocolar), A36 (Mercado
+  Pago), A38 (documentos no padrão dos tribunais), A39 (autuação assistida) e A46 (Dropbox).
+- **D01 (acesso da equipe):** cada pessoa tem o próprio login. Os casos são do escritório, e o que cada pessoa vê e
+  faz depende do papel. As aprovações ficam ligadas ao caso e a quem aprovou.
+
+Algumas decisões ainda travam ações aprovadas:
+- D02, gravação no ProJuris: trava A23, A24, A35 e A41.
+- D07, textos de coleta e avisos: trava A17, a parte de texto da A20 e a A21.
+- D11, identificador da pasta do Drive: trava a parte de nome da A19.
+
+As ações A02, A03, A11, A14 e A15 mudam regras de acesso do banco, e A27 e A28 mudam prompts. O `README.md` exige
+pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por proprietário".
+
+## Etapas
+
+| Etapa | Ações | Situação |
+|---|---|---|
+| 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento |
+| 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
+| 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
+| 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
+| 5 Governança e LGPD | A07, A28, A27, A37 | a fazer (a A07 começa com a Dra.) |
+| 6 Gravação no ProJuris | A41, A23, A24, A35 | depende da D02 |
+| 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
+
+Linha de base em 08/12/2026, no commit 44fe2c4: 2.128 de 2.129 testes passaram. A falha era o teste do relógio,
+corrigido no b0fbf90. A checagem de tipos passou.
+
+## Roteiro do painel do Lovable
+
+Estes passos são feitos por quem tem acesso ao Lovable. Ninguém cola segredo no chat. As consultas abaixo só leem
+dados. Rode no editor SQL do Lovable Cloud, ou peça no chat do Lovable para executar e mostrar o resultado.
+
+### A10. Backup e armazenamento (fazer primeiro)
+1. Confira no Lovable Cloud se há backup automático do banco e com que frequência. Anote também se existe
+   restauração para um momento específico.
+2. Confira se o armazenamento de documentos é privado:
+   ```sql
+   select id, public, file_size_limit from storage.buckets order by id;
+   ```
+   O `case-documents` precisa estar com `public = false`.
+3. Anote a resposta neste arquivo. Nenhuma mudança no banco entra antes disso.
+
+### A01. Contas e cadastro
+1. Liste as contas e os papéis. O resultado tem e-mails, então fica só com a equipe:
+   ```sql
+   select u.email, u.created_at, u.last_sign_in_at, coalesce(array_agg(r.role) filter (where r.role is not null), '{}') as papeis
+   from auth.users u left join public.user_roles r on r.user_id = u.id
+   group by u.id order by u.created_at;
+   ```
+2. A Dra. marca quais contas são da equipe. As outras só são removidas depois dessa lista aprovada.
+3. Desligue o cadastro de novos usuários por e-mail nas configurações de autenticação do Lovable Cloud. Se não achar a
+   opção, peça no chat do Lovable: "Desative o cadastro público de novos usuários (sign up) no Auth. Não altere os
+   usuários existentes nem o login com Google."
+4. Confira se o login com Google da Dra. continua entrando.
+
+### A03. Permissões das funções do banco
+Esta consulta mostra quais funções com acesso privilegiado podem ser chamadas por visitante (`anon`) e por conta logada
+(`authenticated`):
+```sql
+select p.proname as funcao, r.papel, has_function_privilege(r.papel, p.oid, 'EXECUTE') as pode_executar
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+cross join (values ('anon'), ('authenticated')) r(papel)
+where n.nspname = 'public' and p.prosecdef
+order by 1, 2;
+```
+Rode antes e depois da mudança da A03, e anote os dois resultados aqui.
+
+### A04. Rotinas agendadas
+1. Abra Lovable → More → Database → Manage → Jobs. Os dois jobs abaixo precisam existir e estar ativos:
+   - `monitorar-ana`: `POST https://atendimento-legal-desk.lovable.app/api/public/atendimento/monitorar-ana`, a cada 5 min;
+   - `automacoes-operacionais`: `POST https://atendimento-legal-desk.lovable.app/api/public/atendimento/automacoes-operacionais`,
+     a cada 1 min.
+2. Se o banco usar `pg_cron`, estas consultas mostram os jobs e as últimas execuções:
+   ```sql
+   select jobid, jobname, schedule, active from cron.job order by jobid;
+   select jobid, status, start_time, left(return_message, 120) from cron.job_run_details order by start_time desc limit 20;
+   ```
+3. O job de 1 min só é criado com autorização no momento, porque a partir dele as confirmações e o relatório saem de
+   verdade. O texto para pedir a criação no chat do Lovable está em `docs/AUTOMATIONS_ARCHITECTURE.md`, seção 9.
+4. Sem o job de 1 min, o monitor de 5 min continua cuidando da confirmação e do relatório.
