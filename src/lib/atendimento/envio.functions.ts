@@ -595,18 +595,24 @@ export const lerAuditLog = createServerFn({ method: 'GET' })
     return r.data ?? [];
   });
 
+/**
+ * Registro de auditoria pedido pela tela. Autor e perfil vêm do cadastro e dos papéis de quem está logado (A03,
+ * 08/12/2026); os campos `ator` e `perfil` que a tela ainda manda são ignorados, porque o navegador pode mandar qualquer
+ * coisa neles.
+ */
 export const registrarAuditoria = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    ator: z.string().max(60),
-    perfil: z.string().max(60),
+    ator: z.string().max(60).optional(),
+    perfil: z.string().max(60).optional(),
     acao: z.string().max(120),
     resumo: z.string().max(300).default(''),
     status: z.enum(['sucesso', 'erro']),
     erro: z.string().max(300).optional(),
   }))
   .handler(async ({ data, context }) => {
-    await auditar(context.supabase, { nome: data.ator, perfil: data.perfil }, data.acao, data.resumo, data.status, data.erro);
+    const ator = await atorDoUsuario(context.supabase, context.userId);
+    await auditar(context.supabase, ator, data.acao, data.resumo, data.status, data.erro);
     return { ok: true as const };
   });
 

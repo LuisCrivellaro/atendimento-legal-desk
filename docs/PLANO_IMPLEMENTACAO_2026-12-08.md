@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -95,7 +95,19 @@ cross join (values ('anon'), ('authenticated')) r(papel)
 where n.nspname = 'public' and p.prosecdef
 order by 1, 2;
 ```
-Rode antes e depois da mudança da A03, e anote os dois resultados aqui.
+1. Rode a consulta acima e guarde o resultado.
+2. Aplique `docs/sql/A03_permissoes_auditoria.sql`. Para desfazer, use `docs/sql/A03_permissoes_auditoria_desfazer.sql`.
+3. Rode a consulta de novo. O esperado: `anon` sem execução em nenhuma linha; `authenticated` sem execução em
+   `material_revision`, `material_approved` e `destino_canal`, e com execução nas outras que o sistema usa.
+4. Na tela, aprove um checklist de teste ou abra o Painel e confira se a aprovação e o status continuam aparecendo.
+5. Confira se o registro passou a mostrar quem está logado:
+   ```sql
+   select criado_em, ator, perfil, acao, usuario_id from public.audit_log order by criado_em desc limit 10;
+   ```
+
+Antes do SQL, o servidor já deixou de usar o autor que a tela manda (`registrarAuditoria`). Depois do SQL, o banco
+grava o nome e os papéis de quem está logado em qualquer chamada feita com o login de uma pessoa. As chamadas da
+Anne, das rotinas e do webhook continuam com o autor de sempre.
 
 ### A04. Rotinas agendadas
 1. Abra Lovable → More → Database → Manage → Jobs. Os dois jobs abaixo precisam existir e estar ativos:
