@@ -70,16 +70,22 @@ export function horaLegivel(hora?: string): string | undefined {
   return h ? `${Number(h[1])}h${h[2] === '00' ? '' : h[2]}` : undefined;
 }
 
-/** As n últimas movimentações não privadas, da mais recente para a mais antiga, com data legível. */
-export function ultimosAndamentosPublicos(andamentos: AndamentoPJ[], n = 3): AndamentoLegivel[] {
+/** Movimentações não privadas, com texto e data, da mais recente para a mais antiga. */
+export function andamentosPublicosOrdenados(andamentos: AndamentoPJ[]): AndamentoPJ[] {
   return andamentos
     .filter(a => !a.privado && a.descricao.trim() && dataLegivel(a.data))
-    .sort((a, b) => chaveOrdem(b.data, b.hora).localeCompare(chaveOrdem(a.data, a.hora)))
-    .slice(0, n)
-    .map(a => {
-      const hora = horaLegivel(a.hora);
-      return { data: dataLegivel(a.data)!, ...(hora ? { hora } : {}), ...(a.tipo ? { tipo: a.tipo } : {}), descricao: a.descricao.trim(), ...(a.simplificacao?.trim() ? { simplificacao: a.simplificacao.trim() } : {}) };
-    });
+    .sort((a, b) => chaveOrdem(b.data, b.hora).localeCompare(chaveOrdem(a.data, a.hora)));
+}
+
+/** Data, hora e texto legíveis de uma movimentação já filtrada por `andamentosPublicosOrdenados`. */
+export function andamentoLegivel(a: AndamentoPJ): AndamentoLegivel {
+  const hora = horaLegivel(a.hora);
+  return { data: dataLegivel(a.data)!, ...(hora ? { hora } : {}), ...(a.tipo ? { tipo: a.tipo } : {}), descricao: a.descricao.trim(), ...(a.simplificacao?.trim() ? { simplificacao: a.simplificacao.trim() } : {}) };
+}
+
+/** As n últimas movimentações não privadas, da mais recente para a mais antiga, com data legível. */
+export function ultimosAndamentosPublicos(andamentos: AndamentoPJ[], n = 3): AndamentoLegivel[] {
+  return andamentosPublicosOrdenados(andamentos).slice(0, n).map(andamentoLegivel);
 }
 
 /** Identificação do processo para o pedido de aprovação: número, órgão/vara e assunto. */

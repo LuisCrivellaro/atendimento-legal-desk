@@ -1,6 +1,9 @@
 import { useId, useState } from 'react';
-import { MovementNotice } from './movement-notice';
-import { Plus, Send, CalendarClock, CheckCircle2, Activity, Scale } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useServerFn } from '@tanstack/react-start';
+import { MovementNotice, type AlvoAviso } from './movement-notice';
+import { Plus, Send, CalendarClock, CheckCircle2, Activity, Scale, Landmark, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,16 +13,20 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { OfficePage, Bloco, CabecalhoBloco, Empty, action, type Office } from './shared';
 import { TextoExpansivel } from './blocos';
 import { TextoCopiavel } from '@/components/ui/copiar';
-import { n8n } from '@/services/integracoes';
 import type { Conversa } from '@/lib/mock-data';
 import type { Movement } from '@/lib/office';
 import { rotuloEvento } from '@/lib/assessor';
+import { dataHoraCurta } from '@/lib/atendimento';
+import { avisoLiberado, chaveAvisoLocal, chaveAvisoProjuris, estadoAviso, idAvisoAndamento, type EstadoAviso } from '@/lib/andamentos-aviso';
+import { lerProjurisDaConversa } from '@/lib/projuris-conversa.functions';
 
 /*
  * Andamentos (redesenho de 03/12/2026). Estrutura das páginas do Studio Admin (Arham Khan,
  * https://github.com/arhamkhnz/next-shadcn-admin-dashboard, MIT), adaptada: números do caso e a lista de
  * movimentações (com o filtro no cabeçalho do bloco) na coluna principal; a partir de 1280px, o registro de andamento e
  * os processos do cliente numa coluna lateral de 20rem. Mesmos campos, travas e ações de antes.
+ * A30 (08/12/2026): no topo, os andamentos lidos do ProJuris (mesma leitura da aba ProJuris do Atendimento, só para
+ * sênior/admin); "Avisar o cliente" envia de verdade, pelo envio da equipe, e o estado de cada aviso vem da conversa.
  */
 export function MovementsPage() {
   return <OfficePage title="Andamentos" fio>{(o, c) => <Movements o={o} c={c} />}</OfficePage>;
@@ -29,7 +36,7 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
   const movements = work.movements ?? [];
   const [filter, setFilter] = useState('todos');
   const [form, setForm] = useState({ cnj: work.cnj ?? c.processos[0]?.cnj ?? '', data: new Date().toISOString().slice(0, 10), texto: '', prazo: '' });
-  const [notice, setNotice] = useState<Movement>();
+  const [notice, setNotice] = useState<AlvoAviso>();
   const [eventType, setEventType] = useState<'' | 'audiência' | 'perícia'>('');
   const [eventDate, setEventDate] = useState('');
   const [fatal, setFatal] = useState(false);
@@ -71,6 +78,8 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
               <p className="indicador-rotulo">Prazos em aberto</p>
             </div>
           </div>
+
+          <AndamentosProjuris c={c} onAvisar={setNotice} />
 
           <Tabs value={filter} onValueChange={setFilter}>
             <section aria-labelledby={idLista} className="superficie min-w-0 overflow-hidden">
@@ -134,20 +143,19 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
                             <Checkbox checked={m.concluido} disabled={o.busy} onCheckedChange={(v) => action('Atualizar tarefa', () => update(m.id, { concluido: v === true }))} />
                             Providência concluída
                           </label>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <p className={m.aviso ? 'text-xs text-success-soft-foreground' : 'text-xs text-muted-foreground'}>{m.aviso ? 'Cliente avisado · demonstração' : 'Cliente ainda não avisado'}</p>
-                            <Button size="sm" variant="outline" disabled={m.aviso || o.busy} onClick={() => setNotice(m)}>
-                              <Send />
-                              Avisar o cliente
-                            </Button>
-                          </div>
+                          <SituacaoAviso
+                            estado={estadoAviso(c, idAvisoAndamento(c.id, chaveAvisoLocal(m.id)))}
+                            marcadoAntes={m.aviso}
+                            desabilitado={o.busy}
+                            onAvisar={() => setNotice({ chave: chaveAvisoLocal(m.id), cnj: m.cnj, texto: m.texto })}
+                          />
                         </div>
                       </article>
                     </li>
                   ))}
                 </ol>
               )}
-              <p className="border-t px-4 py-2 text-xs text-muted-foreground">ProJuris / WhatsApp: demonstração · Movimentações registradas manualmente</p>
+              <p className="border-t px-4 py-2 text-xs text-muted-foreground">Movimentações registradas à mão no MANAGER ADV. Os andamentos lidos do ProJuris ficam no bloco “Andamentos no ProJuris”.</p>
             </section>
           </Tabs>
         </div>
@@ -229,7 +237,92 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
           </Bloco>
         </div>
       </div>
-      <MovementNotice movement={notice} caseId={c.id} onClose={() => setNotice(undefined)} onSent={(id) => update(id, { aviso: true })} />
+      <MovementNotice
+        alvo={notice}
+        conversa={c}
+        onClose={() => setNotice(undefined)}
+        onSent={(chave) => { const id = chave.startsWith('local:') ? chave.slice(6) : ''; return id ? update(id, { aviso: true }) : undefined; }}
+      />
     </>
+  );
+}
+
+/**
+ * Situação do aviso de um andamento, lida da mensagem da conversa (id fixo por andamento). "Avisado" só com o aceite do
+ * canal. `marcadoAntes`: registro marcado como avisado antes de 08/12/2026, quando o botão só simulava o envio.
+ */
+function SituacaoAviso({ estado, marcadoAntes, desabilitado, onAvisar }: { estado: EstadoAviso; marcadoAntes?: boolean | undefined; desabilitado: boolean; onAvisar: () => void }) {
+  const texto = estado.tipo === 'enviado' ? `Cliente avisado pelo WhatsApp${estado.em ? ` em ${dataHoraCurta(estado.em)}` : ''}${estado.status === 'entregue' ? ' · entregue' : estado.status === 'lida' ? ' · lida' : ''}`
+    : estado.tipo === 'simulado' ? 'Aviso registrado com o canal desligado; nada foi enviado'
+    : estado.tipo === 'enviando' ? 'Aviso sendo enviado'
+    : estado.tipo === 'incerto' ? 'Envio não confirmado: confira a conversa no Atendimento antes de reenviar'
+    : estado.tipo === 'falhou' ? `Aviso não enviado${estado.erro ? `: ${estado.erro.replace(/\.$/, '')}` : ''}`
+    : marcadoAntes ? 'Marcado como avisado antes de 08/12/2026, quando o envio era só simulado; nada saiu pelo WhatsApp'
+    : 'Cliente ainda não avisado';
+  const tom = estado.tipo === 'enviado' ? 'text-success-soft-foreground' : estado.tipo === 'incerto' ? 'text-pending-foreground' : estado.tipo === 'falhou' ? 'text-destructive' : 'text-muted-foreground';
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className={`text-xs ${tom}`}>{texto}</p>
+      {estado.tipo === 'incerto' && <Button asChild size="sm" variant="link" className="h-auto p-0 text-xs"><Link to="/atendimento">Abrir Atendimento<ArrowUpRight className="size-3" /></Link></Button>}
+      <Button size="sm" variant="outline" disabled={!avisoLiberado(estado) || desabilitado} onClick={onAvisar}>
+        <Send />
+        {estado.tipo === 'falhou' ? 'Tentar de novo' : 'Avisar o cliente'}
+      </Button>
+    </div>
+  );
+}
+
+/** Andamentos da cópia do ProJuris para o cliente da conversa (A30): os 10 mais recentes de cada processo. */
+function AndamentosProjuris({ c, onAvisar }: { c: Conversa; onAvisar: (a: AlvoAviso) => void }) {
+  const ler = useServerFn(lerProjurisDaConversa);
+  const q = useQuery({ queryKey: ['projuris-conversa', c.id, 10], queryFn: () => ler({ data: { casoId: c.id, andamentos: 10 } }), staleTime: 60_000, retry: 1 });
+  const p = q.data;
+  const idTitulo = useId();
+  return (
+    <section aria-labelledby={idTitulo} className="superficie min-w-0 overflow-hidden">
+      <CabecalhoBloco id={idTitulo} icone={Landmark} titulo="Andamentos no ProJuris" />
+      <div className="space-y-3 p-4 text-sm">
+        {q.isLoading ? <p className="text-muted-foreground">Lendo a cópia do ProJuris…</p>
+          : q.isError || !p ? <p role="alert" className="text-destructive">Não foi possível ler a cópia do ProJuris. Tente de novo em instantes.</p>
+          : p.situacao === 'sem_permissao' ? <p className="text-muted-foreground">Os andamentos do ProJuris aparecem só para a advogada sênior e a administração. As movimentações registradas no MANAGER ADV continuam abaixo.</p>
+          : p.situacao === 'sem_copia' ? <p className="text-muted-foreground">A cópia do ProJuris ainda não foi lida nesta conta. Ela é lida ao abrir Clientes (carteira ProJuris).</p>
+          : !p.vinculo || p.vinculo.status !== 'confirmado' ? <p className="text-muted-foreground">Este cliente ainda não tem vínculo confirmado com o ProJuris. Confira e vincule o cadastro na aba ProJuris da conversa, no Atendimento.</p>
+          : !p.processos.length ? <p className="text-muted-foreground">Nenhum processo de {p.vinculo.nome} na cópia do ProJuris.</p>
+          : (
+            <ul className="divide-y">
+              {p.processos.map(proc => (
+                <li key={proc.codigo} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <p className="font-medium tabular-nums">{proc.numero ? <TextoCopiavel valor={proc.numero} rotulo="número do processo" /> : `Processo de código ${proc.codigo}`}</p>
+                    <p className="text-xs tabular-nums text-muted-foreground">{proc.lidoEm ? `Lidos do ProJuris em ${dataHoraCurta(proc.lidoEm)}` : 'Andamentos ainda não lidos do ProJuris'}</p>
+                  </div>
+                  {(proc.orgao || proc.vara || proc.situacao) && <p className="text-xs text-muted-foreground">{[proc.orgao, proc.vara, proc.situacao].filter(Boolean).join(' · ')}{proc.segredoJustica ? ' · segredo de justiça' : ''}</p>}
+                  {proc.falhaLeitura && <p role="alert" className="text-xs text-pending-foreground">A última leitura dos andamentos falhou; o monitor tenta de novo.</p>}
+                  {proc.lidoEm && !proc.andamentos.length && <p className="text-xs text-muted-foreground">Nenhum andamento público na última leitura.</p>}
+                  {proc.andamentos.length > 0 && (
+                    <ol className="space-y-3">
+                      {proc.andamentos.map(a => {
+                        const chave = chaveAvisoProjuris(proc.codigo, a.codigo);
+                        return (
+                          <li key={a.codigo} className="space-y-1.5 border-l pl-3">
+                            <p className="text-xs tabular-nums text-muted-foreground">{a.data}{a.hora ? ` · ${a.hora}` : ''}{a.tipo ? ` · ${a.tipo}` : ''}</p>
+                            <TextoExpansivel texto={a.descricao} linhas={4} previaCompacta className="text-sm" />
+                            <SituacaoAviso
+                              estado={estadoAviso(c, idAvisoAndamento(c.id, chave))}
+                              desabilitado={false}
+                              onAvisar={() => onAvisar({ chave, cnj: proc.numero ?? `código ${proc.codigo}`, texto: a.descricao })}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        {p?.situacao === 'ok' && <p className="text-xs text-muted-foreground">Andamentos marcados como privados no ProJuris não aparecem aqui. <Link to="/contencioso/andamentos" className="underline-offset-2 hover:underline">Ver todos em Contencioso</Link>.</p>}
+      </div>
+    </section>
   );
 }

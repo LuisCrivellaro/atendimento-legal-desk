@@ -434,6 +434,18 @@ leitura, e oferece o vínculo quando falta.
 | Vínculo | ✅ novo: sem vínculo, mostra o cadastro encontrado pelo CPF ou telefone da conversa (só um que confira) e "Vincular cadastro", com confirmação; vínculo pendente por CPF continua no aviso "Vínculo pendente" da conversa |
 | Audiências e perícias | ✅ novo: as registradas na conversa, com data, hora e situação (aviso em revisão, cliente avisado, redesignada, cancelada) |
 
+## Tela Andamentos ligada ao ProJuris (A30, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+Ação aprovada pela Dra.: a tela mostra a cópia do ProJuris e o aviso ao cliente passa pelo envio real, com revisão.
+
+| Item | Depois |
+|---|---|
+| Indicadores, filtro, movimentações, "Nova", prazo, "Providência concluída", "Registrar andamento", "Processos do cliente" | ✅ todos continuam iguais |
+| Andamentos no ProJuris | ✅ novo bloco no topo: os 10 andamentos públicos mais recentes de cada processo do cliente, com a hora da leitura; só sênior/admin (os outros perfis veem o aviso); sem vínculo, aponta para a aba ProJuris do Atendimento |
+| "Avisar o cliente" | ⚠️ antes só simulava (com o canal ligado dava "Integração não conectada"); agora envia pelo WhatsApp do escritório como mensagem da equipe, depois de marcar "Conferi o aviso com o texto original do andamento". Vale também para os andamentos do ProJuris |
+| Situação do aviso | ✅ "Cliente avisado pelo WhatsApp em …" só com o recibo do UltraMsg; também mostra canal desligado, envio incerto (conferir no Atendimento) e falha ("Tentar de novo" reenvia o mesmo texto). Registro marcado antes de 08/12/2026 diz que o envio era só simulado e libera o botão |
+| Rodapé "ProJuris / WhatsApp: demonstração" | ✅ saiu; o rodapé diz que as movimentações da lista são registradas à mão |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

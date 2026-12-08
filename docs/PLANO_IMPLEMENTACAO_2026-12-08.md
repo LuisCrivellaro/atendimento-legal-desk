@@ -231,6 +231,16 @@ do banco (decisão da Dra., junto com a A11). Conversa sem vínculo mostra o cad
 telefone, quando só um cadastro confere, e o botão "Vincular cadastro"; o servidor confere de novo antes de gravar.
 O ProJuris não tem campo de homologação: "Homologado" continua vindo só dos registros do MANAGER ADV.
 
+### A30. Tela Andamentos ligada ao ProJuris
+Nada a configurar no painel. A tela Andamentos ganha, no topo, o bloco "Andamentos no ProJuris": os 10 andamentos
+públicos mais recentes de cada processo do cliente, lidos da cópia do ProJuris, com a hora da leitura (só para a
+advogada sênior e a administração, a mesma regra da A18). As movimentações registradas à mão continuam abaixo.
+"Avisar o cliente" agora envia de verdade pelo WhatsApp do escritório, como mensagem da equipe, depois que quem envia
+marca que conferiu o texto com o andamento original. A conversa passa para a equipe, como em todo envio pelo
+Atendimento. O mesmo andamento nunca é avisado duas vezes, e a tela mostra se o aviso saiu (com o recibo do UltraMsg),
+se ficou incerto (conferir no Atendimento) ou se falhou. Os registros marcados como avisados antes de hoje dizem que o
+envio era só simulado.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

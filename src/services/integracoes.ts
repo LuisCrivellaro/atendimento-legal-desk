@@ -88,5 +88,5 @@ export const n8n = {
   autuar: (p: { casoId: string }) => call("autuar", ok),
   vincularProcessoProjuris: (p: { casoId: string; cnj: string }) => call("vincularProcessoProjuris", ok),
   sincronizarEtapaProjuris: (p: { casoId: string; etapa: string }) => call("sincronizarEtapaProjuris", ok),
-  enviarAvisoAndamento: (p: { processo: string; texto?:string }) => call("enviarAvisoAndamento", ok),
+  // Aviso de andamento (A30, 08/12/2026): sai pelo envio da equipe (enviarMensagemEquipe), não mais por simulação.
 };

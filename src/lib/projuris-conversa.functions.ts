@@ -22,7 +22,7 @@ async function casoVisivel(context: Contexto, casoId: string) {
   return { owner: row.data.owner_id as string, conversa: row.data.dados as Conversa };
 }
 
-async function lerPainel(context: Contexto, casoId: string): Promise<{ painel: PainelProjuris; conversa?: Conversa }> {
+async function lerPainel(context: Contexto, casoId: string, limite = 3): Promise<{ painel: PainelProjuris; conversa?: Conversa }> {
   const caso = await casoVisivel(context, casoId);
   if (!(await papelRevisor(context))) return { painel: { situacao: 'sem_permissao' } };
   const { lerBase } = await import('@/lib/projuris/base.server');
@@ -40,13 +40,13 @@ async function lerPainel(context: Contexto, casoId: string): Promise<{ painel: P
       linhas = r.data ?? [];
     }
   }
-  return { painel: montarPainelProjuris(base, { cpf: caso.conversa.cpf, telefone: caso.conversa.telefone, vinculo }, linhas), conversa: caso.conversa };
+  return { painel: montarPainelProjuris(base, { cpf: caso.conversa.cpf, telefone: caso.conversa.telefone, vinculo }, linhas, limite), conversa: caso.conversa };
 }
 
 export const lerProjurisDaConversa = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ casoId: z.string().uuid() }))
-  .handler(async ({ data, context }) => (await lerPainel(context, data.casoId)).painel);
+  .inputValidator(z.object({ casoId: z.string().uuid(), andamentos: z.number().int().min(1).max(20).optional() }))
+  .handler(async ({ data, context }) => (await lerPainel(context, data.casoId, data.andamentos)).painel);
 
 /**
  * Sênior/admin confirma o cadastro sugerido. O servidor refaz a sugestão com a cópia atual e só grava se o código for

@@ -4,7 +4,7 @@
 // A leitura (com as regras de acesso do banco) fica em `src/lib/projuris-conversa.functions.ts`.
 import { identificarNaBase, type BaseProjuris } from './base';
 import { processoDe } from './mapeamento';
-import { ultimosAndamentosPublicos, type AndamentoLegivel, type AndamentoPJ } from './processos';
+import { andamentoLegivel, andamentosPublicosOrdenados, type AndamentoLegivel, type AndamentoPJ } from './processos';
 import { cpfValido, mascararCpf, pessoaPorCpf, type VinculoProjuris } from './vinculo';
 
 export interface LinhaSincronia { codigo_processo: number; ultimo_sucesso: string | null; erro: string | null; atuais: unknown }
@@ -29,7 +29,8 @@ export interface ProcessoPainel {
   /** Última leitura dos andamentos que deu certo; null = ainda não lidos. */
   lidoEm: string | null;
   falhaLeitura: boolean;
-  andamentos: AndamentoLegivel[];
+  /** Andamentos públicos mais recentes; `codigo` é o do ProJuris (identifica o aviso ao cliente na tela Andamentos). */
+  andamentos: (AndamentoLegivel & { codigo: number })[];
 }
 export interface SugestaoVinculo { codigo: number; nome: string; origem: 'telefone' | 'cpf'; cpfMascarado?: string }
 
@@ -67,7 +68,7 @@ function pessoaDaBase(base: BaseProjuris, codigo: number): PessoaPainel | undefi
 }
 
 /** Processos da cópia em que a pessoa aparece como cliente (mesma regra da consulta processual). */
-export function processosDaPessoa(base: BaseProjuris, codigoPessoa: number, linhas: LinhaSincronia[]): ProcessoPainel[] {
+export function processosDaPessoa(base: BaseProjuris, codigoPessoa: number, linhas: LinhaSincronia[], limite = 3): ProcessoPainel[] {
   const porCodigo = new Map(linhas.map(l => [l.codigo_processo, l]));
   const vistos = new Set<number>();
   const saida: ProcessoPainel[] = [];
@@ -87,7 +88,7 @@ export function processosDaPessoa(base: BaseProjuris, codigoPessoa: number, linh
       segredoJustica: p.segredoJustica,
       lidoEm: l?.ultimo_sucesso ?? null,
       falhaLeitura: !!l?.erro,
-      andamentos: ultimosAndamentosPublicos(atuais, 3),
+      andamentos: andamentosPublicosOrdenados(atuais).slice(0, limite).map(a => ({ codigo: a.codigo, ...andamentoLegivel(a) })),
     });
   }
   return saida;
@@ -110,7 +111,7 @@ export function sugestaoDeVinculo(base: BaseProjuris, conversa: { cpf?: string |
   return id.tipo === 'unico' ? { codigo: id.pessoa.codigo, nome: id.pessoa.nome, origem: 'telefone' } : undefined;
 }
 
-export function montarPainelProjuris(base: BaseProjuris, conversa: { cpf?: string | null; telefone?: string | null; vinculo?: VinculoProjuris | undefined }, linhas: LinhaSincronia[]): PainelProjuris {
+export function montarPainelProjuris(base: BaseProjuris, conversa: { cpf?: string | null; telefone?: string | null; vinculo?: VinculoProjuris | undefined }, linhas: LinhaSincronia[], limite = 3): PainelProjuris {
   const v = conversa.vinculo;
   if (!v) {
     const sugestao = sugestaoDeVinculo(base, conversa);
@@ -122,7 +123,7 @@ export function montarPainelProjuris(base: BaseProjuris, conversa: { cpf?: strin
     copiaEm: base.em,
     vinculo: v,
     ...(pessoa ? { pessoa } : { pessoaAusente: true }),
-    processos: v.status === 'confirmado' ? processosDaPessoa(base, v.codigoPessoa, linhas) : [],
+    processos: v.status === 'confirmado' ? processosDaPessoa(base, v.codigoPessoa, linhas, limite) : [],
   };
 }
 
