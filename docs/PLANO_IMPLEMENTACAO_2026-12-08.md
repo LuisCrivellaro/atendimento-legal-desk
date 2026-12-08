@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -122,3 +122,9 @@ Anne, das rotinas e do webhook continuam com o autor de sempre.
 3. O job de 1 min só é criado com autorização no momento, porque a partir dele as confirmações e o relatório saem de
    verdade. O texto para pedir a criação no chat do Lovable está em `docs/AUTOMATIONS_ARCHITECTURE.md`, seção 9.
 4. Sem o job de 1 min, o monitor de 5 min continua cuidando da confirmação e do relatório.
+
+### A33. Acesso por assistentes externos (MCP)
+O endereço `/mcp` deixa um assistente de fora (ChatGPT, Claude e outros) ler nomes de clientes e checklists com o
+login de quem autorizou. Desde a A33, só a advogada sênior e o admin conseguem usar as ferramentas; as outras contas
+recebem a recusa. Não se sabe se alguém usa isso hoje. Se a Dra. decidir desligar de vez, basta criar o segredo
+`MANAGER_MCP_DESLIGADO` com o valor `1` nos segredos do Lovable Cloud. Nenhum código precisa ser publicado para isso.

@@ -1,6 +1,6 @@
 import { defineTool, ToolError } from "@lovable.dev/mcp-js";
 import { z } from "zod";
-import { supabaseForUser } from "../supabase";
+import { supabaseMcpAutorizado } from "../supabase";
 
 export default defineTool({
   name: "listar_casos",
@@ -12,8 +12,7 @@ export default defineTool({
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ busca }, ctx) => {
-    if (!ctx.isAuthenticated()) throw new ToolError("Não autenticado.");
-    let q = supabaseForUser(ctx)
+    let q = (await supabaseMcpAutorizado(ctx))
       .from("casos")
       .select("id, nome, etapa, updated_at")
       .order("updated_at", { ascending: false })

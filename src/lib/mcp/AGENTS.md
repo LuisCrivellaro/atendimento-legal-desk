@@ -1,1 +1,2 @@
 - MCP tools here are read-only and use the caller's OAuth token with existing RLS (consent at `/.lovable/oauth/consent`); why: assistants act as the signed-in user without bypassing legal gates.
+- Since 08/12/2026 (A33) every tool gets its client from `supabaseMcpAutorizado`: only `advogada_senior`/`admin` (own roles read with the caller's token), and `MANAGER_MCP_DESLIGADO=1` turns all tools off; why: any account could connect an outside assistant to client names and checklists.

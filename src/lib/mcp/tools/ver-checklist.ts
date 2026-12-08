@@ -1,6 +1,6 @@
 import { defineTool, ToolError } from "@lovable.dev/mcp-js";
 import { z } from "zod";
-import { supabaseForUser } from "../supabase";
+import { supabaseMcpAutorizado } from "../supabase";
 
 export default defineTool({
   name: "ver_checklist_caso",
@@ -12,8 +12,7 @@ export default defineTool({
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ caso_id }, ctx) => {
-    if (!ctx.isAuthenticated()) throw new ToolError("Não autenticado.");
-    const sb = supabaseForUser(ctx);
+    const sb = await supabaseMcpAutorizado(ctx);
     const { data: caso } = await sb.from("casos").select("id, nome, etapa").eq("id", caso_id).maybeSingle();
     if (!caso) throw new ToolError("Caso não encontrado.");
     const { data, error } = await sb
