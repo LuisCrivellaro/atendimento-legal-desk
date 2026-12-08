@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -63,10 +63,27 @@ dados. Rode no editor SQL do Lovable Cloud, ou peça no chat do Lovable para exe
    group by u.id order by u.created_at;
    ```
 2. A Dra. marca quais contas são da equipe. As outras só são removidas depois dessa lista aprovada.
-3. Desligue o cadastro de novos usuários por e-mail nas configurações de autenticação do Lovable Cloud. Se não achar a
-   opção, peça no chat do Lovable: "Desative o cadastro público de novos usuários (sign up) no Auth. Não altere os
-   usuários existentes nem o login com Google."
-4. Confira se o login com Google da Dra. continua entrando.
+3. Guarde a função atual de conta nova. Se ela for diferente da migração 0000, o texto guardado é o que desfaz:
+   ```sql
+   select pg_get_functiondef('public.handle_new_user'::regproc);
+   ```
+4. Aplique `docs/sql/A01_cadastro_fechado.sql`. A partir daí uma conta só é criada se o e-mail estiver em
+   `acesso_liberado`, e conta nova não recebe mais os casos de demonstração (A13). Quem já tem conta não é afetado.
+   Para desfazer, use `docs/sql/A01_cadastro_fechado_desfazer.sql`.
+5. Para liberar uma pessoa nova antes do primeiro login dela:
+   ```sql
+   insert into public.acesso_liberado (email, papel, observacao) values ('pessoa@exemplo.com', 'atendente', 'Nome');
+   ```
+6. Desligue também o cadastro de novos usuários por e-mail nas configurações de autenticação do Lovable Cloud. Se não
+   achar a opção, peça no chat do Lovable: "Desative o cadastro público de novos usuários (sign up) no Auth. Não
+   altere os usuários existentes nem o login com Google."
+7. Confira:
+   - o login com Google da Dra. continua entrando;
+   - uma conta Google que não está na lista recebe "Este e-mail ainda não tem acesso ao MANAGER ADV";
+   - `select has_table_privilege('authenticated', 'public.acesso_liberado', 'SELECT');` devolve `false`.
+
+Na tela, o "Não tem conta? Cadastre-se" saiu. O botão "Continue with Lovable" ficou, porque não se sabe se alguém da
+equipe entra por ele; com o SQL aplicado, ele também só entra com e-mail liberado.
 
 ### A03. Permissões das funções do banco
 Esta consulta mostra quais funções com acesso privilegiado podem ser chamadas por visitante (`anon`) e por conta logada
