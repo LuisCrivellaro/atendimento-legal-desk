@@ -36,6 +36,10 @@ E-mail/senha · "Continuar com Google" · "Continue with Lovable" · "Não tem c
 · mensagem de confirmação por e-mail · retorno à página pedida · logo e nome. | Depois: ✅ tudo igual; título de 24px,
 campos com `autocomplete`, aviso de confirmação em tom informativo.
 
+08/12/2026 (A01 do plano aprovado): o "Não tem conta? Cadastre-se" e o modo de cadastro saíram, porque a conta
+nova só é criada para e-mail liberado pelo escritório. No lugar fica "Primeiro acesso? Peça ao escritório para liberar
+o seu e-mail." e, na recusa, o aviso "Este e-mail ainda não tem acesso ao MANAGER ADV". O resto continua igual.
+
 ## Painel (`/`)
 
 | Item | Depois |

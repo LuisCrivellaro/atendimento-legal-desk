@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | código pronto, aguardando revisão: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -39,6 +39,10 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 
 Linha de base em 08/12/2026, no commit 44fe2c4: 2.128 de 2.129 testes passaram. A falha era o teste do relógio,
 corrigido no b0fbf90. A checagem de tipos passou.
+
+Fim da etapa 1 (fa2b840): 2.197 testes passaram, mais 1 falha esperada (a do hash da A14, registrada para a
+etapa 3). Checagem de tipos e build ok. A tela de login foi conferida na demonstração local, no computador e no
+celular: sem cadastro, com o aviso de acesso não liberado e com o login entrando no Painel.
 
 ## Roteiro do painel do Lovable
 
