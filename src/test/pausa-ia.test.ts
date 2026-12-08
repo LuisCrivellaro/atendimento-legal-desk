@@ -4,7 +4,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { conversas, type Conversa } from '@/lib/mock-data';
 import { defaultState, type OfficeState } from '@/lib/office';
 import { podeExecutarAna } from '@/lib/atendimento/ana-execution';
-import { estacionarMensagem, falhaPausaIA, mensagemParaRetomar, reenfileirar, type PausaIA } from '@/lib/atendimento/pausa-ia';
+import { estacionarMensagem, falhaPausaIA, mensagemParaRetomar, novaPausaIA, pausaVencida, proximaMeiaNoiteSP, reenfileirar, type PausaIA } from '@/lib/atendimento/pausa-ia';
 import { testarChaveClaude, verificarPausaIA } from '@/lib/atendimento/pausa-ia.server';
 import { processarAna } from '@/lib/atendimento/ana.server';
 
@@ -44,6 +44,21 @@ describe('regras puras da pausa da IA', () => {
     for (const statusCode of [401, 402, 403, 404]) expect(falhaPausaIA({ statusCode })).toBe(true);
     expect(falhaPausaIA({ code: 'rate_limited', statusCode: 429 })).toBe(false);
     expect(falhaPausaIA({ code: 'server_unavailable' })).toBe(false);
+  });
+  it('limite diário de chamadas pausa até a meia-noite de São Paulo (A05)', () => {
+    expect(falhaPausaIA({ code: 'limite_consumo' })).toBe(true);
+    // 25/11 às 13:47 em São Paulo: volta em 26/11 às 00:00 de São Paulo (03:00 UTC). 23:30 de São Paulo também.
+    expect(proximaMeiaNoiteSP(AGORA)).toBe('2026-11-26T03:00:00.000Z');
+    expect(proximaMeiaNoiteSP(new Date('2026-11-26T02:30:00.000Z'))).toBe('2026-11-26T03:00:00.000Z');
+    const p = novaPausaIA({ code: 'limite_consumo' }, undefined, AGORA);
+    expect(p).toEqual({ ativa: true, motivo: 'A Anne chegou ao limite diário de chamadas à IA (ANA_LIMITE_CHAMADAS_DIA).', desde: AGORA.toISOString(), tipo: 'limite', ate: '2026-11-26T03:00:00.000Z' });
+    expect(pausaVencida(p, AGORA.getTime())).toBe(false);
+    expect(pausaVencida(p, Date.parse('2026-11-26T03:00:00.000Z'))).toBe(true);
+    // Pausa de chave já ativa continua de chave; pausa de chave nunca espera hora.
+    const chave: PausaIA = { ativa: true, motivo: 'O Claude recusou a chave de acesso (ANTHROPIC_API_KEY).', desde: antes(30) };
+    expect(novaPausaIA({ code: 'limite_consumo' }, chave, AGORA)).toBe(chave);
+    expect(novaPausaIA({ code: 'chave_invalida' }, undefined, AGORA)).toEqual({ ativa: true, motivo: chave.motivo, desde: AGORA.toISOString() });
+    expect(pausaVencida(chave, AGORA.getTime())).toBe(true);
   });
   it('mensagem estacionada não é retomada pela recuperação; a tentativa não conta', () => {
     const c = conversa({ iaProcessada: true, iaExecucao: { estado: 'executando', tentativas: 1, desde: antes(1) } });
@@ -102,7 +117,7 @@ describe('teste da chave do Claude', () => {
 });
 
 /** Banco em memória com CAS em `office_workspace` e `casos`, filtro pelo campo da pausa e auditoria. */
-function criarBanco(c: Conversa, pausa?: PausaIA) {
+function criarBanco(c: Conversa, pausa?: PausaIA, chamadasHoje = 0) {
   let ws = { dados: { ...clone(defaultState), ...(pausa ? { anaPausa: pausa } : {}) } as Record<string, unknown>, rev: 0 };
   const caso = { owner_id: 'owner-1', dados: clone(c), rev: 0 };
   const audit: Record<string, unknown>[] = [];
@@ -125,6 +140,7 @@ function criarBanco(c: Conversa, pausa?: PausaIA) {
           return { error: null, data: single ? { dados: clone(ws.dados), updated_at: String(ws.rev) } : null };
         }
         if (table === 'atendimento_contatos_teste') return { error: null, data: [{ conversa_id: 'caso-1' }] };
+        if (table === 'ana_consumo_ia') return { error: null, data: { chamadas: chamadasHoje } };
         if (table === 'casos') {
           if (patch) {
             if (f['updated_at'] !== String(caso.rev)) return { error: null, data: [] };
@@ -179,6 +195,25 @@ describe('retomada automática pelo monitor de 5 minutos', () => {
     const { db, ler } = criarBanco(conversa({}, { humano: true }), PAUSA);
     expect(await verificarPausaIA(db, AGORA, async () => ({ ok: true }))).toEqual({ pausadas: 1, retomadas: 1, reenfileiradas: 0 });
     expect(ler().mensagens.at(-1)?.iaExecucao).toBeUndefined();
+  });
+  const LIMITE: PausaIA = { ativa: true, motivo: 'A Anne chegou ao limite diário de chamadas à IA (ANA_LIMITE_CHAMADAS_DIA).', desde: antes(30), tipo: 'limite', ate: '2026-11-26T03:00:00.000Z' };
+  it('pausa por limite antes da meia-noite, sem folga: espera sem testar a chave e sem falhar a etapa', async () => {
+    const testar = vi.fn();
+    const { db, ws } = criarBanco(conversa(), LIMITE, 1500);
+    expect(await verificarPausaIA(db, AGORA, testar)).toEqual({ pausadas: 1, retomadas: 0, reenfileiradas: 0 });
+    expect(testar).not.toHaveBeenCalled();
+    expect(ws()['anaPausa']).toEqual(LIMITE);
+  });
+  it('pausa por limite: volta depois da meia-noite, ou antes se o limite foi aumentado', async () => {
+    const depois = criarBanco(conversa({ dataHora: '2026-11-26T02:50:00.000Z' }), LIMITE, 1500);
+    expect(await verificarPausaIA(depois.db, new Date('2026-11-26T03:05:00.000Z'), async () => ({ ok: true }))).toEqual({ pausadas: 1, retomadas: 1, reenfileiradas: 1 });
+    expect(depois.ws()).not.toHaveProperty('anaPausa');
+    expect(depois.audit.some(a => a['p_acao'] === 'pausaIA' && String(a['p_resumo']).startsWith('IA da Anne retomada: o limite diário de chamadas voltou a ter folga.'))).toBe(true);
+    const aumentado = criarBanco(conversa(), LIMITE, 1500);
+    vi.stubEnv('ANA_LIMITE_CHAMADAS_DIA', '2000');
+    try {
+      expect(await verificarPausaIA(aumentado.db, AGORA, async () => ({ ok: true }))).toEqual({ pausadas: 1, retomadas: 1, reenfileiradas: 1 });
+    } finally { vi.unstubAllEnvs(); }
   });
 });
 
@@ -256,6 +291,37 @@ describe('Anne com a IA pausada', () => {
     expect(c.agenteAna?.humano).toBeFalsy();
     expect(c.mensagens.at(-1)?.iaExecucao).toMatchObject({ estado: 'aguardando', tentativas: 0 });
     expect(mensagemParaRetomar(c, PAUSA, AGORA.getTime())).toBe(messageId);
+  });
+  it('limite diário atingido no meio do atendimento: pausa até a meia-noite, a mensagem espera e nada vai para a equipe (A05)', async () => {
+    mocks.gerar.mockRejectedValue(Object.assign(new Error('Limite diário de consumo de IA da Ana atingido; atendimento encaminhado à equipe.'), { code: 'limite_consumo', retryable: false }));
+    const { db, ler, ws, messageId } = cenarioAnne('Qual documento preciso levar?');
+    await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
+    expect(mocks.enviar).not.toHaveBeenCalled();
+    expect(ws().anaPausa).toMatchObject({ ativa: true, tipo: 'limite', ate: '2026-11-26T03:00:00.000Z', desde: AGORA.toISOString() });
+    const c = ler();
+    expect(c.agenteAna?.humano).toBeFalsy();
+    expect(c.mensagens.at(-1)?.iaExecucao).toMatchObject({ estado: 'aguardando', tentativas: 0 });
+    expect(mensagemParaRetomar(c, ws().anaPausa, AGORA.getTime())).toBe(messageId);
+  });
+  it('falha que não é pausa nem temporária: conversa com a equipe e aviso prioritário com o motivo (A05)', async () => {
+    mocks.gerar.mockRejectedValue(Object.assign(new Error('Resposta sem JSON.'), { code: 'invalid_json' }));
+    const { db, ler, messageId } = cenarioAnne('Qual documento preciso levar?');
+    await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
+    expect(mocks.enviar).not.toHaveBeenCalled();
+    const c = ler();
+    expect(c.agenteAna?.humano).toBe(true);
+    expect(c.avisosEquipe?.find(a => a.id === `falha-anne:${messageId}`)).toMatchObject({
+      tipo: 'triagem', prioridade: true,
+      texto: 'A Anne não conseguiu responder e a conversa ficou com a equipe. Responda ao cliente. Motivo: Resposta sem JSON.',
+    });
+  });
+  it('falha com corpo do provedor: o aviso não repete o corpo', async () => {
+    mocks.gerar.mockRejectedValue(Object.assign(new Error('A API do Claude respondeu 400 [400].'), { code: 'pedido_invalido', responseBody: '{"message":"detalhe da conta"}' }));
+    const { db, ler, messageId } = cenarioAnne('Qual documento preciso levar?');
+    await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
+    const aviso = ler().avisosEquipe?.find(a => a.id === `falha-anne:${messageId}`);
+    expect(aviso?.texto).toMatch(/Motivo: falha no serviço da IA ou no envio\.$/);
+    expect(aviso?.texto).not.toContain('detalhe da conta');
   });
   it('chave recusada no meio do atendimento: pausa com início gravado e a mensagem espera, sem transferir para a equipe', async () => {
     mocks.gerar.mockRejectedValue(Object.assign(new Error('A chave da API do Claude foi recusada. Confira ANTHROPIC_API_KEY.'), { code: 'chave_invalida' }));

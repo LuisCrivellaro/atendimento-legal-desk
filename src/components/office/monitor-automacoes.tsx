@@ -135,8 +135,9 @@ function AlertaCompacto({ papel, tom, titulo, acao, children }: { papel: 'alert'
 }
 
 /**
- * Aviso no Atendimento quando a IA da Anne está pausada (chave do provedor recusada): o que continua, o que espera e,
- * para sênior/admin, o botão que testa a chave e retoma. O servidor também testa sozinho a cada 5 minutos.
+ * Aviso no Atendimento quando a IA da Anne está pausada (chave do provedor recusada ou limite diário de chamadas): o
+ * que continua, o que espera e, para sênior/admin, o botão que retoma. O servidor também confere sozinho a cada 5
+ * minutos; a pausa por limite volta à meia-noite ou quando o limite é aumentado.
  */
 export function AlertaPausaIA() {
   const ler = useServerFn(lerSaudeMonitorAnne);
@@ -154,12 +155,16 @@ export function AlertaPausaIA() {
   });
   const p = data?.pausaIA;
   if (!p) return null;
+  // Pausa por limite diário de chamadas (A05, 08/12/2026): volta sozinha à meia-noite, quando o contador zera.
+  const limite = p.limite === true;
   // O botão de retomar fica sempre à vista; o motivo e o que continua funcionando, a um clique.
   return (
     <AlertaCompacto papel="status" tom="alerta" titulo={`IA da Anne pausada${p.desde ? ` desde ${dataHoraCurta(p.desde)}` : ''}`}
-      acao={data.podeRetomar ? <Button size="sm" variant="outline" disabled={acao.isPending} onClick={() => acao.mutate()}>{acao.isPending ? 'Testando a chave…' : 'Testar a chave e retomar'}</Button> : undefined}>
+      acao={data.podeRetomar ? <Button size="sm" variant="outline" disabled={acao.isPending} onClick={() => acao.mutate()}>{acao.isPending ? (limite ? 'Conferindo o limite…' : 'Testando a chave…') : (limite ? 'Retomar agora' : 'Testar a chave e retomar')}</Button> : undefined}>
       <p>{p.motivo}</p>
-      <p>Confirmações, lembretes, cobrança de documentos e reagendamentos continuam. Mensagens novas esperam e são respondidas quando a chave voltar a funcionar (teste automático a cada 5 minutos).</p>
+      {limite
+        ? <p>Confirmações, lembretes, cobrança de documentos e reagendamentos continuam. Mensagens novas esperam e são respondidas a partir da meia-noite, quando o limite do dia volta a zero. Para retomar antes, aumente ANA_LIMITE_CHAMADAS_DIA nos segredos do Lovable Cloud.</p>
+        : <p>Confirmações, lembretes, cobrança de documentos e reagendamentos continuam. Mensagens novas esperam e são respondidas quando a chave voltar a funcionar (teste automático a cada 5 minutos).</p>}
     </AlertaCompacto>
   );
 }

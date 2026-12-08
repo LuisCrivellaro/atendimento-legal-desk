@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
-import { JANELA_RETOMADA_MS, mensagemParaRetomar, reenfileirar, type PausaIA } from './pausa-ia';
+import { JANELA_RETOMADA_MS, mensagemParaRetomar, pausaVencida, reenfileirar, type PausaIA } from './pausa-ia';
 
 type Db = SupabaseClient<Database>;
 export type TesteChave = { ok: true } | { ok: false; motivo: string };
@@ -33,6 +33,27 @@ export async function pausasIA(db: Db): Promise<{ ownerId: string; pausa: PausaI
   const r = await db.from('office_workspace').select('owner_id,pausa:dados->anaPausa').eq('dados->anaPausa->>ativa', 'true');
   if (r.error) throw new Error('Área de trabalho indisponível.');
   return ((r.data ?? []) as unknown as { owner_id: string; pausa: PausaIA }[]).map(x => ({ ownerId: x.owner_id, pausa: x.pausa }));
+}
+
+/** Chamadas de hoje (dia de São Paulo) abaixo do limite configurado? Falha na leitura conta como "não". */
+export async function limiteDoDiaLivre(db: Db, agora = new Date()): Promise<boolean> {
+  const { limiteDiarioIA } = await import('./ia-orcamento.server');
+  const dia = agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const r = await db.from('ana_consumo_ia').select('chamadas').eq('dia', dia).maybeSingle();
+  if (r.error) return false;
+  return (r.data?.chamadas ?? 0) < limiteDiarioIA();
+}
+
+export const MOTIVO_LIMITE_ATINGIDO = 'O limite de chamadas à IA de hoje continua atingido. A Anne volta sozinha à meia-noite; para retomar antes, aumente ANA_LIMITE_CHAMADAS_DIA nos segredos do Lovable Cloud.';
+
+/**
+ * Pausas que já podem ser retomadas: a de chave sempre (a chave ainda é testada); a de limite depois da meia-noite ou,
+ * antes disso, só se o limite tiver sido aumentado e houver folga hoje.
+ */
+export async function pausasProntas(db: Db, pausas: { ownerId: string; pausa: PausaIA }[], agora = new Date()) {
+  const antesDaHora = pausas.filter(p => !pausaVencida(p.pausa, agora.getTime()));
+  const livre = antesDaHora.length ? await limiteDoDiaLivre(db, agora) : false;
+  return pausas.filter(p => pausaVencida(p.pausa, agora.getTime()) || livre);
 }
 
 async function reenfileirarPendentes(db: Db, ownerId: string, pausa: PausaIA | undefined, agora: Date) {
@@ -85,7 +106,7 @@ export async function retomarIA(db: Db, ownerId: string, autor: { nome: string; 
   const fila = await reenfileirarPendentes(db, ownerId, pausa, agora);
   await db.rpc('registrar_audit_log', {
     p_ator: autor.nome, p_perfil: autor.sistema ? 'sistema' : 'equipe', p_acao: 'pausaIA',
-    p_resumo: `IA da Anne retomada: o Claude aceitou a chave. ${fila.reenfileiradas} mensagem(ns) recebida(s) na pausa voltaram para a fila${fila.falhas ? `; ${fila.falhas} não puderam ser conferidas` : ''}.`,
+    p_resumo: `IA da Anne retomada: ${pausa?.tipo === 'limite' ? 'o limite diário de chamadas voltou a ter folga' : 'o Claude aceitou a chave'}. ${fila.reenfileiradas} mensagem(ns) recebida(s) na pausa voltaram para a fila${fila.falhas ? `; ${fila.falhas} não puderam ser conferidas` : ''}.`,
     p_status: 'sucesso',
   });
   return { retomada: true, ...fila };
@@ -93,15 +114,18 @@ export async function retomarIA(db: Db, ownerId: string, autor: { nome: string; 
 
 /**
  * Etapa do monitor de 5 minutos: sem pausa, não faz nada (nem testa a chave). Com pausa, testa a chave e, se o Claude
- * aceitar, retoma. Chave ainda recusada vira falha da etapa, visível no painel de Automações.
+ * aceitar, retoma. Chave ainda recusada vira falha da etapa, visível no painel de Automações. Pausa por limite diário
+ * espera a meia-noite (ou um limite maior) sem contar como falha: ela é esperada e já aparece no Atendimento.
  */
 export async function verificarPausaIA(db: Db, agora = new Date(), testar: () => Promise<TesteChave> = testarChaveClaude) {
   const pausas = await pausasIA(db);
   if (!pausas.length) return { pausadas: 0 };
+  const prontas = await pausasProntas(db, pausas, agora);
+  if (!prontas.length) return { pausadas: pausas.length, retomadas: 0, reenfileiradas: 0 };
   const teste = await testar();
   if (!teste.ok) throw new Error(`IA pausada: ${teste.motivo}`);
   let retomadas = 0, reenfileiradas = 0;
-  for (const p of pausas) {
+  for (const p of prontas) {
     const r = await retomarIA(db, p.ownerId, { nome: 'Monitor', sistema: true }, agora);
     if (r.retomada) { retomadas++; reenfileiradas += r.reenfileiradas; }
   }

@@ -8,20 +8,54 @@ import { ultimaParaAnne } from './audio-anne';
  * documentos, reagendamento, textos oficiais e envios da equipe continuam, porque nada disso usa o modelo.
  * O monitor de 5 minutos testa a chave e retoma sozinho; sênior/admin também retomam pela tela do Atendimento.
  * Na retomada, a última mensagem de cada cliente recebida durante a pausa volta para a fila da Anne.
+ *
+ * Limite diário de chamadas à IA (`limite_consumo`, A05 do plano de 08/12/2026): também pausa, com `tipo: 'limite'`
+ * e `ate` na meia-noite de São Paulo, quando o contador do banco volta a zero. Antes, cada conversa que batia no
+ * limite passava para a equipe sem aviso, e a Anne não voltava a ela sozinha.
  */
-export interface PausaIA { ativa: boolean; motivo: string; desde?: string | undefined }
+export interface PausaIA {
+  ativa: boolean;
+  motivo: string;
+  desde?: string | undefined;
+  /** Sem tipo: chave ou conta recusada (o comportamento de antes). */
+  tipo?: 'limite' | undefined;
+  /** Pausa por limite: a retomada automática só acontece a partir daqui (ou antes, se o limite for aumentado). */
+  ate?: string | undefined;
+}
 
 export function iaPausada(state: { anaPausa?: { ativa?: boolean } | undefined } | null | undefined) {
   return state?.anaPausa?.ativa === true;
 }
 
-/** Falha de chave/conta do provedor (não temporária): pausa a IA do escritório. */
+/** Falha de chave/conta do provedor (não temporária) ou limite diário de chamadas atingido: pausa a IA do escritório. */
 export function falhaPausaIA(e: { code?: string | undefined; statusCode?: number | undefined }) {
-  return e.code === 'chave_invalida' || e.code === 'credito_insuficiente' || [401, 402, 403, 404].includes(e.statusCode ?? 0);
+  return e.code === 'limite_consumo' || e.code === 'chave_invalida' || e.code === 'credito_insuficiente' || [401, 402, 403, 404].includes(e.statusCode ?? 0);
+}
+
+/** Meia-noite seguinte em São Paulo (sem horário de verão desde 2019), em ISO: quando o limite do dia volta a zero. */
+export function proximaMeiaNoiteSP(agora: Date): string {
+  const dia = agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  return new Date(Date.parse(`${dia}T00:00:00-03:00`) + 86400000).toISOString();
+}
+
+/** A pausa gravada a partir desta falha. Uma pausa de chave já ativa não vira pausa de limite. */
+export function novaPausaIA(e: { code?: string | undefined; statusCode?: number | undefined }, salva: PausaIA | undefined, agora: Date): PausaIA {
+  const desde = salva?.ativa && salva.desde ? salva.desde : agora.toISOString();
+  if (e.code !== 'limite_consumo') return { ativa: true, motivo: motivoPausaIA(e), desde };
+  if (salva?.ativa && salva.tipo !== 'limite') return salva;
+  return { ativa: true, motivo: motivoPausaIA(e), desde, tipo: 'limite', ate: proximaMeiaNoiteSP(agora) };
+}
+
+/** Pausa que a retomada automática já pode testar: a de chave sempre; a de limite, depois da virada do dia. */
+export function pausaVencida(p: Pick<PausaIA, 'tipo' | 'ate'>, agora: number): boolean {
+  if (p.tipo !== 'limite') return true;
+  const ate = Date.parse(p.ate ?? '');
+  return !Number.isFinite(ate) || ate <= agora;
 }
 
 /** Texto curto da pausa para a tela (nunca o corpo do erro do provedor). */
 export function motivoPausaIA(e: { code?: string | undefined; statusCode?: number | undefined }) {
+  if (e.code === 'limite_consumo') return 'A Anne chegou ao limite diário de chamadas à IA (ANA_LIMITE_CHAMADAS_DIA).';
   if (e.code === 'chave_invalida' || e.statusCode === 401 || e.statusCode === 403) return 'O Claude recusou a chave de acesso (ANTHROPIC_API_KEY).';
   if (e.code === 'credito_insuficiente' || e.statusCode === 402) return 'A conta da API do Claude está sem crédito.';
   if (e.statusCode === 404) return 'O modelo da IA configurado (ANA_MODELO) não foi encontrado.';

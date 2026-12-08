@@ -138,5 +138,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
     expect(mocks.enviar).toHaveBeenCalledOnce();
     expect(mocks.enviar.mock.calls[0]?.[0]).toMatchObject({ permitirEncaminhamento: true });
     expect(saved.agenteAna?.humano).toBe(true);
+    // A05: a conversa vai para a equipe com aviso prioritário, não só com o erro na faixa da Anne.
+    expect(saved.avisosEquipe?.find(a => a.id === `falha-reserva:${messageId}`)).toMatchObject({ tipo: 'projuris', prioridade: true });
   });
 });

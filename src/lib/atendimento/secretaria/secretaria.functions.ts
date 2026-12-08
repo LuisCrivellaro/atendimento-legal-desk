@@ -171,28 +171,31 @@ export const lerSaudeMonitorAnne = createServerFn({ method: 'GET' })
       ultimaExecucao: e?.ultimaExecucao ?? null, ok: e?.ok ?? null,
       // Automações críticas (confirmação 40 min e relatório do Fernando): só horários e estado da conexão.
       critica: { ultimaExecucao: k?.ultimaExecucao ?? null, porOrigem: k?.porOrigem ?? {}, whatsapp: k?.whatsapp?.estado ?? null },
-      pausaIA: primeira ? { desde: primeira.desde ?? null, motivo: String(primeira.motivo ?? '').slice(0, 160) } : null,
+      pausaIA: primeira ? { desde: primeira.desde ?? null, motivo: String(primeira.motivo ?? '').slice(0, 160), limite: primeira.tipo === 'limite', ate: primeira.ate ?? null } : null,
       podeRetomar: !!primeira && (await ehGestor(context.supabase, context.userId)),
     };
   });
 
 /**
  * Sênior/admin: testa a chave do Claude e, se aceita, desliga a pausa da IA e devolve à fila as mensagens recebidas
- * durante ela. Chave ainda recusada: nada muda (retomar não faria a Anne responder).
+ * durante ela. Chave ainda recusada: nada muda (retomar não faria a Anne responder). Pausa por limite diário antes da
+ * meia-noite só volta se o limite tiver sido aumentado; sem folga, nada muda e a tela diz como aumentar.
  */
 export const retomarIAAnne = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     if (!(await ehGestor(context.supabase, context.userId))) throw new Error('Seu perfil não permite retomar a IA da Anne.');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { pausasIA, retomarIA, testarChaveClaude } = await import('../pausa-ia.server');
+    const { MOTIVO_LIMITE_ATINGIDO, pausasIA, pausasProntas, retomarIA, testarChaveClaude } = await import('../pausa-ia.server');
     const pausas = await pausasIA(supabaseAdmin);
     if (!pausas.length) return { ok: true as const, reenfileiradas: 0 };
+    const prontas = await pausasProntas(supabaseAdmin, pausas);
+    if (!prontas.length) return { ok: false as const, motivo: MOTIVO_LIMITE_ATINGIDO };
     const teste = await testarChaveClaude();
     if (!teste.ok) return { ok: false as const, motivo: teste.motivo };
     const autor = await nomeDoUsuario(context.supabase, context.userId);
     let reenfileiradas = 0;
-    for (const p of pausas) reenfileiradas += (await retomarIA(supabaseAdmin, p.ownerId, { nome: autor, sistema: false })).reenfileiradas;
+    for (const p of prontas) reenfileiradas += (await retomarIA(supabaseAdmin, p.ownerId, { nome: autor, sistema: false })).reenfileiradas;
     return { ok: true as const, reenfileiradas };
   });
 

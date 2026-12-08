@@ -32,7 +32,7 @@ import { podeExecutarAna } from './ana-execution';
 import { registrarAvisoRespostaAudio, semMencaoAudio, ultimaParaAnne } from './audio-anne';
 // Pausa geral (07/12/2026): com a Anne pausada nada sai; quem escreve vira aviso para a equipe.
 import { anotarMensagemNaPausa } from './pausa-geral.server';
-import { estacionarMensagem, falhaPausaIA, iaPausada, motivoPausaIA, resultadoSemModelo } from './pausa-ia';
+import { estacionarMensagem, falhaPausaIA, iaPausada, novaPausaIA, resultadoSemModelo } from './pausa-ia';
 import { contextoPersistente, nomeConhecido, apresentacaoNome, atendimentoIniciado, cobraRetorno, registrarRetorno, resultadoRetorno, semReintroducao } from './ana-contexto';
 import { aceiteConviteAtendimentoAna, permiteAgendaRelacionamento, protegerRelacionamentoAna } from './ana-relacionamento';
 import { leituraMensagemAna, pedidoConsultaAna, saudacaoRepetidaAna } from './ana-demanda';
@@ -676,7 +676,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
         }catch(error){
           console.error('Cancelamento na agenda ProJuris não concluído',error);
           r.mensagem='Não consegui cancelar agora. Deixei registrado e a equipe vai confirmar com você.';r.encaminhar_humano=true;r.proximo_passo='Equipe: conferir falha de cancelamento; consulta não confirmada como cancelada.';
-          await atualizarConversa(db,id,x=>({...x,agenteAna:{...x.agenteAna,operacaoConsulta:undefined,humano:true,resultado:r,erro:'Falha ao cancelar; conferir agenda.',proximoPasso:r.proximo_passo},timeline:[...x.timeline,{data:new Date().toISOString(),evento:r.proximo_passo}]}));
+          await atualizarConversa(db,id,x=>registrarAviso({...x,agenteAna:{...x.agenteAna,operacaoConsulta:undefined,humano:true,resultado:r,erro:'Falha ao cancelar; conferir agenda.',proximoPasso:r.proximo_passo},timeline:[...x.timeline,{data:new Date().toISOString(),evento:r.proximo_passo}]},{id:`falha-cancelamento:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'A Anne não conseguiu cancelar a consulta na agenda e a conversa ficou com a equipe. O cliente recebeu que a equipe vai confirmar. Conferir a agenda do ProJuris e responder ao cliente.'},false));
           await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'cancelarCalendar',p_resumo:r.proximo_passo,p_status:'erro',p_erro:'Cancelamento não confirmado; conferir registros do servidor.'});
         }
       }
@@ -741,7 +741,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
             r.proximo_passo='Equipe: conferir a agenda e a falha de reserva antes de retomar.';
             // A conversa passa para a equipe; o aviso ao cliente precisa sair mesmo assim (senão ele fica sem resposta).
             r.encaminhar_humano=true;
-            await atualizarConversa(db,id,x=>({...x,agenteAna:{...x.agenteAna,humano:true,erro:'Falha ao concluir a reserva; conferir a agenda do ProJuris.',resultado:{...r,encaminhar_humano:true},proximoPasso:r.proximo_passo}}));
+            await atualizarConversa(db,id,x=>registrarAviso({...x,agenteAna:{...x.agenteAna,humano:true,erro:'Falha ao concluir a reserva; conferir a agenda do ProJuris.',resultado:{...r,encaminhar_humano:true},proximoPasso:r.proximo_passo}},{id:`falha-reserva:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'A Anne não conseguiu concluir a reserva na agenda e a conversa ficou com a equipe. O cliente recebeu que o horário não está confirmado. Conferir a agenda do ProJuris e combinar o horário com o cliente.'}));
             await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'reservaCalendar',p_resumo:'Reserva não confirmada · revisão humana',p_status:'erro',p_erro:'Falha na reserva na agenda ProJuris; conferir registros do servidor.'});
           }
         }
@@ -834,13 +834,16 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     if(e.message&&!e.responseBody&&!/\[\d{3}\]/.test(e.message))safe=`${safe} Motivo: ${e.message}`;
     try {const body=JSON.parse(e.responseBody??'{}');safe=body.message??body.error?.message??safe;}catch {/* Não exibir corpo bruto. */}
     safe=safe.slice(0,400);
+    // Motivo para o aviso da equipe: só mensagem interna curta, nunca o corpo do provedor.
+    const detalhe=e.message&&!e.responseBody&&!/\[\d{3}\]/.test(e.message)?e.message.slice(0,200):'falha no serviço da IA ou no envio.';
     const pause=falhaPausaIA(e);
     if(pause&&!efeitosIniciados){
       // Chave/conta recusada antes de qualquer envio: a conversa não passa para a equipe; a mensagem espera a retomada.
       await atualizarConversa(db,id,current=>({...estacionarMensagem(current,messageId),agenteAna:{...current.agenteAna,operacaoConsulta:undefined}}));
     }else{
       // Libera a operação de agenda travada pela falha; sem isso a conversa ficaria impedida de cancelar/remarcar para sempre.
-      await atualizarConversa(db,id,current=>({...current,mensagens:current.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:efeitosIniciados?'incerta' as const:'concluida' as const}}:m),agenteAna:{...current.agenteAna,humano:true,pausa:pause||current.agenteAna?.pausa===true,erro:safe,operacaoConsulta:undefined,proximoPasso:'Equipe: conferir falha da Ana antes de retomar.'}}));
+      // Nunca em silêncio (A05): a conversa passa para a equipe com aviso prioritário.
+      await atualizarConversa(db,id,current=>registrarAviso({...current,mensagens:current.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:efeitosIniciados?'incerta' as const:'concluida' as const}}:m),agenteAna:{...current.agenteAna,humano:true,pausa:pause||current.agenteAna?.pausa===true,erro:safe,operacaoConsulta:undefined,proximoPasso:'Equipe: conferir falha da Ana antes de retomar.'}},{id:`falha-anne:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:efeitosIniciados?`A Anne parou no meio do atendimento e a conversa ficou com a equipe. Antes de responder, confira na conversa o que já saiu para o cliente. Motivo: ${detalhe}`:`A Anne não conseguiu responder e a conversa ficou com a equipe. Responda ao cliente. Motivo: ${detalhe}`}));
     }
     if(pause) {
       // Pausa da IA para o escritório: só as respostas escritas pelo modelo esperam; o monitor testa a chave e retoma.
@@ -848,13 +851,13 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       const latest=await db.from('office_workspace').select('dados,updated_at').eq('owner_id',row.data.owner_id).maybeSingle();
       if(latest.error)throw new Error('Não foi possível salvar a pausa da IA.');
       const salvo=(latest.data?.dados as unknown as OfficeState)??defaultState;
-      const next={...salvo,anaPausa:{ativa:true,motivo:motivoPausaIA(e),desde:salvo.anaPausa?.ativa&&salvo.anaPausa.desde?salvo.anaPausa.desde:new Date().toISOString()}};
+      const next={...salvo,anaPausa:novaPausaIA(e,salvo.anaPausa,new Date())};
       const save=latest.data?await db.from('office_workspace').update({dados:next as unknown as Json,updated_at:new Date().toISOString()}).eq('owner_id',row.data.owner_id).eq('updated_at',latest.data.updated_at).select('owner_id'):await db.from('office_workspace').insert({owner_id:row.data.owner_id,dados:next as unknown as Json}).select('owner_id');
       if(save.error)throw new Error('Não foi possível salvar a pausa da IA.');
       if(save.data?.length)break;
       if(attempt===4)throw new Error('Não foi possível salvar a pausa da IA.');
       }
     }
-    await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'agenteAna',p_resumo:pause&&!efeitosIniciados?'IA da Anne pausada: provedor recusou o acesso · mensagem aguarda a retomada':'Resposta interrompida · atendimento humano',p_status:'erro',p_erro:safe});
+    await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'agenteAna',p_resumo:pause&&!efeitosIniciados?(e.code==='limite_consumo'?'IA da Anne pausada: limite diário de chamadas atingido · mensagem aguarda a retomada':'IA da Anne pausada: provedor recusou o acesso · mensagem aguarda a retomada'):'Resposta interrompida · atendimento humano',p_status:'erro',p_erro:safe});
   }
 }
