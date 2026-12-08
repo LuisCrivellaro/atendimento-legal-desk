@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
-import { aplicarCopiasDrive, arquivosParaDrive, MAX_TENTATIVAS_DRIVE, precisaPdfStart, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
+import { aplicarCopiasDrive, arquivosParaDrive, MAX_TENTATIVAS_DRIVE, pastaDrivePendente, precisaPdfStart, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
 import { sincronizarArquivosDrive, sincronizarPendentesDrive, type PortasDrive } from '@/lib/atendimento/arquivos-drive.server';
 
 /** Arquivos do caso → "1- Start" no Drive (07/12/2026). Dados fictícios; banco, armazenamento e Drive em memória. */
@@ -120,13 +120,13 @@ function criarDb(c: Conversa) {
   return { db: db as unknown as SupabaseClient<Database>, ler: () => dados, escritas: () => escritas };
 }
 
-function portas(o: { utilizavel?: boolean | 'erro'; falhaEnvio?: string[] } = {}) {
+function portas(o: { utilizavel?: boolean | 'erro'; falhaEnvio?: string[]; falhaPasta?: boolean } = {}) {
   const enviados: string[] = [];
   const pastas: string[] = [];
   const pdfs: string[] = [];
   const p: PortasDrive = {
     pastaUtilizavel: async () => { if (o.utilizavel === 'erro') throw new Error('Google Drive recusou a leitura da pasta do cliente [503].'); return o.utilizavel ?? true; },
-    garantirPastaCliente: async caminho => { pastas.push(caminho); return { id: 'pasta-nova', url: 'https://drive.google.com/drive/folders/pasta-nova' }; },
+    garantirPastaCliente: async caminho => { if (o.falhaPasta) throw new Error('Google Drive recusou a criação de pasta [503].'); pastas.push(caminho); return { id: 'pasta-nova', url: 'https://drive.google.com/drive/folders/pasta-nova' }; },
     enviarArquivo: async (pasta, nome, _mime, _b, documento) => {
       if (o.falhaEnvio?.includes(nome)) throw new Error('Google Drive recusou o envio do arquivo [500].');
       enviados.push(`${pasta}|${nome}${documento ? `|${documento.chave}` : ''}`);
@@ -241,5 +241,41 @@ describe('etapa do monitor', () => {
     expect(filtros).toContain('not dados->pastaDrive->>id is');
     expect(filtros).toContain('is dados->driveSincronia');
     expect(filtros.filter(f => f.startsWith('limit')).every(f => Number(f.split(' ')[1]) <= 5)).toBe(true);
+  });
+});
+
+// A19 (08/12/2026): Trato feito conclui com o Drive fora; a pasta fica pendente e o monitor cria depois.
+describe('pasta pendente quando o Drive não responde', () => {
+  it('Trato feito com o Drive fora marca a pasta como pendente; a sincronização seguinte cria e copia', async () => {
+    const { db, ler } = criarDb(conversa({ mensagens: [msg('a')] }));
+    const fora = portas({ falhaPasta: true });
+    expect((await sincronizarArquivosDrive(db, base.id, { criarPasta: true, portas: fora.p, agora })).situacao).toBe('drive_indisponivel');
+    expect(ler().pastaDrive).toBeUndefined();
+    expect(ler().driveSincronia?.pastaPendenteDesde).toBe(agora.toISOString());
+    expect(Date.parse(ler().driveSincronia?.proxima ?? '')).toBeGreaterThan(agora.getTime());
+    // Monitor de 5 min (sem criarPasta): a marca basta para criar.
+    const volta = portas();
+    const r = await sincronizarArquivosDrive(db, base.id, { portas: volta.p, agora: new Date(agora.getTime() + 10 * 60000) });
+    expect(r).toMatchObject({ situacao: 'ok', copiados: 1 });
+    expect(volta.pastas).toHaveLength(1);
+    expect(ler().pastaDrive?.id).toBe('pasta-nova');
+    expect(ler().driveSincronia?.pastaPendenteDesde).toBeUndefined();
+  });
+
+  it('pendente há mais de 1 hora: um aviso prioritário para a equipe, e o sistema segue tentando', async () => {
+    const { db, ler } = criarDb(conversa({ mensagens: [msg('a')] }));
+    const fora = portas({ falhaPasta: true });
+    for (const m of [0, 30, 61, 70]) await sincronizarArquivosDrive(db, base.id, { criarPasta: m === 0, portas: fora.p, agora: new Date(agora.getTime() + m * 60000) });
+    const avisos = (ler().avisosEquipe ?? []).filter(a => a.id.startsWith('drive-pasta:'));
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toMatchObject({ prioridade: true, tipo: 'anexo' });
+    expect(avisos[0]!.texto).toContain('o sistema segue tentando');
+    expect(ler().driveSincronia?.pastaPendenteDesde).toBe(agora.toISOString());
+  });
+
+  it('a marca guarda o início da primeira falha e pede a próxima tentativa já', () => {
+    const p = pastaDrivePendente(undefined, '2026-12-08T10:00:00.000Z');
+    expect(p).toMatchObject({ pastaPendenteDesde: '2026-12-08T10:00:00.000Z', proxima: '2026-12-08T10:00:00.000Z' });
+    expect(pastaDrivePendente(p, '2026-12-08T11:00:00.000Z')).toMatchObject({ pastaPendenteDesde: '2026-12-08T10:00:00.000Z', proxima: '2026-12-08T11:00:00.000Z' });
   });
 });

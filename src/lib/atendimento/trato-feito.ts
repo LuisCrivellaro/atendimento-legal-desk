@@ -7,11 +7,21 @@ export const DOCUMENTOS_BASE = ['RG ou CNH', 'CPF', 'Comprovante de endereço', 
 /** Documentos do escritório gerados para assinatura. */
 export const DOCUMENTOS_CONTRATO = ['Contrato de prestação de serviços', 'Declaração de hipossuficiência'] as const;
 
+/**
+ * Uma parte do nome da pasta no Drive. O caminho é separado por "/", então "/" ou "\" no nome do cliente criava
+ * subpastas ("Empresa S/A" virava "Empresa S" com "A" dentro). Agora viram "-"; caractere de controle e espaço repetido
+ * saem, e o nome fica com até 150 caracteres (A19, 08/12/2026). Pasta já gravada no caso não muda.
+ */
+export function parteNomePasta(texto: string | undefined, padrao: string) {
+  const limpo = (texto ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[\\/]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150).trim();
+  return limpo || padrao;
+}
+
 /** Pasta do cliente na categoria AC ou RT; sem etiqueta fica em "Sem categoria" para a equipe classificar. */
 export function pastaCliente(c: Pick<Conversa, 'nome' | 'atendimento' | 'etiquetaAcao' | 'mensagens'>) {
   const e = etiquetaConversa(c as Conversa);
   const categoria = e === 'AC' ? 'AC - Ação Cível' : e === 'RT' ? 'RT - Trabalhista' : 'Sem categoria';
-  return `${categoria}/${c.nome} – ${c.atendimento}`;
+  return `${categoria}/${parteNomePasta(c.nome, 'Cliente sem nome')} – ${parteNomePasta(c.atendimento, 'sem código')}`;
 }
 
 /**

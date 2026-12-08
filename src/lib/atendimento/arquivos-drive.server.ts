@@ -5,7 +5,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '@/lib/mock-data';
-import { aplicarCopiasDrive, arquivosParaDrive, ESPERA_NOVA_TENTATIVA_MS, MAX_TENTATIVAS_DRIVE, precisaPdfStart, tentaveis, type ResultadoCopia } from './arquivos-drive';
+import { aplicarCopiasDrive, arquivosParaDrive, AVISO_PASTA_PENDENTE_MS, ESPERA_NOVA_TENTATIVA_MS, MAX_TENTATIVAS_DRIVE, precisaPdfStart, tentaveis, textoPastaPendente, type ResultadoCopia } from './arquivos-drive';
+import { registrarAviso } from './avisos-equipe';
 import { pastaCliente } from './trato-feito';
 
 type Db = SupabaseClient<Database>;
@@ -65,7 +66,9 @@ export async function sincronizarArquivosDrive(db: Db, casoId: string, o: { cria
   if (row.error || !row.data) throw new Error('Caso indisponível.');
   const owner = row.data.owner_id;
   const c = row.data.dados as unknown as Conversa;
-  if (!c.pastaDrive?.id && !o.criarPasta) return { situacao: 'sem_pasta', pendentes: arquivosParaDrive(c).length };
+  // Pasta pendente (A19): o Trato feito pediu e o Drive não respondeu; qualquer sincronização cria.
+  const criarPasta = !!o.criarPasta || !!c.driveSincronia?.pastaPendenteDesde;
+  if (!c.pastaDrive?.id && !criarPasta) return { situacao: 'sem_pasta', pendentes: arquivosParaDrive(c).length };
   const portas = o.portas ?? (await portasPadrao(db));
   const { atualizarConversa } = await import('./ana.server');
 
@@ -83,7 +86,15 @@ export async function sincronizarArquivosDrive(db: Db, casoId: string, o: { cria
     // Drive fora do ar ou recusando: nada muda além da marca de nova tentativa (o monitor volta em alguns minutos).
     const erro = e instanceof Error ? e.message : 'Google Drive indisponível.';
     const pendentes = tentaveis(arquivosParaDrive(c)).length;
-    await atualizarConversa(db, casoId, x => ({ ...x, driveSincronia: { ...(x.driveSincronia ?? {}), verificadoEm: agora.toISOString(), proxima: new Date(agora.getTime() + ESPERA_NOVA_TENTATIVA_MS).toISOString(), pendentes } }));
+    await atualizarConversa(db, casoId, x => {
+      // Sem pasta gravada: a pasta fica pendente (A19) e, passada 1 h, a equipe recebe um aviso; o monitor segue tentando.
+      const semPasta = !x.pastaDrive?.id;
+      const pastaPendenteDesde = semPasta ? (x.driveSincronia?.pastaPendenteDesde ?? agora.toISOString()) : undefined;
+      const y: Conversa = { ...x, driveSincronia: { ...(x.driveSincronia ?? {}), verificadoEm: agora.toISOString(), proxima: new Date(agora.getTime() + ESPERA_NOVA_TENTATIVA_MS).toISOString(), pendentes, ...(pastaPendenteDesde ? { pastaPendenteDesde } : {}) } };
+      return pastaPendenteDesde && agora.getTime() - Date.parse(pastaPendenteDesde) >= AVISO_PASTA_PENDENTE_MS
+        ? registrarAviso(y, { id: `drive-pasta:${pastaPendenteDesde}`, tipo: 'anexo', texto: textoPastaPendente(pastaPendenteDesde), criadoEm: agora.toISOString(), prioridade: true })
+        : y;
+    });
     return { situacao: 'drive_indisponivel', erro, pendentes };
   }
 

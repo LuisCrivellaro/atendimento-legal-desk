@@ -123,7 +123,23 @@ export interface SincroniaDrive {
   pastaRecriadaEm?: string | undefined;
   /** Conferência automática achou a pasta gravada na lixeira (ou apagada) e não criou outra: a equipe decide. */
   pastaNaLixeiraEm?: string | undefined;
+  /**
+   * O Trato feito (ou o contrato assinado) pediu a pasta e o Drive não respondeu (A19, 08/12/2026). O caso segue, e o
+   * monitor de 5 min cria a pasta quando o Drive voltar. Some quando a pasta é criada.
+   */
+  pastaPendenteDesde?: string | undefined;
 }
+
+/** Depois disto com a pasta pendente, a equipe recebe um aviso (o sistema continua tentando). */
+export const AVISO_PASTA_PENDENTE_MS = 60 * 60000;
+
+/** Marca a pasta como pendente para o monitor criar (mantém o início da primeira falha). */
+export function pastaDrivePendente(anterior: SincroniaDrive | undefined, agoraIso: string): SincroniaDrive {
+  return { ...(anterior ?? {}), verificadoEm: anterior?.verificadoEm ?? agoraIso, pastaPendenteDesde: anterior?.pastaPendenteDesde ?? agoraIso, proxima: agoraIso };
+}
+
+export const textoPastaPendente = (desde: string) =>
+  `A pasta do cliente no Google Drive ainda não foi criada: o Drive não responde desde ${new Date(desde).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Os arquivos continuam guardados no MANAGER ADV e o sistema segue tentando a cada 5 minutos. Se continuar, confira a conexão do Google Drive no Lovable.`;
 
 /** Marca de cópia por arquivo (mensagem ou registro da consulta). */
 export interface CopiaDrive { tentativas?: number | undefined; ultimaEm?: string | undefined; erro?: string | undefined }

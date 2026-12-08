@@ -19,6 +19,8 @@ export function PastaDrive({ c }: { c: Conversa }) {
   const sincronizar = useServerFn(sincronizarDriveCaso);
   const [copiando, setCopiando] = useState(false);
   const naLixeira = !!c.driveSincronia?.pastaNaLixeiraEm;
+  // A19: o Trato feito pediu a pasta e o Drive não respondeu; o monitor cria sozinho, e o botão tenta agora.
+  const pastaPendente = !c.pastaDrive && !!c.driveSincronia?.pastaPendenteDesde;
   const pendentes = arquivosParaDrive(c, naLixeira);
   const esgotados = pendentes.filter(a => a.tentativas >= MAX_TENTATIVAS_DRIVE).length;
   const copiar = async () => {
@@ -28,7 +30,7 @@ export function PastaDrive({ c }: { c: Conversa }) {
       await recarregarConversa(qc, c.id);
       if (r.falharam) toast.warning(`${plural(r.copiados, 'arquivo copiado', 'arquivos copiados')}; ${plural(r.falharam, 'falhou', 'falharam')} e ${r.falharam === 1 ? 'será tentado' : 'serão tentados'} de novo automaticamente.`);
       else if (r.restantes) toast.info(`${plural(r.copiados, 'arquivo copiado', 'arquivos copiados')}; ${plural(r.restantes, 'continua', 'continuam')} em alguns minutos.`);
-      else toast.success(r.copiados ? `${plural(r.copiados, 'arquivo copiado', 'arquivos copiados')} para 1- Start${r.recriada ? ' (pasta nova criada)' : ''}.` : 'Todos os arquivos já estão no Drive.');
+      else toast.success(r.copiados ? `${plural(r.copiados, 'arquivo copiado', 'arquivos copiados')} para 1- Start${r.recriada ? ' (pasta nova criada)' : ''}.` : pastaPendente ? 'Pasta criada no Google Drive.' : 'Todos os arquivos já estão no Drive.');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Não foi possível copiar ao Google Drive.');
     } finally {
@@ -41,14 +43,23 @@ export function PastaDrive({ c }: { c: Conversa }) {
         href={c.pastaDrive?.url ?? '#'}
         target={c.pastaDrive ? '_blank' : undefined}
         rel="noreferrer"
-        onClick={e => { if (!c.pastaDrive) { e.preventDefault(); toast.info('A pasta no Google Drive é criada ao apertar Trato feito.'); } }}
+        onClick={e => { if (!c.pastaDrive) { e.preventDefault(); toast.info(pastaPendente ? 'A pasta no Google Drive está pendente: o Drive não respondeu no Trato feito, e o sistema tenta de novo a cada 5 minutos.' : 'A pasta no Google Drive é criada ao apertar Trato feito.'); } }}
         title={`${c.nome} – ${c.atendimento} › Start`}
         className="flex min-w-0 items-center gap-1.5 rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <FolderOpen aria-hidden className="size-4 shrink-0" />
         <span className="truncate">{c.nome} – {c.atendimento} › Start</span>
       </a>
-      {!c.pastaDrive && pendentes.length > 0 && (
+      {pastaPendente && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="text-pending-foreground">Pasta pendente: o Google Drive não respondeu no Trato feito. O sistema tenta de novo a cada 5 minutos.</span>
+          <Button variant="link" className="h-auto p-0 text-xs" disabled={copiando} onClick={() => void copiar()}>
+            {copiando && <Loader2 aria-hidden className="mr-1 size-3 animate-spin" />}
+            Criar pasta agora
+          </Button>
+        </div>
+      )}
+      {!c.pastaDrive && !pastaPendente && pendentes.length > 0 && (
         <p className="text-xs text-muted-foreground">{plural(pendentes.length, 'arquivo guardado vai', 'arquivos guardados vão')} para o Drive no Trato feito.</p>
       )}
       {c.pastaDrive && (naLixeira || pendentes.length > 0) && (
