@@ -34,7 +34,7 @@ describe('regras da entrada do WhatsApp do escritório', () => {
   });
 });
 
-const mocks = vi.hoisted(() => ({ ana: vi.fn(), save: vi.fn(), dona: vi.fn(), abrir: vi.fn(), erroContatos: false, workspaces: null as Record<string, unknown>[] | null, papeis: [] as Record<string, unknown>[], contatos: [] as Record<string, unknown>[], conversa: { mensagens: [] as Record<string, unknown>[], timeline: [] as unknown[], agenteAna: {} as Record<string, unknown> }, rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ana: vi.fn(), save: vi.fn(), dona: vi.fn(), abrir: vi.fn(), erroContatos: false, contagemContatos: 0, workspaces: null as Record<string, unknown>[] | null, papeis: [] as Record<string, unknown>[], contatos: [] as Record<string, unknown>[], conversa: { mensagens: [] as Record<string, unknown>[], timeline: [] as unknown[], agenteAna: {} as Record<string, unknown> }, rpc: vi.fn() }));
 vi.mock('@/lib/atendimento/email.server', () => ({ registrarEmailConversa: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ createFileRoute: () => (options: unknown) => options }));
 vi.mock('@/lib/atendimento/ana.server', () => ({ atualizarConversa: mocks.save, processarAna: mocks.ana }));
@@ -42,18 +42,18 @@ vi.mock('@/lib/atendimento/entrada-whatsapp.server', () => ({ donaEntradaWhatsAp
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: {
   rpc: mocks.rpc,
   from: (table: string) => {
-    const value = () => ({ error: table === 'atendimento_contatos_teste' && mocks.erroContatos ? { message: 'unavailable' } : null, data: table === 'office_workspace' ? mocks.workspaces : table === 'user_roles' ? mocks.papeis : table === 'atendimento_canal_config' ? { canal_ativo: 'ultramsg' } : table === 'atendimento_contatos_teste' ? mocks.contatos : table === 'casos' ? { id: 'caso', owner_id: 'dona', dados: mocks.conversa } : null });
-    const q: Record<string, unknown> = { select: () => q, eq: () => q, like: () => q, in: () => q, maybeSingle: async () => value(), then: (resolve: (v: unknown) => unknown) => Promise.resolve(value()).then(resolve) };
+    const value = () => ({ count: table === 'atendimento_contatos_teste' ? mocks.contagemContatos : undefined, error: table === 'atendimento_contatos_teste' && mocks.erroContatos ? { message: 'unavailable' } : null, data: table === 'office_workspace' ? mocks.workspaces : table === 'user_roles' ? mocks.papeis : table === 'atendimento_canal_config' ? { canal_ativo: 'ultramsg' } : table === 'atendimento_contatos_teste' ? mocks.contatos : table === 'casos' ? { id: 'caso', owner_id: 'dona', dados: mocks.conversa } : null });
+    const q: Record<string, unknown> = { select: () => q, eq: () => q, like: () => q, in: () => q, gte: () => q, maybeSingle: async () => value(), then: (resolve: (v: unknown) => unknown) => Promise.resolve(value()).then(resolve) };
     return q;
   },
 } }));
 import { Route } from '@/routes/api/public/atendimento/whatsapp';
 
 const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-const enviar = (corpo: unknown) => post({ request: new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }) });
+const enviar = (corpo: unknown) => post({ request: new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'inst', ...(corpo as object) }) }) });
 
 describe('webhook do WhatsApp do escritório', () => {
-  afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); mocks.erroContatos = false; mocks.workspaces = null; mocks.papeis = []; mocks.contatos = []; mocks.conversa = { mensagens: [], timeline: [], agenteAna: {} }; });
+  afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); mocks.erroContatos = false; mocks.contagemContatos = 0; mocks.workspaces = null; mocks.papeis = []; mocks.contatos = []; mocks.conversa = { mensagens: [], timeline: [], agenteAna: {} }; });
   const preparar = () => {
     vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'segredo'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'inst'); vi.stubEnv('WHATSAPP_ESPERA_MANUAL_MS', '0'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     mocks.rpc.mockResolvedValue({ error: null });
@@ -241,6 +241,65 @@ describe('webhook do WhatsApp do escritório', () => {
     const r = await comoResponsavel('advogada_senior');
     expect(await r.json()).toMatchObject({ ignorado: true, responsavel: true });
     expect(mocks.ana).not.toHaveBeenCalled();
+  });
+
+  // A32 (08/12/2026): instância obrigatória, limite de contatos novos e número estrangeiro comparado por inteiro.
+  const semInstancia = (corpo: unknown) => post({ request: new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }) });
+  it('evento sem a instância do UltraMsg é recusado e fica no registro', async () => {
+    preparar();
+    mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    const r = await semInstancia({ event_type: 'message_received', data: { id: 'x1', from: '5511942074361@c.us', body: 'oi' } });
+    expect(r.status).toBe(401);
+    expect(mocks.rpc).toHaveBeenCalledWith('registrar_audit_log', expect.objectContaining({ p_acao: 'webhookRecusado', p_status: 'bloqueado' }));
+    expect(mocks.abrir).not.toHaveBeenCalled();
+    expect(mocks.ana).not.toHaveBeenCalled();
+  });
+  it('instância de outra conta do UltraMsg é recusada', async () => {
+    preparar();
+    const r = await semInstancia({ instanceId: 'outra', event_type: 'message_received', data: { id: 'x2', from: '5511942074361@c.us', body: 'oi' } });
+    expect(r.status).toBe(401);
+  });
+  it('ULTRAMSG_INSTANCIA_OPCIONAL=1 volta a aceitar evento sem instância', async () => {
+    preparar();
+    vi.stubEnv('ULTRAMSG_INSTANCIA_OPCIONAL', '1');
+    mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    mocks.contatos = [{ id: 'c', conversa_id: 'caso', contato_externo: '5511942074361', status: 'liberado' }];
+    const r = await semInstancia({ event_type: 'message_received', data: { id: 'x3', from: '5511942074361@c.us', body: 'oi' } });
+    expect(r.status).toBe(200);
+    expect(mocks.ana).toHaveBeenCalled();
+  });
+
+  const contatoNovo = async (contagem: number) => {
+    preparar();
+    mocks.contagemContatos = contagem;
+    mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    mocks.abrir.mockImplementation(async () => { mocks.contatos = [{ id: 'novo', conversa_id: 'caso', contato_externo: '5511942074361', status: 'liberado' }]; return { conversaId: 'caso' }; });
+    return enviar({ event_type: 'message_received', data: { id: 'n1', from: '5511942074361@c.us', body: 'Oi, quero saber mais', pushname: 'Contato' } });
+  };
+  it('contato novo acima do limite: a conversa abre, fica com a equipe em modo Humano, com aviso, e a Anne não responde', async () => {
+    expect((await contatoNovo(30)).status).toBe(200);
+    expect(mocks.abrir).toHaveBeenCalled();
+    expect(mocks.ana).not.toHaveBeenCalled();
+    const c = mocks.conversa as unknown as { agenteAna?: Record<string, unknown>; avisosEquipe?: { id: string; prioridade?: boolean; texto: string }[]; mensagens: unknown[] };
+    expect(c.agenteAna).toMatchObject({ humano: true, secretaria: { modo: { modo: 'humano' } } });
+    expect(c.avisosEquipe?.[0]).toMatchObject({ id: 'limite-contatos:caso', prioridade: true });
+    expect(c.avisosEquipe?.[0]?.texto).toContain('Limite de contatos novos atingido (30 na última hora)');
+    expect(c.mensagens).toHaveLength(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('registrar_audit_log', expect.objectContaining({ p_acao: 'limiteContatosNovos', p_status: 'bloqueado' }));
+  });
+  it('contato novo abaixo do limite segue como antes: a Anne responde', async () => {
+    expect((await contatoNovo(29)).status).toBe(200);
+    expect(mocks.ana).toHaveBeenCalledWith(expect.anything(), 'caso', 'ultramsg:5511942074361:n1', expect.anything());
+    expect((mocks.conversa as unknown as { avisosEquipe?: unknown[] }).avisosEquipe ?? []).toHaveLength(0);
+  });
+  it('número de Portugal não cai na conversa de outro número de Portugal com os mesmos 8 finais', async () => {
+    preparar();
+    mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    mocks.contatos = [{ id: 'outro', conversa_id: 'caso-outro', contato_externo: '351812345678', status: 'liberado' }];
+    mocks.abrir.mockImplementation(async () => { mocks.contatos = [...mocks.contatos, { id: 'novo', conversa_id: 'caso', contato_externo: '351912345678', status: 'liberado' }]; return { conversaId: 'caso' }; });
+    await enviar({ event_type: 'message_received', data: { id: 'pt1', from: '351912345678@c.us', body: 'Olá' } });
+    expect(mocks.abrir).toHaveBeenCalledWith(expect.anything(), 'dona', '351912345678', undefined, undefined, true);
+    expect(mocks.ana).toHaveBeenCalledWith(expect.anything(), 'caso', 'ultramsg:351912345678:pt1', expect.anything());
   });
 });
 

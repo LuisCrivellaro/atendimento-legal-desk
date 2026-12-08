@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -128,3 +128,23 @@ O endereço `/mcp` deixa um assistente de fora (ChatGPT, Claude e outros) ler no
 login de quem autorizou. Desde a A33, só a advogada sênior e o admin conseguem usar as ferramentas; as outras contas
 recebem a recusa. Não se sabe se alguém usa isso hoje. Se a Dra. decidir desligar de vez, basta criar o segredo
 `MANAGER_MCP_DESLIGADO` com o valor `1` nos segredos do Lovable Cloud. Nenhum código precisa ser publicado para isso.
+
+### A32. Webhook do WhatsApp
+O que mudou no código (sem mudança no banco):
+- todo evento do UltraMsg precisa trazer a instância certa. Se depois da publicação as mensagens pararem de chegar
+  e o registro mostrar `webhookRecusado`, crie o segredo `ULTRAMSG_INSTANCIA_OPCIONAL` com o valor `1` no Lovable
+  Cloud: volta ao comportamento anterior sem publicar código;
+- número estrangeiro só é reconhecido com todos os dígitos iguais;
+- contato novo acima de 30 na última hora ou de 150 no dia abre a conversa com a equipe, em modo Humano e com aviso,
+  e a Anne não responde. Os limites mudam com os segredos `ANNE_LIMITE_CONTATOS_HORA` e `ANNE_LIMITE_CONTATOS_DIA`.
+
+Troca do segredo do webhook (fazer num horário calmo, longe das 09h e das 16h):
+1. Gere um texto aleatório novo, com pelo menos 32 caracteres.
+2. No Lovable Cloud, troque o valor do segredo `ULTRAMSG_WEBHOOK_SECRET` pelo novo.
+3. No painel do UltraMsg, troque o endereço do webhook para o mesmo endereço com `?s=` seguido do valor novo.
+4. Mande uma mensagem de teste ao WhatsApp do escritório e confira se ela aparece no Atendimento.
+O segredo nunca é colado no chat nem em documento.
+
+Teto diário de envios: não foi criado um contador próprio. O que limita os envios automáticos hoje é o limite de
+contatos novos, o orçamento diário de IA (1.500 chamadas) e o número de consultas do dia. Um contador próprio pede
+uma tabela nova; fica para decisão se a Dra. quiser.

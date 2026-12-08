@@ -51,7 +51,7 @@ describe('webhook: áudio recebido do cliente', () => {
   let conversa: any;
   let upload: ReturnType<typeof vi.fn>;
   const post = (Route as unknown as { server: { handlers: { POST: (a: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-  const pedido = (corpo: object) => new Request('http://localhost/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'voz-1', from: `${TELEFONE}@c.us`, ...corpo } }) });
+  const pedido = (corpo: object) => new Request('http://localhost/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'inst', event_type: 'message_received', data: { id: 'voz-1', from: `${TELEFONE}@c.us`, ...corpo } }) });
   beforeEach(() => {
     vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'segredo'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'inst'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     conversa = { mensagens: [], timeline: [] };

@@ -21,7 +21,7 @@ import { PREFIXO_AVISO_AUDIO } from '@/lib/atendimento/audio-anne';
 
 const TELEFONE = '5511999600306';
 const post = (Route as unknown as { server: { handlers: { POST: (a: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-const pedido = (id: string, corpo: object) => new Request('http://localhost/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id, from: `${TELEFONE}@c.us`, ...corpo } }) });
+const pedido = (id: string, corpo: object) => new Request('http://localhost/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'inst', event_type: 'message_received', data: { id, from: `${TELEFONE}@c.us`, ...corpo } }) });
 
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 

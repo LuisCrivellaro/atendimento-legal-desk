@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Mensagem } from '@/lib/mock-data';
 import { mascararContato } from '@/lib/atendimento/canal-envio';
 import { classificarEntrada } from '@/lib/atendimento/intake-rules';
-import { chaveTelefone } from '@/lib/atendimento/telefone';
+import { mesmoNumeroWhatsApp } from '@/lib/atendimento/telefone';
 import { numeroWhatsApp } from '@/lib/atendimento/canais/ultramsg';
 import { horarioDaRespostaNumerica, textoEscolhaHorario } from '@/lib/atendimento/botoes-horario';
 import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendance';
@@ -153,6 +153,14 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         if (!parsed.success) return Response.json({ ok: true, ignorado: true });
         const { event_type, instanceId, data } = parsed.data;
         const instancia = (process.env['ULTRAMSG_INSTANCE_ID'] ?? '').replace(/^instance/, '');
+        // A instância do UltraMsg é obrigatória (A32, 08/12/2026): antes, um evento sem `instanceId` passava só com o
+        // segredo da URL. `ULTRAMSG_INSTANCIA_OPCIONAL=1` volta ao comportamento anterior sem publicar código, caso o
+        // UltraMsg mande algum evento sem ela; a recusa fica no registro de auditoria para isso ser notado.
+        if (instanceId === undefined && !['1', 'true'].includes(process.env['ULTRAMSG_INSTANCIA_OPCIONAL'] ?? '')) {
+          const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+          await supabaseAdmin.rpc('registrar_audit_log', { p_ator: 'canal', p_perfil: 'whatsapp', p_acao: 'webhookRecusado', p_resumo: `Evento ${event_type} sem a instância do UltraMsg: recusado`, p_status: 'bloqueado' });
+          return new Response('Unauthorized', { status: 401 });
+        }
         if (instanceId !== undefined && String(instanceId).replace(/^instance/, '') !== instancia) return new Response('Unauthorized', { status: 401 });
         if (destinoIgnoradoWhatsApp(data.from) || (data.to && destinoIgnoradoWhatsApp(data.to))) return Response.json({ ok: true, ignorado: true });
         // Mensagem criada no próprio número do escritório (celular ou envio do sistema): só serve para pausar a Ana.
@@ -176,7 +184,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           if (fim.length < 8) return undefined;
           const lista = await supabaseAdmin.from('atendimento_contatos_teste').select('id,conversa_id,contato_externo,status').eq('canal', 'ultramsg').like('contato_externo', `%${fim}`);
           if (lista.error) throw new Error('Não foi possível verificar os contatos e bloqueios.');
-          return (lista.data ?? []).find(c => chaveTelefone(c.contato_externo) === chaveTelefone(numero));
+          // Estrangeiro só com o número completo igual (A32): a chave de 8 finais juntava números diferentes de fora.
+          return (lista.data ?? []).find(c => mesmoNumeroWhatsApp(c.contato_externo, numero));
         };
         // Leituras independentes em paralelo (antes: uma depois da outra, antes de gravar a mensagem). Só leituras:
         // nada é gravado se o canal estiver desligado ou o número não for atendido.
@@ -217,7 +226,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // Advogado responsável pelo relatório: nunca vira conversa de cliente nem recebe resposta da Anne, e o eco do
         // relatório enviado a ele não entra em conversa nenhuma. Antes, quando ele respondia um relatório, abria-se uma
         // "conversa de cliente" com o número dele e a trava de segurança bloqueava todos os relatórios seguintes.
-        if ((await pResponsaveis).some(n => chaveTelefone(n) === chaveTelefone(numero))) {
+        if ((await pResponsaveis).some(n => mesmoNumeroWhatsApp(n, numero))) {
           if (!manual) await auditar('mensagemRecebida', 'Mensagem do advogado responsável pelo relatório: não entra no Atendimento', 'bloqueado');
           return Response.json({ ok: true, ignorado: true, responsavel: true });
         }
@@ -245,7 +254,10 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
 
         // Celular próprio do escritório: com a entrada aberta, quem escrever ganha conversa; bloqueados nunca.
         const decisao = decidirEntradaWhatsApp(contato, !!dona.ownerId);
+        // Contato novo acima do limite por hora ou por dia (A32): a conversa abre, mas fica com a equipe, sem a Anne.
+        let excesso: import('@/lib/atendimento/limites-whatsapp.server').ExcessoContatos | null = null;
         if (decisao === 'criar' || decisao === 'liberar') {
+          if (decisao === 'criar') excesso = await (await import('@/lib/atendimento/limites-whatsapp.server')).excessoContatosNovos(supabaseAdmin);
           try {
             await abrirConversaWhatsApp(supabaseAdmin, dona.ownerId ?? '', numero, data.pushname, contato, !!dona.ownerId);
             await auditar('novoContatoWhatsApp', `Nova conversa aberta · ${mascararContato(numero)}`, 'sucesso');
@@ -256,6 +268,16 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           try { contato = await lerContatos(); } catch {
             await auditar('mensagemRecebida', 'Não foi possível conferir o vínculo do contato', 'erro');
             return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });
+          }
+          if (excesso && contato?.status === 'liberado' && contato.conversa_id) {
+            const e = excesso, conversaNova = contato.conversa_id, agoraLimite = new Date();
+            try {
+              const [{ atualizarConversa }, { aplicarModo }, { registrarAviso }, { textoAvisoLimite }] = await Promise.all([
+                import('@/lib/atendimento/ana.server'), import('@/lib/atendimento/secretaria/modos'), import('@/lib/atendimento/avisos-equipe'), import('@/lib/atendimento/limites-whatsapp.server'),
+              ]);
+              await atualizarConversa(supabaseAdmin, conversaNova, c => registrarAviso(aplicarModo(c, 'humano', { tipo: 'sistema', autor: 'limite de contatos novos' }, agoraLimite, 'limite de contatos novos'), { id: `limite-contatos:${conversaNova}`, tipo: 'triagem', prioridade: true, criadoEm: agoraLimite.toISOString(), texto: textoAvisoLimite(e) }));
+            } catch { /* A mensagem desta vez fica sem a Anne do mesmo jeito (abaixo); o registro mostra o motivo. */ }
+            await auditar('limiteContatosNovos', `Contato novo acima do limite (${e.total}/${e.limite} por ${e.periodo}) · ${mascararContato(numero)} · com a equipe`, 'bloqueado');
           }
         }
         if (!contato || contato.status !== 'liberado' || !contato.conversa_id) {
@@ -398,7 +420,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
             await auditar('analisarDocumento', 'Original preservado; análise pendente', 'erro');
           }
         }
-        await anneDoTurno(nova.id, false);
+        if (!excesso) await anneDoTurno(nova.id, false);
         console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'concluida', tipo, gravacaoMs: tGravada - t0, posGravacaoMs: Date.now() - tGravada }));
         return Response.json({ ok: true });
       },

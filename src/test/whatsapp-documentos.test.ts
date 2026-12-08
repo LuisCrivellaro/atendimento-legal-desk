@@ -25,7 +25,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
     mocks.analisar.mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]), { headers: { 'content-type': 'image/png' } })));
     const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-    const request = () => new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'arquivo-1', from: '5511999600306@c.us', type: 'image', media: 'https://example.test/rg.png', filename: 'rg.png' } }) });
+    const request = () => new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'test-instance', event_type: 'message_received', data: { id: 'arquivo-1', from: '5511999600306@c.us', type: 'image', media: 'https://example.test/rg.png', filename: 'rg.png' } }) });
     expect((await post({ request: request() })).status).toBe(200);
     expect(conversa.mensagens[0]?.path).toMatch(/^owner\/caso\//);
     expect(mocks.analisar).toHaveBeenCalledWith(mocks.db, 'caso', 'owner', 'ultramsg:5511999600306:arquivo-1');
@@ -49,7 +49,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
     mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { conversa = fn(conversa); return conversa; });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0x4d,0x5a,1,2,3]), { headers: { 'content-type': 'application/octet-stream' } })));
     const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'arquivo-2', from: '5511999600306@c.us', type: 'document', media: 'https://example.test/setup.exe', filename: 'setup.exe' } }) });
+    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'test-instance', event_type: 'message_received', data: { id: 'arquivo-2', from: '5511999600306@c.us', type: 'document', media: 'https://example.test/setup.exe', filename: 'setup.exe' } }) });
     expect((await post({ request })).status).toBe(200);
     expect(conversa.mensagens[0]?.path).toBeUndefined();
     expect(conversa.mensagens[0]?.erroArquivo).toMatch(/programa de computador, não guardado por segurança/);
@@ -74,7 +74,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
     mocks.analisar.mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(arquivo.bytes as unknown as BodyInit, { headers: { 'content-type': arquivo.contentType } })));
     const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event_type: 'message_received', data: { id: 'arquivo-3', from: '5511999600306@c.us', type: arquivo.tipo ?? 'document', media: 'https://example.test/arquivo', ...(arquivo.nome ? { filename: arquivo.nome } : {}) } }) });
+    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'test-instance', event_type: 'message_received', data: { id: 'arquivo-3', from: '5511999600306@c.us', type: arquivo.tipo ?? 'document', media: 'https://example.test/arquivo', ...(arquivo.nome ? { filename: arquivo.nome } : {}) } }) });
     expect((await post({ request })).status).toBe(200);
     return { m: conversa.mensagens[0], upload };
   }
