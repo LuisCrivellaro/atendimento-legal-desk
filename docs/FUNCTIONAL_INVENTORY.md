@@ -418,7 +418,7 @@ com o motivo à vista.
 | Configurações → Conexão n8n | ✅ mesma tabela; o resumo diz que nenhuma ação usa o n8n |
 | Integrações → Acesso aos serviços: cartão do UltraMsg | ⚠️ sem "Verificar acesso" (sempre respondia erro); nota aponta a linha "WhatsApp (UltraMsg)" da Visão geral. "Importar conversas do WhatsApp" não mudou |
 | Canal e Agente: opção "Desligado (demonstração)" | ✅ mesma opção, agora "Desligado (nada é enviado)" |
-| ProJuris (Contencioso): "Automática: pendente de Inngest" | ✅ diz o que roda: até 3 processos a cada 30 min pelo monitor de 5 min |
+| ProJuris (Contencioso): "Automática: pendente de Inngest" | ✅ diz o que roda: até 10 processos a cada 10 min pelo monitor de 5 min (ritmo da A21; antes, 3 a cada 30 min) |
 | Biblioteca: "No sistema" de T04, T11.2, T12.2 e T12.3 | ✅ descreve a rotina que existe (monitor de 5 min); o texto oficial das mensagens não mudou |
 
 ## Fora do alcance do redesenho (não muda)

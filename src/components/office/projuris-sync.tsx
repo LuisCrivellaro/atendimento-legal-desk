@@ -62,7 +62,7 @@ export function ProjurisSync() {
             <div key={k} className="indicador"><dt className="indicador-rotulo order-2">{k}</dt><dd className={`indicador-valor ${k === 'Processos com falha' && Number(v) > 0 ? 'text-destructive' : ''}`}>{v}</dd></div>
           ))}
         </dl>
-        <p className="mt-3 text-2xs text-muted-foreground">Cadastro: {d.ultima ? dataHoraCurta(d.ultima) : 'ainda não sincronizado'} · {pendentes} {pendentes === 1 ? 'processo aguarda' : 'processos aguardam'} primeira sincronização · Automática: até 3 processos de clientes vinculados a cada 30 min, pelo monitor de 5 min (primeiro os com audiência ou perícia marcada)</p>
+        <p className="mt-3 text-2xs text-muted-foreground">Cadastro: {d.ultima ? dataHoraCurta(d.ultima) : 'ainda não sincronizado'} · {pendentes} {pendentes === 1 ? 'processo aguarda' : 'processos aguardam'} primeira sincronização · Automática: até 10 processos de clientes vinculados a cada 10 min, pelo monitor de 5 min (primeiro os com audiência ou perícia mais próxima)</p>
         {!!d.processos.length && (
           <details className="group mt-3">
             <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden="true" className="size-4 transition-transform duration-150 group-open:rotate-90"/>Processos e histórico de sincronização</summary>
