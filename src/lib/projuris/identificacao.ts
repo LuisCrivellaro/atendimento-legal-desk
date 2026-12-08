@@ -1,6 +1,6 @@
 // Identificação pelo telefone do canal: só conta o telefone marcado como principal no ProJuris.
 // Duplicidade nunca escolhe uma pessoa: o servidor registra o motivo e passa para a equipe.
-import { chaveTelefone, mesmoTelefoneEstrito, telefoneIdentificavel, telefoneProvavel } from './telefone';
+import { chaveIdentificacao, mesmoTelefoneEstrito, telefoneIdentificavel, telefoneProvavel } from './telefone';
 
 export interface TelefonePessoa { numero: string; principal: boolean }
 export interface PessoaComTelefones { codigo: number; nome: string; telefones: TelefonePessoa[] }
@@ -11,12 +11,15 @@ export type Identificacao =
   | { tipo: 'unico'; pessoa: { codigo: number; nome: string } }
   | { tipo: 'duplicado'; codigos: number[] };
 
-/** Índice telefone principal → códigos de pessoa. Fica só no servidor; nunca vai ao navegador. */
+/**
+ * Índice telefone principal → códigos de pessoa. Fica só no servidor; nunca vai ao navegador. Desde 08/12/2026 o
+ * número estrangeiro com DDI também entra (chave "+DDI…", só igual ao mesmo número completo).
+ */
 export function indiceTelefonesPrincipais(pessoas: PessoaComTelefones[]): Map<string, number[]> {
   const indice = new Map<string, number[]>();
   for (const p of pessoas) {
     for (const t of p.telefones) {
-      const chave = t.principal ? chaveTelefone(t.numero) : undefined;
+      const chave = t.principal ? chaveIdentificacao(t.numero) : undefined;
       if (!chave) continue;
       const codigos = indice.get(chave) ?? [];
       if (!codigos.includes(p.codigo)) codigos.push(p.codigo);
@@ -26,12 +29,21 @@ export function indiceTelefonesPrincipais(pessoas: PessoaComTelefones[]): Map<st
   return indice;
 }
 
-/** Decide a identificação a partir das pessoas candidatas (já consultadas no ProJuris). */
+/**
+ * Decide a identificação a partir das pessoas candidatas (já consultadas no ProJuris). Número estrangeiro com DDI
+ * (08/12/2026) é procurado pelo número completo; ausente, é "nao_encontrado" como o brasileiro. Antes ele era sempre
+ * "telefone_invalido", e o cliente novo do exterior ficava com a equipe em vez de receber a saudação com horários.
+ * Exceção: número estrangeiro que só coincide com um cadastro sem DDI ("912 345 678") continua sem identificação
+ * segura ("telefone_invalido"): pode ser cliente da casa, e a equipe confere.
+ */
 export function identificarPorTelefone(telefone: string, pessoas: PessoaComTelefones[]): Identificacao {
-  const chave = chaveTelefone(telefone);
+  const chave = chaveIdentificacao(telefone);
   if (!chave) return { tipo: 'telefone_invalido' };
   const codigos = indiceTelefonesPrincipais(pessoas).get(chave) ?? [];
-  if (!codigos.length) return { tipo: 'nao_encontrado' };
+  if (!codigos.length) {
+    if (chave.startsWith('+') && pessoas.some(p => p.telefones.some(t => t.principal && telefoneProvavel(telefone, t.numero)))) return { tipo: 'telefone_invalido' };
+    return { tipo: 'nao_encontrado' };
+  }
   if (codigos.length > 1) return { tipo: 'duplicado', codigos: [...codigos].sort((a, b) => a - b) };
   const pessoa = pessoas.find(p => p.codigo === codigos[0]);
   return pessoa ? { tipo: 'unico', pessoa: { codigo: pessoa.codigo, nome: pessoa.nome } } : { tipo: 'nao_encontrado' };

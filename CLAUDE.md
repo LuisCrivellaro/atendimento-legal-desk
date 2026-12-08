@@ -338,6 +338,24 @@ técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
 - Status em 08/12/2026: testado localmente (suíte, tipos, build e demonstração) e enviado à `main` do GitHub
   (publicação, a pedido da Dra.); não testado com o WhatsApp nem o armazenamento reais (conferência no fim do registro).
 
+## Atendimento inicial determinístico da Anne (08/12/2026)
+
+Caso real: "Olá Dra. Carolina, gostaria de agendar uma consulta gratuita." recebeu "Sua solicitação fica com a equipe
+responsável pelo atendimento, que responde por aqui." (número de Portugal, que a identificação tratava como inválido) e
+a mensagem seguinte ficou sem resposta. Registro em `docs/ANNE_ATENDIMENTO_INICIAL_2026-12-08.md`; regras técnicas no
+fim de `src/lib/atendimento/AGENTS.md` e de `src/lib/projuris/AGENTS.md`. Valem daqui em diante:
+- Primeiro contato de cliente novo é decidido pelo servidor (`atendimento-inicial.ts`), antes do modelo e da pausa da
+  IA: a agenda é lida e sai a mensagem institucional com 2 horários reais (`primeiraMensagemAna`), sem modelo. Sem
+  leitura ou sem horário, sai o encaminhamento aprovado e a conversa vai de fato para a equipe.
+- Número estrangeiro sem cadastro é cliente novo; o mesmo número completo cadastrado identifica; número só provável
+  continua com a equipe.
+- Quem pede consulta nunca recebe "Sua solicitação fica com a equipe responsável…", "Quer que eu consulte a agenda?",
+  "Gostaria de agendar uma consulta?", "Aguarde o retorno da equipe" nem "Como posso te ajudar?"; recusa das opções
+  relê a agenda.
+- Status em 08/12/2026: testado localmente (suíte completa, tipos e build), commit na `main`, **não publicado**; não
+  testado com o WhatsApp nem o ProJuris reais; a conversa real do cliente segue com a equipe; cinco decisões da Dra. no
+  fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

@@ -104,3 +104,23 @@ export function telefoneIdentificavel(valor: string | null | undefined): boolean
   const f = formaTelefone(valor);
   return !!f && f.tipo !== 'sem_ddi';
 }
+
+/**
+ * Chave para reconhecer o contato pelo telefone (08/12/2026). Brasileiro: a chave de sempre (`chaveTelefone`, DDD + 8
+ * dígitos). Estrangeiro com DDI: "+" e todos os dígitos ("+351914823654"), que nunca coincide com uma chave brasileira;
+ * só casa com o mesmo número completo. Número estrangeiro sem DDI não tem chave.
+ * Antes só o Brasil tinha chave: o cliente de Portugal que pediu "consulta gratuita" virou "telefone inválido", a
+ * conversa caiu em "vínculo em conferência" e ele recebeu "Sua solicitação fica com a equipe responsável…" no lugar da
+ * saudação com horários (registro em docs/ANNE_ATENDIMENTO_INICIAL_2026-12-08.md).
+ */
+export function chaveIdentificacao(valor: string | null | undefined): string | undefined {
+  const f = formaTelefone(valor);
+  if (!f || f.tipo === 'sem_ddi') return undefined;
+  return f.tipo === 'br' ? chaveTelefone(f.digitos) : `+${f.digitos}`;
+}
+
+/** Mesmo contato pela chave de identificação (brasileiro pela chave de sempre; estrangeiro pelo número completo). */
+export function mesmoContatoTelefone(a: string | null | undefined, b: string | null | undefined): boolean {
+  const ca = chaveIdentificacao(a);
+  return Boolean(ca) && ca === chaveIdentificacao(b);
+}

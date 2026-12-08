@@ -31,8 +31,16 @@ const NARRACAO = [
   /\b(?:vou|irei|vamos|iremos|deixa eu|deixe-me|deixa-me|preciso|estou|estamos)\s+(?:(?:so|dar uma|rapidinho)\s+)?(?:verificar|verificando|confirmar|confirmando|consultar|consultando|checar|checando|conferir|conferindo|olhar|olhando|ver|vendo|buscar|buscando|levantar|levantando)\b/,
   /\baguard[ea]\b|\b(?:um|so um)\s+(?:instante|momento|minutinho)\b/,
 ];
-/** Pedido de licença para consultar ("Posso verificar os horários?"): no cliente novo, os horários já vêm na resposta. */
-const LICENCA = /\bposso\s+(?:verificar|consultar|ver|checar|olhar|conferir)\b/;
+/**
+ * Pedido de licença para consultar ("Posso verificar os horários?", "Gostaria que eu verificasse os horários
+ * disponíveis?", "Quer que eu consulte a agenda?") ou pergunta se quer agendar ("Gostaria de agendar uma consulta?"): no
+ * cliente novo, os horários já vêm na resposta (frases proibidas pela equipe em 08/12/2026).
+ */
+const LICENCA = /\bposso\s+(?:verificar|consultar|ver|checar|olhar|conferir)\b|\b(?:gostaria|quer|queria|deseja)\s+que\s+eu\s+(?:verifi|consult|vej|vis|chec|olh|confir|busqu|procur|levant)\w*|\b(?:gostaria|quer|queria|deseja)\s+(?:de\s+)?(?:agendar|marcar)\b/;
+/** Espera sem horário para o cliente novo ("Aguarde o retorno da equipe"), com ou sem assunto de agenda na frase. */
+const ESPERA = /\baguard[ea]\s+(?:o\s+|a\s+|um\s+)?(?:retorno|contato|resposta)\b/;
+/** Pergunta aberta ("Como posso te ajudar?") a cliente novo que já pediu consulta ou atendimento neste turno. */
+const COMO_AJUDAR = /\bcomo\s+(?:eu\s+)?(?:posso|poderia|podemos)\s+(?:te\s+|lhe\s+)?ajud/;
 /** Pergunta pelo horário preferido ("Qual horário seria melhor para você?"). */
 const PERGUNTA_HORARIO = /\b(?:qual|quais|que)\s+(?:o\s+|a\s+)?(?:melhor\s+)?(?:dias?|datas?|horarios?|horas|periodos?)\b[^?]*\?|\bquando\s+(?:voce\s+)?(?:pode|prefere|fica melhor|seria melhor|consegue)\b[^?]*\?/;
 
@@ -40,8 +48,10 @@ function frases(texto: string): string[] {
   return texto.split(/(?<!\b(?:Dra|Dr|Sra|Sr)\.)(?<=[.!?])\s+|\n/).map(f => f.trim()).filter(Boolean);
 }
 
-function fraseViolacao(frase: string, lead: boolean): ViolacaoOferta | undefined {
+function fraseViolacao(frase: string, lead: boolean, pedido: boolean): ViolacaoOferta | undefined {
   const t = fold(frase);
+  if (lead && ESPERA.test(t)) return 'promessa_retorno';
+  if (lead && pedido && COMO_AJUDAR.test(t)) return 'consulta_narrada';
   // Só frases sobre agenda, horário, disponibilidade ou a Dra.: "Vou consultar as informações do seu processo e te
   // retorno" é do fluxo de processo (com a fila do Fernando) e não entra aqui.
   if (!ASSUNTO_AGENDA.test(t)) return undefined;
@@ -55,14 +65,16 @@ function fraseViolacao(frase: string, lead: boolean): ViolacaoOferta | undefined
  * te retorno por aqui", "Assim que tiver os horários, aviso você"), consulta da agenda narrada sem oferecer horário
  * ("Vou consultar a agenda", "Aguarde enquanto verifico a disponibilidade", "Vou verificar com a Dra. Carolina") ou
  * pergunta pelo horário preferido sem opções na mensagem nem oferta aberta ("Qual horário seria melhor para você?").
- * `lead`: conversa de cliente novo (aí "Posso verificar os horários?" também conta, porque os horários já vêm juntos).
+ * `lead`: conversa de cliente novo (aí "Posso verificar os horários?", "Quer que eu consulte a agenda?", "Gostaria de
+ * agendar uma consulta?" e "Aguarde o retorno da equipe" também contam, porque os horários já vêm juntos).
+ * `pedido`: o cliente pediu consulta ou atendimento neste turno (aí "Como posso te ajudar?" também conta).
  */
-export function violacaoOfertaAna(texto: string, ctx: { lead: boolean; opcoesAbertas: number }): ViolacaoOferta | undefined {
+export function violacaoOfertaAna(texto: string, ctx: { lead: boolean; opcoesAbertas: number; pedido?: boolean }): ViolacaoOferta | undefined {
   if (!texto.trim()) return undefined;
   const comHorario = horariosCitadosAna(texto).length > 0;
   let achada: ViolacaoOferta | undefined;
   for (const f of frases(texto)) {
-    const v = fraseViolacao(f, ctx.lead);
+    const v = fraseViolacao(f, ctx.lead, !!ctx.pedido);
     if (v === 'promessa_retorno') return v;
     if (v && !comHorario) achada ??= v;
   }
@@ -75,8 +87,8 @@ export function violacaoOfertaAna(texto: string, ctx: { lead: boolean; opcoesAbe
  * O texto sem as frases que prometem retorno, narram a consulta da agenda ou perguntam o horário sem opções. O que
  * sobra (ex.: "Claro! Nossa consulta inicial com a Dra. Carolina é online e gratuita.") vai antes dos horários reais.
  */
-export function semPromessaAgendaAna(texto: string, lead: boolean): string {
-  return frases(texto).filter(f => !fraseViolacao(f, lead) && !PERGUNTA_HORARIO.test(fold(f))).join('\n').trim();
+export function semPromessaAgendaAna(texto: string, lead: boolean, pedido = false): string {
+  return frases(texto).filter(f => !fraseViolacao(f, lead, pedido) && !PERGUNTA_HORARIO.test(fold(f))).join('\n').trim();
 }
 
 /** Junta o que sobrou da resposta com a oferta (ou com o encaminhamento), separados por uma linha em branco. */

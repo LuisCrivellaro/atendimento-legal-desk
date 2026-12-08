@@ -178,9 +178,11 @@ describe('matriz: nenhum estado, mensagem ou resposta do modelo leva a pergunta 
     expect(protegerRelacionamentoAna(comercial, rel, msg('m', 'cliente', 'Quero entrar com um pedido de divórcio'), 'Automática', false).mensagem).toBe(CONVITE_ATENDIMENTO_ANA);
     expect(protegerRelacionamentoAna(comercial, rel, msg('m', 'cliente', 'Aconteceu outra coisa'), 'Automática', false).mensagem).toBe(ACOMPANHAMENTO_ANA);
   });
+  // 08/12/2026: pedido de consulta nunca recebe "Sua solicitação fica com a equipe responsável…"; quando precisa ir para
+  // a equipe, vai com o encaminhamento aprovado em 07/12/2026.
   it('vínculo em conferência com nova demanda vai para a equipe, sem perguntar nada ao cliente', () => {
     const r = protegerRelacionamentoAna(resultado('Posso verificar horários?', 'agendamento'), ESTADOS[4]![1], msg('m', 'cliente', 'quero marcar uma consulta'), 'Automática', false);
-    expect(r.encaminhar_humano).toBe(true); expect(r.mensagem).toBe('Sua solicitação fica com a equipe responsável pelo atendimento, que responde por aqui.');
+    expect(r.encaminhar_humano).toBe(true); expect(r.mensagem).toBe('Seu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui.');
   });
   it('vários atendimentos: material pergunta só qual dos atendimentos (sem triagem)', () => {
     const r = protegerRelacionamentoAna(resultado('Recebi.'), ESTADOS[1]![1], msg('m', 'cliente', '', { arquivo: 'foto.jpg', tipo: 'imagem' }), 'Automática', false);

@@ -85,7 +85,9 @@ describe('reserva WhatsApp com telefone do canal', () => {
       mocks.ocupados.mockResolvedValue([{start:inicio,end:'2026-10-26T12:30:00.000Z'}]);
       mocks.enviar.mockResolvedValue({ simulado: false, idExterno: 'envio-teste' });
       await processarAna(db as unknown as SupabaseClient<Database>, 'caso-teste', messageId, new Request('http://localhost:8080'));
-      expect(mocks.gerar.mock.calls[0]?.[1].telefone_informado).toBe('5511999600306');
+      // 08/12/2026: o primeiro contato de cliente novo é resposta do servidor (atendimento inicial), sem modelo.
+      if(cenario==='inicio'){expect(mocks.gerar).not.toHaveBeenCalled();expect(saved.agenteAna?.telefone).toBe('5511999600306');}
+      else expect(mocks.gerar.mock.calls[0]?.[1].telefone_informado).toBe('5511999600306');
       if(cenario==='reservar') {expect(mocks.reservar).toHaveBeenCalledWith('caso-teste', inicio, expect.any(Date), { nome: 'Maria Teste', telefone: '5511999600306', tipo: 'novo' }, { revalidar: expect.any(Function) });expect(saved.consultaAgendada).toBe(inicio);}
       if(cenario==='perguntar'){expect(mocks.reservar).not.toHaveBeenCalled();expect(mocks.cancelar).not.toHaveBeenCalled();expect(saved.consultaAgendada).toBe(anterior.inicio);}
       if(cenario==='cancelar'){expect(mocks.cancelar).not.toHaveBeenCalled();expect(saved.consultaAgendada).toBe(anterior.inicio);expect(saved.agenteAna?.confirmacaoCancelamento?.eventoId).toBe(anterior.id);}

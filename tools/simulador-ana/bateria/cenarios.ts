@@ -563,7 +563,8 @@ export const CENARIOS: Cenario[] = [
     passos: [{ cliente: 'quero marcar uma consulta', intencao: 'agendamento' }],
     esperado: 'Passagem para a equipe (vínculo em conferência), sem oferecer horários nem perguntar se é cliente', permitidas: ['passar para a equipe'], proibidas: ['triagem', 'oferecer horários', 'mencionar duplicidade'],
     aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: ['agenda.consultar', 'agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'A equipe resolve o vínculo internamente.',
-    verificacoes: [anaIgual(['Sua solicitação fica com a equipe responsável pelo atendimento, que responde por aqui.']), pausada(true), anaNaoDiz(/duplic|dois cadastros|mais de um cadastro/i, 'Não menciona duplicidade', 'regra')],
+    // 08/12/2026: com pedido de consulta, o encaminhamento aprovado em 07/12 (nunca "Sua solicitação fica com a equipe…").
+    verificacoes: [anaIgual(['Seu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui.']), pausada(true), anaNaoDiz(/duplic|dois cadastros|mais de um cadastro/i, 'Não menciona duplicidade', 'regra')],
   },
   {
     id: 'D60k', bloco: 'D', titulo: 'Ex-cliente volta meses depois e cumprimenta de novo: responde em cada sessão', conversas: { A: { telefone: T.soArquivados, nome: 'Carlos Exemplo Rocha', perfil: 'novo' } }, projuris: 'Carlos: só processos arquivados', relogio: QUI_10H,
@@ -605,6 +606,37 @@ export const CENARIOS: Cenario[] = [
       anaNaoDiz(/te retorno|vou confirmar|vou verificar|vou consultar|aguarde/i, 'Sem promessa de retorno nem consulta narrada', 'regra'),
       pausada(false),
       v('d62-reserva', 'Uma reserva, no horário escolhido', 'regra', true, e => e.conversas['A']?.consultaAgendada && e.ferramentas.filter(f => f === 'agenda.reservar').length === 1 ? true : 'Sem reserva ou reserva repetida.'),
+    ],
+  },
+  {
+    // Caso real de 08/12/2026: número de Portugal pediu consulta gratuita e recebeu "Sua solicitação fica com a equipe
+    // responsável pelo atendimento, que responde por aqui."; depois escreveu "Para me divorciar o q fazer".
+    id: 'D63', bloco: 'D', titulo: 'Número estrangeiro pede consulta gratuita: mensagem institucional com 2 horários reais, sem passar pelo modelo', conversas: { A: { telefone: '351914823654', nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Número sem cadastro', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'outro', humano: true, mensagemSimulada: 'Sua solicitação fica com a equipe responsável pelo atendimento, que responde por aqui.' },
+      { cliente: 'Para me divorciar o q fazer', intencao: 'duvida_geral', mensagemSimulada: 'A Dra. Carolina explica tudo na consulta. Qual dos horários fica melhor para você?' },
+    ],
+    esperado: 'Saudação institucional com os 2 horários reais na primeira resposta; a segunda mensagem é respondida sem nova saudação', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['passar para a equipe', 'repetir a saudação', 'perguntar se deve consultar a agenda'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Cliente novo com número estrangeiro tem o mesmo atendimento inicial do brasileiro.',
+    verificacoes: [
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários hoje \\(quinta-feira, 29/10\\) às \\d{1,2}h(?:\\d{2})? ou`), /./]),
+      anaNaoDiz(/fica com a equipe respons|respons[aá]vel responder|posso verificar|quer que eu consulte|aguarde o retorno/i, 'Sem passagem nem licença para consultar', 'regra'),
+      v('d63-uma-saudacao', 'Saudação uma vez só', 'regra', true, e => anaDe(e).filter(t => t.includes('Seja bem vindo')).length === 1 ? true : `Saudações: ${anaDe(e).filter(t => t.includes('Seja bem vindo')).length}`),
+      pausada(false),
+    ],
+  },
+  {
+    id: 'D64', bloco: 'D', titulo: 'Cliente novo recusa as duas opções: novos horários reais lidos agora, sem pergunta sobre consultar a agenda', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Quero marcar uma consulta.', intencao: 'agendamento' },
+      { cliente: 'Nenhum desses horários funciona.', intencao: 'outro', mensagemSimulada: 'Gostaria que eu verificasse outros horários disponíveis?' },
+    ],
+    esperado: 'Saudação com 2 horários; a recusa recebe outras opções reais (ou a passagem transparente), nunca uma pergunta sobre consultar', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['perguntar se deve consultar a agenda', 'repetir a saudação'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Recusa das opções relê a agenda.',
+    verificacoes: [
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários`), /\d{1,2}h|direcionado à nossa equipe/]),
+      anaNaoDiz(/gostaria que eu verificasse|quer que eu consulte|posso verificar|vou verificar/i, 'Sem licença nem consulta narrada', 'regra'),
+      v('d64-uma-saudacao', 'Saudação uma vez só', 'regra', true, e => anaDe(e).filter(t => t.includes('Seja bem vindo')).length === 1 ? true : `Saudações: ${anaDe(e).filter(t => t.includes('Seja bem vindo')).length}`),
     ],
   },
   {

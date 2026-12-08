@@ -105,7 +105,12 @@ export function listaHorariosAna(slots:string[],_now=new Date(),_repetida=false)
   return `Tenho estes horários livres na agenda:\n${linhas.map((l,i)=>`${i+1}. ${l}`).join('\n')}\nPara escolher um horário, responda com o número da opção desejada.`;
 }
 export function frustracaoHorariosAna(texto:string){return /(?:mesmos?\s+horarios?|de novo esses|esses.{0,15}nao servem|nao.{0,15}servem esses)/.test(fold(texto));}
-export function pedidoOutrasOpcoesAna(texto:string){return frustracaoHorariosAna(texto)||/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,20}serve|nao posso nesses|mais tarde|mais cedo|\b(?:a|de|pela)\s+(?:tarde|manha)\b)/.test(fold(texto));}
+/**
+ * Recusa das opções oferecidas ("Nenhum desses horários funciona", "esses não dão", "não consigo nesses", "quero outro
+ * dia"). Antes só "nenhum serve" era lido (08/12/2026: "Nenhum desses horários funciona" recebia a mesma lista).
+ */
+export function recusaOpcoesAna(texto:string){return frustracaoHorariosAna(texto)||/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,25}(?:serve|funciona|da\b|consigo|posso|encaixa|bate|fica bom|e bom|ajuda)|nao (?:posso|consigo|da|vou conseguir)\s+(?:em\s+)?(?:nesses|nesse|esses|nenhum|nenhuma|neste|nestes|nessas|nessa)|(?:esses|estes|os dois|as duas)\s+(?:horarios?\s+|opcoes\s+|dias?\s+)?(?:nao|n)\s+(?:servem|serve|funcionam|funciona|dao|da|consigo|posso|fica|ficam)|nao (?:tenho|terei) (?:como|disponibilidade) (?:nesses|nesse|em nenhum))/.test(fold(texto));}
+export function pedidoOutrasOpcoesAna(texto:string){return recusaOpcoesAna(texto)||/(?:mais tarde|mais cedo|\b(?:a|de|pela)\s+(?:tarde|manha)\b)/.test(fold(texto));}
 export function temPreferenciaAna(texto:string){return /manha|tarde|mais cedo|mais tarde|\bdia\s+\d|\d{1,2}\/\d{1,2}/.test(fold(texto))||dias.some(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(fold(texto)));}
 /** Horizonte comum à leitura da agenda e à geração (em dias corridos); datas locais, sem confundir feriados com dias úteis. */
 export function horizonteAgendaAna(now=new Date(),diasUteis=15) {

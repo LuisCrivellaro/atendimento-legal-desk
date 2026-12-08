@@ -1,12 +1,15 @@
 import type { Conversa, Mensagem } from '../mock-data';
 import type { Identificacao } from '../projuris/identificacao';
-import { mesmoTelefone } from '../projuris/telefone';
+import { mesmoContatoTelefone } from '../projuris/telefone';
 import { historicoContato } from './ana-contexto';
+import { recusaAgendamento } from './fluxo-agendamento';
 import { pedidoHumano } from './ana-scheduling';
-import type { AnaResult } from './ana-rules';
+import { TEXTO_ENCAMINHAMENTO_AGENDA_ANA, type AnaResult } from './ana-rules';
 import { pedidoNoticiaProcesso } from './consulta-processo';
 import { origemMensagem } from './secretaria/origem';
-import { ACOMPANHAMENTO_ANA, COMO_AJUDAR_ANA, COMO_AJUDAR_CONTEUDO_ANA, CONVITE_ATENDIMENTO_ANA, PEDIDO_ASSUNTO_ANA, SAUDACAO_CONTATO_ANA, demandaNovaRelatada, leituraMensagemAna, semPerguntaTriagemAna } from './ana-demanda';
+import { ACOMPANHAMENTO_ANA, COMO_AJUDAR_ANA, COMO_AJUDAR_CONTEUDO_ANA, CONVITE_ATENDIMENTO_ANA, PEDIDO_ASSUNTO_ANA, SAUDACAO_CONTATO_ANA, demandaNovaRelatada, leituraMensagemAna, pedidoConsultaAna, semPerguntaTriagemAna } from './ana-demanda';
+/** O cliente pediu agendamento ou atendimento (pelo texto dele ou pela leitura da resposta). */
+const intencaoAgendaAna = (texto: string, r: AnaResult) => pedidoConsultaAna(texto) || leituraMensagemAna(texto) === 'nova_demanda' || r.intencao === 'agendamento';
 
 /** Transient decision, not a new cadastral status or authorization to disclose legal data. */
 export interface RelacionamentoAna {
@@ -32,7 +35,9 @@ function captacaoJaIniciadaPelaAnne(historico: Mensagem[]): boolean {
     && !historico.some(m => origemMensagem(m) === 'equipe');
 }
 export function relacionamentoAna(c: Conversa, telefone: string, canal: string, identidade?: Identificacao, ativos?: number): RelacionamentoAna {
-  const ligado = mesmoTelefone(c.telefone, telefone);
+  // Número estrangeiro com DDI também liga o histórico (08/12/2026); antes só o brasileiro, e a conversa do cliente de
+  // Portugal era lida como se não tivesse histórico.
+  const ligado = mesmoContatoTelefone(c.telefone, telefone);
   const historico = ligado ? historicoContato(c, canal) : [];
   const contratacao = historico.some(m => m.de === 'escritorio' && /(?:contrato.{0,45}(?:assinad|enviad|assinatura)|(?:recebemos|recebi).{0,30}(?:seu|o) documento|trato feito)/i.test(m.texto));
   const acompanhamento = historico.some(m => m.de === 'escritorio' && /(?:acompanhamos|acompanhando|andamento registrado|seu processo.{0,25}(?:segue|esta|está))/i.test(m.texto));
@@ -82,7 +87,10 @@ export function protegerRelacionamentoAna(r: AnaResult, rel: RelacionamentoAna, 
   }
   const result = { ...r, dados_coletados: { ...r.dados_coletados } };
   if (pedidoHumano(m.texto) || result.encaminhar_humano) {
-    result.mensagem = PASSAGEM_EQUIPE;
+    // Pedido de consulta que precisa ir para a equipe (vínculo em conferência, telefone em mais de um cadastro): o
+    // encaminhamento transparente aprovado em 07/12/2026, nunca "Sua solicitação fica com a equipe responsável…"
+    // (proibido para quem pede agendamento desde 08/12/2026).
+    result.mensagem = !pedidoHumano(m.texto) && intencaoAgendaAna(m.texto, result) ? TEXTO_ENCAMINHAMENTO_AGENDA_ANA : PASSAGEM_EQUIPE;
     return result;
   }
   if (result.urgente && /risco.{0,15}vida|suic[ií]d|me matar|vai me matar|agora mesmo|neste momento/i.test(m.texto)) {
@@ -100,6 +108,13 @@ export function protegerRelacionamentoAna(r: AnaResult, rel: RelacionamentoAna, 
       : 'Obrigada pelo envio! O material está nesta conversa para a equipe conferir.',
       'Material recebido na conversa; equipe confere a vinculação ao caso, sem associação automática.', 'documento');
   }
+  // Vínculo em conferência ou cadastro anterior que pede consulta ou traz nova demanda: a equipe confirma o cadastro e
+  // o cliente recebe o encaminhamento transparente aprovado em 07/12/2026, decidido aqui, qualquer que seja o texto ou
+  // a intenção que o modelo devolveu. Antes, "Sua solicitação fica com a equipe responsável…" escrito pelo modelo saía
+  // como estava quando ele classificava a mensagem como "outro" (08/12/2026).
+  if (!conhecido && !permiteAgenda && !recusaAgendamento(m.texto) && (pedidoConsultaAna(m.texto) || leitura === 'nova_demanda')) {
+    return responder(TEXTO_ENCAMINHAMENTO_AGENDA_ANA, 'Pedido de consulta ou nova demanda de contato com vínculo em conferência: equipe confirma o cadastro antes de qualquer oferta; nada foi perguntado ao cliente.', 'outro', true);
+  }
   // Saudação não é nova demanda: cumprimentar e perguntar como ajudar, sem triagem nem nova oferta.
   if (leitura === 'saudacao') return responder(SAUDACAO_CONTATO_ANA, 'Contato conhecido cumprimentou; aguardar o assunto, sem triagem nem nova oferta.');
   if (leitura === 'outro_assunto') return responder(PEDIDO_ASSUNTO_ANA, 'Contato conhecido quer tratar de outro assunto; aguardar o relato, classificado internamente.');
@@ -112,7 +127,7 @@ export function protegerRelacionamentoAna(r: AnaResult, rel: RelacionamentoAna, 
       return responder(ACOMPANHAMENTO_ANA, 'Cliente da casa relatou acontecimento; continuar o atendimento existente, equipe responsável acompanha, sem captação.');
     }
     // Vínculo em conferência (telefone em mais de um cadastro, cadastro sem confirmação): a equipe confirma, o cliente não classifica.
-    if (leitura === 'nova_demanda') return responder(PASSAGEM_EQUIPE, 'Nova demanda de contato com vínculo em conferência: equipe confirma o cadastro antes de qualquer oferta; nada foi perguntado ao cliente.', 'outro', true);
+    if (leitura === 'nova_demanda') return responder(TEXTO_ENCAMINHAMENTO_AGENDA_ANA, 'Nova demanda de contato com vínculo em conferência: equipe confirma o cadastro antes de qualquer oferta; nada foi perguntado ao cliente.', 'outro', true);
     return responder(leitura === 'conteudo' ? COMO_AJUDAR_CONTEUDO_ANA : COMO_AJUDAR_ANA, 'Contato conhecido sem intenção identificada; perguntar como ajudar, sem triagem.');
   }
   if (comercial) result.mensagem = CONVITE_ACOMPANHAMENTO;

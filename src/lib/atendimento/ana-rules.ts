@@ -291,6 +291,11 @@ export function saudacaoClienteNovo(r:AnaResult,_texto:string,o:{apresentado:boo
   return {...r,mensagem:primeiraMensagemAna(o.horarios),intencao:'agendamento',proximo_passo:o.horarios.length===1?'Aguardar o aceite do único horário real oferecido; pedir o nome completo depois.':'Aguardar escolha de um dos horários reais oferecidos; pedir o nome completo depois.'};
 }
 
+/** Assunto urgente no texto do cliente (risco, ameaça, citação, prazo, demissão recente, audiência próxima): prioridade para a equipe. */
+export function urgenciaAna(texto:string):boolean{
+  const t=texto.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  return /(?:risco.{0,15}vida|suicid|me matar|violencia|ameaca|perigo|citacao|oficial de justica|carta do forum|prazo.{0,25}(?:venc|amanha|hoje)|demitid.{0,30}(?:hoje|ontem|semana)|audiencia.{0,35}(?:hoje|amanha|semana))/.test(t);
+}
 /** Violência doméstica é área de atuação da Dra. Carolina: acolhimento jurídico, nunca encaminhamento genérico nem 190 espontâneo. */
 export function violenciaDomesticaAna(texto:string):boolean{
   const t=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -321,7 +326,7 @@ export function aplicarRegrasAna(r:AnaResult, mode:AIMode, texto:string, proibid
   const pessoa = pedidoHumano(texto)&&!options.consultaComAdvogada;
   const humano = pessoa||(r.encaminhar_humano&&r.intencao==='outro'&&!options.consultaComAdvogada&&!/agendar|marcar|consulta/.test(folded));
   const etico = /honorari|ganhar|chance|vitoria|tenho direito|prescri|recorrer|estrategia|desistir|parte contraria|devo assinar/.test(foldedSemNome);
-  const urgent = /(?:risco.{0,15}vida|suicid|me matar|violencia|ameaca|perigo|citacao|oficial de justica|carta do forum|prazo.{0,25}(?:venc|amanha|hoje)|demitid.{0,30}(?:hoje|ontem|semana)|audiencia.{0,35}(?:hoje|amanha|semana))/.test(folded);
+  const urgent = urgenciaAna(texto);
   const prohibited = etico || forbiddenTopics(texto,proibidos).length > 0 || forbiddenTopics(r.mensagem,proibidos).length > 0;
   // Tema delicado pede revisão, não uma tomada humana completa da conversa.
   if(prohibited||r.intencao==='reclamacao')result={...result,acao:'enviar',mensagem:r.intencao==='reclamacao'&&!prohibited?'Sinto muito por isso. Deixei registrado para a equipe olhar com cuidado.':'Entendo. Essa dúvida precisa da avaliação da Dra. Carolina, então vou transferir seu atendimento para a equipe, que te responde por aqui.',encaminhar_humano:true,motivo_aprovacao:'',proximo_passo:prohibited?'Equipe assume a dúvida jurídica; Ana pausada até devolução.':'Equipe assume a reclamação; Ana pausada até devolução.'};
