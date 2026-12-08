@@ -29,7 +29,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | Etapa | Ações | Situação |
 |---|---|---|
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
-| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código) |
+| 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | em andamento: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | a fazer |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
@@ -148,3 +148,15 @@ O segredo nunca é colado no chat nem em documento.
 Teto diário de envios: não foi criado um contador próprio. O que limita os envios automáticos hoje é o limite de
 contatos novos, o orçamento diário de IA (1.500 chamadas) e o número de consultas do dia. Um contador próprio pede
 uma tabela nova; fica para decisão se a Dra. quiser.
+
+### A13. Casos de demonstração
+Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
+casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não
+recebe mais nenhum. Os que já existem saem assim, com `docs/sql/A13_casos_demonstracao.sql`:
+1. Depois do backup da A10, rode o passo 1 (só leitura). Ele lista os casos cujo nome e CPF são os de um caso de
+   demonstração, com a conta, a etapa e quantas mensagens, aprovações e arquivos cada um tem.
+2. A Dra. aprova a lista. Caso com mensagem, aprovação ou arquivo pode ter sido usado de verdade: confira antes.
+3. Rode o passo 2 com os ids aprovados e guarde o resultado. É a cópia para desfazer.
+4. Rode o passo 3 com os mesmos ids. O apagar confere de novo o nome e o CPF de demonstração, então um id colado por
+   engano não é apagado. Se o banco recusar por causa de uma aprovação jurídica ligada ao caso, pare e confira com a
+   Dra.

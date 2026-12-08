@@ -122,6 +122,13 @@ describe('SQL do cadastro fechado', () => {
     expect(aplicar).toMatch(/ALTER TABLE public\.acesso_liberado ENABLE ROW LEVEL SECURITY;/);
     expect(aplicar).not.toMatch(/CREATE POLICY/);
   });
+  it('A13: a lista dos casos de demonstração só lê, e o apagar fica comentado e preso ao nome e ao CPF de demonstração', () => {
+    const a13 = sql('A13_casos_demonstracao.sql');
+    const ativo = a13.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+    expect(ativo).not.toMatch(/\b(delete|update|insert|drop|truncate)\b/i);
+    expect(ativo).toMatch(/join public\.casos_modelo m on m\.dados->>'nome' = c\.nome and m\.dados->>'cpf' = c\.dados->>'cpf'/);
+    expect(a13).toMatch(/-- delete from public\.casos c\n-- where c\.id in \([^)]*\)\n--   and exists \(select 1 from public\.casos_modelo m where m\.dados->>'nome' = c\.nome and m\.dados->>'cpf' = c\.dados->>'cpf'\)/);
+  });
   it('o desfazer devolve exatamente a função da migração 0000', () => {
     const migracao = readFileSync(path.join(raiz, 'drizzle/migrations/0000_auth_profiles_casos.sql'), 'utf8').replace(/\r\n/g, '\n');
     const original = migracao.slice(migracao.indexOf('CREATE OR REPLACE FUNCTION public.handle_new_user()'), migracao.indexOf('END $$;', migracao.indexOf('handle_new_user')) + 'END $$;'.length);
