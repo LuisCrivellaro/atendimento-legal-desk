@@ -50,6 +50,11 @@ export function MonitorAutomacoes() {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">Confirmação de presença {data.antecedenciaMin >= 60 ? `${data.antecedenciaMin / 60} h` : `${data.antecedenciaMin} min`} antes · {data.enviadasHoje} mensagem(ns) automática(s) enviada(s) hoje.</p>
+      <p className="text-xs text-muted-foreground">
+        {data.avisoRotinas.length
+          ? `Rotina parada também é avisada pelo WhatsApp: ${data.avisoRotinas.join(', ')}.`
+          : 'Rotina parada só aparece aqui e no Atendimento: falta o número da equipe no segredo MANAGER_AVISO_ROTINAS_WHATSAPP.'}
+      </p>
       {e && (
         <details>
           <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Etapas da última execução</summary>

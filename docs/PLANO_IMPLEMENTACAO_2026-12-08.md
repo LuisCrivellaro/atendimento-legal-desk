@@ -126,6 +126,19 @@ Anne, das rotinas e do webhook continuam com o autor de sempre.
 3. O job de 1 min só é criado com autorização no momento, porque a partir dele as confirmações e o relatório saem de
    verdade. O texto para pedir a criação no chat do Lovable está em `docs/AUTOMATIONS_ARCHITECTURE.md`, seção 9.
 4. Sem o job de 1 min, o monitor de 5 min continua cuidando da confirmação e do relatório.
+5. Aviso fora da tela (A04): crie o segredo `MANAGER_AVISO_ROTINAS_WHATSAPP` com o celular da equipe que deve receber
+   o aviso, no formato 55 + DDD + número (até 3, separados por vírgula). Use só número da equipe: o Atendimento passa a
+   ignorar as mensagens que chegam dele, como já faz com o número do Fernando. Sem o segredo, a parada continua só na
+   tela e no registro de auditoria. O painel Integrações → Automações críticas mostra o final do número configurado.
+6. Teste do aviso, num horário calmo, longe das 09h e das 16h: pause o job `monitorar-ana` por 20 minutos. Com o job de
+   1 min ativo, o aviso chega em até 1 minuto depois dos 15 minutos; sem ele, chega quando o WhatsApp do escritório
+   receber alguma mensagem. Reative o job: chega a mensagem "voltou a rodar".
+
+O que o código faz desde a A04: o job de 1 min confere o monitor de 5 min, o monitor confere o job de 1 min e o
+webhook do WhatsApp confere os dois (no máximo uma vez a cada 5 minutos). Rotina que nunca rodou não gera aviso. O
+aviso sai uma vez por parada e por número; falha temporária do UltraMsg tenta de novo até 3 vezes, e envio sem
+resposta do UltraMsg nunca é repetido. Com as duas rotinas paradas e nenhuma mensagem chegando, ninguém consegue
+avisar: esse caso continua só na tela.
 
 ### A33. Acesso por assistentes externos (MCP)
 O endereço `/mcp` deixa um assistente de fora (ChatGPT, Claude e outros) ler nomes de clientes e checklists com o

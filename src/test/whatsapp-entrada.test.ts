@@ -243,6 +243,15 @@ describe('webhook do WhatsApp do escritório', () => {
     expect(mocks.ana).not.toHaveBeenCalled();
   });
 
+  // A04 (08/12/2026): o número que recebe o aviso de rotina parada é da equipe.
+  it('resposta ao aviso de rotina parada não entra no Atendimento nem recebe resposta da Anne', async () => {
+    preparar(); mocks.dona.mockResolvedValue({ ownerId: 'dona' });
+    vi.stubEnv('MANAGER_AVISO_ROTINAS_WHATSAPP', '5511977776666');
+    const r = await enviar({ event_type: 'message_received', data: { id: 'av1', from: '5511977776666@c.us', body: 'Vi o aviso, vou conferir os jobs' } });
+    expect(await r.json()).toMatchObject({ ignorado: true, responsavel: true });
+    expect(mocks.abrir).not.toHaveBeenCalled(); expect(mocks.ana).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   // A32 (08/12/2026): instância obrigatória, limite de contatos novos e número estrangeiro comparado por inteiro.
   const semInstancia = (corpo: unknown) => post({ request: new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=segredo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) }) });
   it('evento sem a instância do UltraMsg é recusado e fica no registro', async () => {

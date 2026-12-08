@@ -7,6 +7,8 @@ import { authenticateCronRequest } from '@/integrations/supabase/cron-auth';
  * 2. demais automações operacionais (agenda do ProJuris, lembrete, registro de consultas, notícias processuais,
  *    recuperação, coleta, vendedor, reservas, relatório diário, fila do advogado) em `executarMonitorOperacional`;
  * 3. nomes da agenda do WhatsApp e saúde da Anne (como antes).
+ * Entre 1 e 2, confere se o job de 1 min continua rodando e avisa a equipe pelo WhatsApp se ele parou (A04,
+ * `monitoramento/aviso-rotinas.server.ts`; curto, e nunca para o monitor).
  * Desde 29/11/2026 responde 202 na hora e trabalha em segundo plano: o job do Lovable encerra a chamada em poucos
  * segundos e cancelava o monitor no meio (as últimas etapas, como o relatório do Fernando, nunca rodavam). Orçamento
  * total abaixo do limite de ~30 s do `waitUntil`. As rotas antigas continuam respondendo sem agendamento próprio.
@@ -24,6 +26,8 @@ async function trabalhoMonitor(request: Request, segundoPlano: boolean) {
     console.error('Automações críticas falharam', e);
     critica = { erro: 'Automações críticas indisponíveis' };
   }
+  const { conferirRotinas } = await import('@/lib/monitoramento/aviso-rotinas.server');
+  await conferirRotinas(supabaseAdmin, 'monitor');
   let operacional: { ok: boolean; falhas: string[]; adiadas: string[] } | { ignorado: string } | { erro: string };
   try {
     const { executarMonitorOperacional } = await import('@/lib/atendimento/monitor-operacional.server');

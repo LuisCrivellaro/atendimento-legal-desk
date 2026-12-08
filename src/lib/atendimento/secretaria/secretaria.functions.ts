@@ -140,8 +140,12 @@ export const lerMonitorOperacionalAnne = createServerFn({ method: 'GET' })
     const lista = ((casos.data ?? []) as unknown as { id: string; nome: string; dados: Conversa }[]);
     const gestor = await ehGestor(context.supabase, context.userId);
     const estado = (monitor.data?.estado ?? null) as unknown as import('../monitor-estado').EstadoMonitor | null;
+    // A04: só o final de cada número que recebe o aviso de rotina parada (nunca o número inteiro).
+    const { numerosAvisoRotinas } = await import('@/lib/monitoramento/aviso-rotinas');
+    const { finalTelefone } = await import('../operacional/tarefas');
     return {
       estado: estado ? { ...estado, pendenciasAgenda: gestor ? estado.pendenciasAgenda : estado.pendenciasAgenda.map(p => ({ ...p, titulo: '' })) } : null,
+      avisoRotinas: numerosAvisoRotinas(process.env).map(n => finalTelefone(n) ?? ''),
       ...programadasDaConta(lista, config, new Date()),
       testeAutomacoes: config.testeAutomacoes,
       antecedenciaMin: config.confirmacaoAntecedenciaMin,

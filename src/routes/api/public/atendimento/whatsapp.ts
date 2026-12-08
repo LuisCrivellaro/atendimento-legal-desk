@@ -172,6 +172,9 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         if (!manual && !ack && (event_type !== 'message_received' || data.fromMe)) return Response.json({ ok: true, ignorado: true });
 
         const t0 = Date.now();
+        // A04: confere as duas rotinas agendadas depois da resposta (no máximo uma vez a cada 5 min). É o que avisa a
+        // equipe quando o job de 1 min e o monitor de 5 min param juntos.
+        void import('@/lib/monitoramento/aviso-rotinas.server').then(m => m.conferirRotinasPeloWebhook(request)).catch(() => undefined);
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
         const auditar = (acao: string, resumo: string, status: string) =>
           supabaseAdmin.rpc('registrar_audit_log', { p_ator: 'canal', p_perfil: 'whatsapp', p_acao: acao, p_resumo: resumo, p_status: status });
@@ -226,8 +229,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // Advogado responsável pelo relatório: nunca vira conversa de cliente nem recebe resposta da Anne, e o eco do
         // relatório enviado a ele não entra em conversa nenhuma. Antes, quando ele respondia um relatório, abria-se uma
         // "conversa de cliente" com o número dele e a trava de segurança bloqueava todos os relatórios seguintes.
-        if ((await pResponsaveis).some(n => mesmoNumeroWhatsApp(n, numero))) {
-          if (!manual) await auditar('mensagemRecebida', 'Mensagem do advogado responsável pelo relatório: não entra no Atendimento', 'bloqueado');
+        // O número que recebe o aviso de rotina parada (A04) também é da equipe: uma resposta ao aviso não pode virar
+        // conversa de cliente nem receber resposta da Anne.
+        const { numerosAvisoRotinas } = await import('@/lib/monitoramento/aviso-rotinas');
+        if ([...(await pResponsaveis), ...numerosAvisoRotinas(process.env)].some(n => mesmoNumeroWhatsApp(n, numero))) {
+          if (!manual) await auditar('mensagemRecebida', 'Mensagem de número da equipe (relatório do advogado ou aviso de rotina): não entra no Atendimento', 'bloqueado');
           return Response.json({ ok: true, ignorado: true, responsavel: true });
         }
         // Checagem única de produção: entrada aberta atende qualquer número; fechada, só contatos já liberados com
