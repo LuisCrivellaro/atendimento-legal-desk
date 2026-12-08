@@ -22,11 +22,12 @@ import { cn } from '@/lib/utils';
 export const CHAVE_ESTADO_ANNE = ['anne-estado'] as const;
 
 const fuso = 'America/Sao_Paulo';
-function quando(iso: string | null): string {
+/** "hoje" é comparado com o `agora` recebido (o mesmo de `detalhePausa`), nunca com o relógio da máquina. */
+function quando(iso: string | null, agora: Date): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return '';
-  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: fuso }) === d.toLocaleDateString('pt-BR', { timeZone: fuso });
+  const hoje = agora.toLocaleDateString('pt-BR', { timeZone: fuso }) === d.toLocaleDateString('pt-BR', { timeZone: fuso });
   const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso });
   return hoje ? `hoje às ${hora}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: fuso })} às ${hora}`;
 }
@@ -34,7 +35,7 @@ function quando(iso: string | null): string {
 /** "desde hoje às 14:32 · há 25 min · por Dra. Carolina" (só o que o servidor registrou). */
 export function detalhePausa(e: Extract<EstadoPausaGeral, { estado: 'pausada' }>, agora = new Date()): string {
   const partes = [
-    e.desde ? `desde ${quando(e.desde)}` : '',
+    e.desde ? `desde ${quando(e.desde, agora)}` : '',
     e.desde ? `há ${duracaoPausa(e.desde, agora) ?? ''}`.trim() : '',
     e.porNome ? `por ${e.porNome}` : e.origem === null && e.desde ? 'pela chave do agente em Canal e Agente' : '',
   ];
