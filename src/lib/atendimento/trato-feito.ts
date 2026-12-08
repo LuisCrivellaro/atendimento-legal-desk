@@ -58,10 +58,24 @@ export function faseTrato(c: Pick<Conversa, 'documentos' | 'contrato'>): FaseTra
   return 'pronto_producao';
 }
 
-/** Aviso para a Dra.: só quando tudo foi juntado e o contrato está assinado; Produção continua manual. */
-export function avisoProducao(c: Pick<Conversa, 'nome' | 'atendimento' | 'documentos' | 'contrato'>) {
-  if (faseTrato(c) !== 'pronto_producao') return undefined;
+/**
+ * Aviso para a Dra.: só quando os requisitos da Produção estão todos cumpridos; a Produção continua manual. Um indicador
+ * só (A20, 08/12/2026): antes o aviso usava outra conta e aparecia com o checklist vazio, enquanto o painel do caso
+ * dizia que faltavam documentos.
+ */
+export function avisoProducao(c: Pick<Conversa, 'nome' | 'atendimento' | 'documentos' | 'contrato' | 'agenteAna' | 'cpf' | 'pastaDrive' | 'consulta'>, opcoes: { checklistAprovado?: boolean } = {}) {
+  if (!requisitosProducao(c, opcoes).pronto) return undefined;
   return `Dra. Carolina, o atendimento ${c.atendimento} (${c.nome}) está com contrato assinado e todos os documentos juntados. Aperte "Produção" para iniciar.`;
+}
+
+/**
+ * A mensagem enviada é a oficial do Trato feito (T05) para esta conversa? O servidor monta de novo com o nome do
+ * cadastro e a biblioteca e compara. Só ela deixa a Anne na coleta dos documentos: as demais mensagens da equipe
+ * continuam marcando que a equipe assumiu (A20, 08/12/2026).
+ */
+export function ehMensagemTratoFeito<C>(texto: string, c: C, biblioteca: BibliotecaSalva | undefined, nomeDoCadastro: (c: C) => string | undefined) {
+  const r = tratoFeitoOficial(nomeDoCadastro(c), biblioteca);
+  return r.ok && r.texto.trim() === texto.trim();
 }
 
 /**

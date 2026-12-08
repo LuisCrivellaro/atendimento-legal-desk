@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avisoProducao, comDocumentosBase, faseTrato, parteNomePasta, pastaCliente } from '@/lib/atendimento/trato-feito';
+import { avisoProducao, comDocumentosBase, ehMensagemTratoFeito, faseTrato, parteNomePasta, pastaCliente, requisitosProducao, tratoFeitoOficial } from '@/lib/atendimento/trato-feito';
 
 const base = (r: boolean) => ['RG ou CNH', 'CPF', 'Comprovante de endereço', 'E-mail'].map(nome => ({ nome, recebido: r }));
 describe('Trato feito', () => {
@@ -13,8 +13,25 @@ describe('Trato feito', () => {
   });
   it('não duplica documentos já existentes', () => { expect(comDocumentosBase([{ nome: 'CPF', recebido: true }]).filter(d => d.nome === 'CPF')).toHaveLength(1); });
   it('pede base antes do contrato', () => { expect(faseTrato({ documentos: base(false), contrato: 'enviado' })).toBe('documentos_base'); });
-  it('sem contrato assinado não avisa Produção', () => { expect(avisoProducao({ nome: 'A', atendimento: 'X', documentos: base(true), contrato: 'enviado' })).toBeUndefined(); });
-  it('com tudo juntado avisa a Dra.', () => { expect(avisoProducao({ nome: 'A', atendimento: 'X', documentos: base(true), contrato: 'assinado' })).toContain('Produção'); });
+  const pronto = { nome: 'Ana Souza', atendimento: 'X', cpf: '412.887.330-15', documentos: base(true), contrato: 'assinado' as const, pastaDrive: { id: 'p', url: 'u' } };
+  it('sem contrato assinado não avisa Produção', () => { expect(avisoProducao({ ...pronto, contrato: 'enviado' })).toBeUndefined(); });
+  it('com tudo juntado avisa a Dra.', () => { expect(avisoProducao(pronto)).toContain('Produção'); });
+  // A20 (08/12/2026): o aviso aparecia com o checklist vazio, enquanto o painel do caso dizia que faltava.
+  it('um indicador só: o aviso segue os requisitos do painel do caso', () => {
+    for (const c of [pronto, { ...pronto, documentos: [] }, { ...pronto, pastaDrive: undefined }, { ...pronto, cpf: '' }, { ...pronto, documentos: base(false) }]) {
+      expect(!!avisoProducao(c)).toBe(requisitosProducao(c).pronto);
+    }
+    expect(avisoProducao({ ...pronto, documentos: [] })).toBeUndefined();
+  });
+  it('mensagem oficial do Trato feito: só o texto montado com o nome do cadastro conta', () => {
+    const oficial = tratoFeitoOficial('Rogério Teste');
+    if (!oficial.ok) throw new Error('modelo T05 indisponível');
+    const nome = () => 'Rogério Teste';
+    expect(ehMensagemTratoFeito(oficial.texto, {}, undefined, nome)).toBe(true);
+    expect(ehMensagemTratoFeito(`${oficial.texto}\nQualquer dúvida, me chame.`, {}, undefined, nome)).toBe(false);
+    expect(ehMensagemTratoFeito('Olá! Pode mandar os documentos por aqui?', {}, undefined, nome)).toBe(false);
+    expect(ehMensagemTratoFeito(oficial.texto, {}, undefined, () => undefined)).toBe(false);
+  });
 });
 
 import { mensagemTratoFeito as msgTF } from '@/lib/atendimento/trato-feito';

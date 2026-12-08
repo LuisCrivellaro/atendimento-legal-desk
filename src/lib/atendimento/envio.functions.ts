@@ -247,16 +247,41 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
   throw new Error('Canal indisponível.');
 }
 
-/** Envio pela equipe: exige usuário autenticado do escritório. */
+/**
+ * A mensagem é a oficial do Trato feito (T05) desta conversa? Remonta no servidor com o nome do cadastro e a biblioteca
+ * de quem envia (a mesma que a tela usa) e compara. Qualquer dúvida ou falha de leitura: não é (vale a regra comum).
+ */
+async function confereMensagemTratoFeito(supabase: Db, userId: string, conversaId: string, texto: string): Promise<boolean> {
+  try {
+    const [caso, ws] = await Promise.all([
+      supabase.from('casos').select('dados').eq('id', conversaId).maybeSingle(),
+      supabase.from('office_workspace').select('dados').eq('owner_id', userId).maybeSingle(),
+    ]);
+    if (caso.error || !caso.data || ws.error) return false;
+    const [{ ehMensagemTratoFeito }, { nomeVerificado }, { lerBiblioteca }] = await Promise.all([import('./trato-feito'), import('./biblioteca/selecao'), import('./biblioteca/renderizar')]);
+    return ehMensagemTratoFeito(texto, caso.data.dados as unknown as Conversa, lerBiblioteca((ws.data?.dados as { bibliotecaMensagens?: unknown } | null)?.bibliotecaMensagens), nomeVerificado);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Envio pela equipe: exige usuário autenticado do escritório. Toda mensagem marca que a equipe assumiu a conversa, menos
+ * a oficial do Trato feito (T05) conferida no servidor (A20, 08/12/2026): ela é do fluxo, pede os documentos, e a Anne
+ * continua na coleta (acusa o recebimento e lista o que falta). Antes ela também pausava a Anne, e a confirmação de
+ * documento nunca saía depois do Trato feito.
+ */
 export const enviarMensagemCanal = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ conversaId: z.string().uuid(), acao: z.string().min(1).max(60), texto: z.string().max(16000), horarios: z.array(z.string().datetime()).max(8).optional() }))
+  .inputValidator(z.object({ conversaId: z.string().uuid(), acao: z.string().min(1).max(60), texto: z.string().max(16000), horarios: z.array(z.string().datetime()).max(8).optional(), oficial: z.literal('T05').optional() }))
   .handler(async ({ data, context }) => {
     const ator = await atorDoUsuario(context.supabase, context.userId);
     const { atualizarConversa } = await import('./ana.server');
-    await atualizarConversa(context.supabase,data.conversaId,c=>({...c,agenteAna:{...c.agenteAna,humano:true,controleHumanoEm:new Date().toISOString(),proximoPasso:'Equipe assumiu esta conversa. Retomar Ana exige ação explícita.'}}));
+    const { oficial, ...envio } = data;
+    const fluxoOficial = oficial === 'T05' && await confereMensagemTratoFeito(context.supabase, context.userId, data.conversaId, data.texto);
+    if (!fluxoOficial) await atualizarConversa(context.supabase,data.conversaId,c=>({...c,agenteAna:{...c.agenteAna,humano:true,controleHumanoEm:new Date().toISOString(),proximoPasso:'Equipe assumiu esta conversa. Retomar Ana exige ação explícita.'}}));
     const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
-    return enviarComRegras(context.supabase, ator, { ...data, contaMaster: email === 'chamanalei@gmail.com' });
+    return enviarComRegras(context.supabase, ator, { ...envio, contaMaster: email === 'chamanalei@gmail.com' });
   });
 
 /**
