@@ -28,6 +28,8 @@ export const officeDashboard = createServerFn({method:'GET'}).middleware([requir
  const client=entireOffice?(await import('@/integrations/supabase/client.server')).supabaseAdmin:context.supabase;
  // Só as chaves do JSON que o painel usa (antes vinha o `dados` inteiro de cada caso e de cada área de trabalho:
  // treinamento, agenda de contatos, histórico da Anne etc.), para o painel que todas as telas atualizam a cada minuto.
+ // A22: agenda do ProJuris para o Assessor (cópia gravada pelo monitor; nunca uma leitura do ProJuris por tela).
+ const agendaProjuris=soConversas?Promise.resolve(undefined):import('@/lib/projuris/prazos.server').then(async m=>m.lerCopiaAssessorGravada((await import('@/integrations/supabase/client.server')).supabaseAdmin)).catch(()=>({copia:null,erro:true}));
  const [cases,workspaces,profiles,checklist]=await Promise.all([
   client.from('casos').select('id,owner_id,nome,etapa,updated_at,tarefasRetorno:dados->tarefasRetorno,avisosEquipe:dados->avisosEquipe,mensagens:dados->mensagens,consultaAgendada:dados->consultaAgendada,retornoAgendado:dados->retornoAgendado,etapaPipeline:dados->etapaPipeline,atendimento:dados->atendimento').order('updated_at',{ascending:false}),
   client.from('office_workspace').select('owner_id,casos:dados->casos,updated_at'),
@@ -38,7 +40,7 @@ export const officeDashboard = createServerFn({method:'GET'}).middleware([requir
   // Aprovação lida com o login de quem pede (A15): material_status confere o papel de quem está logado, e com o acesso
   // do servidor (sem pessoa) ele recusava todos os casos, e o Painel da sênior mostrava "checklists aprovadas" = 0.
   const statuses=soConversas?[]:await Promise.all((cases.data??[]).map(c=>context.supabase.rpc('material_status',{p_case:c.id})));
-  return {entireOffice,meuNome:profiles.data?.find(p=>p.id===context.userId)?.nome??'',updatedAt:new Date().toISOString(),cases:(cases.data??[]).map((c,i)=>{
+  return {entireOffice,agendaProjuris:await agendaProjuris,meuNome:profiles.data?.find(p=>p.id===context.userId)?.nome??'',updatedAt:new Date().toISOString(),cases:(cases.data??[]).map((c,i)=>{
    const ws=workspaces.data?.find(w=>w.owner_id===c.owner_id);const work=soConversas?{}:(ws?.casos as unknown as OfficeState['casos']|null)?.[c.id]??{};
    const data=dadosDoPainel(c as unknown as Record<string,unknown>);
    const status=statuses[i]?.data as {checklist?:boolean}|null;

@@ -203,6 +203,10 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     { nome: 'eventos-processuais', executar: async () => (await import('./eventos-processuais.server')).enviarLembretesEventos(db, agora) },
     // A21: a cada 10 min, com o tempo que sobra no ciclo (no máximo 12 s), para a carteira inteira girar em poucas horas.
     { nome: 'andamentos-projuris', quando: () => aCada(10)('andamentos-projuris'), limiteMs: 25000, executar: async () => { const m = await import('./eventos-processuais.server'); return m.sincronizarAndamentosPrioritarios(db, agora, { relogio, orcamentoMs: Math.max(3000, Math.min(m.ORCAMENTO_ANDAMENTOS_MS, orcamento - (relogio() - comeco) - MINIMO_RESTANTE_MS)) }); } },
+    // A22: prazos, audiências, perícias e compromissos do ProJuris para o Assessor do Painel (só leitura, cópia gravada).
+    // Leitura pesada (agenda geral, sem paginação, até 20 s): a cada 30 min e nunca logo depois de um ciclo com etapas
+    // adiadas, para não empurrar as outras etapas do monitor mais de um ciclo.
+    { nome: 'agenda-assessor', quando: (_a, ant) => aCada(30)('agenda-assessor') ?? (ant?.adiadas?.length ? 'outras etapas adiadas no ciclo anterior' : undefined), limiteMs: 22000, executar: async () => (await import('../projuris/prazos.server')).sincronizarAgendaAssessor(db, agora) as unknown as Promise<Record<string, unknown>> },
     { nome: 'pendencias-processo', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), executar: async () => (await import('./consulta-processo.server')).executarPendenciasProcesso(db) as unknown as Promise<Record<string, unknown>> },
     { nome: 'recuperar-ana', executar: async () => (await import('./ana-recovery.server')).recuperarAna(db, request) },
     // Pedido de andamento sem nenhuma resposta do escritório há 3 min a 3 h: uma tentativa por mensagem (03/12/2026).

@@ -6,6 +6,7 @@ import { AlarmClock, ArrowUpRight, BadgeCheck, ChevronRight, Columns3, List, Mes
 import { SkeletonPagina } from '@/components/skeletons';
 import { officeDashboard } from '@/lib/office.functions';
 import { buildAssessor } from '@/lib/assessor';
+import { AgendaProjuris } from '@/components/office/agenda-projuris';
 import { needsReply } from '@/lib/atendimento';
 import { deadlineState, localDay } from '@/lib/dashboard';
 import { PIPELINE } from '@/lib/mock-data';
@@ -128,6 +129,8 @@ export function DashboardPage(){
       <TabsContent value="prazos" className="sx-tabpanel mt-[18px]"><ListaPrazos prazos={due.filter(p=>etapaDoCaso(p.caseId))} today={today}/></TabsContent>
      </Tabs>
     </section>
+    {/* A22: prazos, audiências, perícias e compromissos lidos do ProJuris (cópia do monitor, com a hora da leitura). */}
+    {query.data?.agendaProjuris&&<AgendaProjuris agenda={query.data.agendaProjuris} hoje={today}/>}
     {/* Carteira de casos: os três números e os gráficos de checklist, prazos e pendências. */}
     <section aria-labelledby="painel-carteira" className="sx-panel" data-enter style={{'--d':600} as CSSProperties}>
      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">

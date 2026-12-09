@@ -461,6 +461,15 @@ antes dele, cada login continua com a própria conta, como hoje.
 | Advogado júnior | ✅ novo: lê a aba ProJuris da conversa e o bloco do ProJuris em Andamentos (vincular continua sênior/admin) |
 | "Conta master" por e-mail no envio | ✅ saiu: não liberava nada (a regra que ela liberava vale para todos desde 26/11) |
 
+## Agenda do ProJuris no Painel (A22, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+Ação aprovada pela Dra. (D14: dentro do Painel).
+
+| Item | Depois |
+|---|---|
+| Resumo do dia, fila de trabalho, quadro, lista, prazos, carteira, lateral (hoje, agenda, atividade, etapas) | ✅ todos continuam iguais; os prazos fatais continuam sendo só os marcados no MANAGER ADV |
+| Agenda do ProJuris | ✅ novo bloco: prazos, audiências, perícias, compromissos e tarefas em aberto no ProJuris (7 dias atrás a 45 à frente), com a hora da leitura, filtro por tipo e "Atrasados"; leitura antiga, sem leitura e falha aparecem como tal; não aparece para quem é só atendente |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

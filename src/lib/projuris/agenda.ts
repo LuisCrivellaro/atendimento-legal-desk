@@ -142,7 +142,7 @@ export function audienciaDe(item: unknown): AudienciaPJ | undefined {
 }
 
 /** Itens da resposta agrupada da agenda (mesmo envelope da consulta de compromissos). */
-function itensDaResposta(raw: unknown): unknown[] {
+export function itensDaResposta(raw: unknown): unknown[] {
   if (!raw || typeof raw !== 'object') return [];
   const grupos = (raw as Record<string, unknown>)['tarefasAgrupadasDataTipoWs'];
   const lista = Array.isArray(grupos) ? grupos : [raw];

@@ -290,6 +290,17 @@ com o próprio login e trabalha nela conforme o papel. Quem aprovou, enviou ou a
 Observação: a atendente continua podendo ler, pela API, a área de trabalho do escritório (o Atendimento precisa dela
 para mensagens prontas e anexos). As telas e as funções do servidor a bloqueiam no resto.
 
+### A22. Agenda do ProJuris no Painel
+Nada a configurar no painel. Depois da publicação, o monitor de 5 minutos lê a agenda geral do ProJuris a cada 30
+minutos (só leitura, no máximo 20 segundos) e guarda uma cópia. A leitura não roda logo depois de um ciclo em que outras
+etapas ficaram para depois, para não atrasar o resto do monitor. O Painel mostra o bloco "Agenda do ProJuris" com essa
+cópia e a hora da leitura; passando de 75 minutos, avisa que a leitura está atrasada. A primeira leitura aparece até
+30 minutos depois da publicação. Na tela Automações, no
+monitor das automações, a linha "Prazos e compromissos do ProJuris para o Assessor" mostra quantos itens foram lidos.
+Para conferir: compare três ou quatro itens com a agenda do próprio ProJuris (data, hora e tipo). Os campos do
+processo ainda não foram conferidos numa resposta real; se o número do processo não aparecer, a tarefa continua na
+lista, só sem ele. Se as outras etapas do monitor começarem a ficar adiadas, avise: o intervalo pode subir.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

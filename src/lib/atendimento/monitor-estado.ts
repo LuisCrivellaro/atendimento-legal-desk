@@ -55,6 +55,7 @@ export const ROTULOS_ETAPA: Record<string, string> = {
   'registro-consultas': 'Registro de consultas realizadas/faltas',
   'eventos-processuais': 'Audiências e perícias comunicadas (T04, T11.2, T12.2, T12.3)',
   'andamentos-projuris': 'Andamentos do ProJuris (sincronização automática por prioridade)',
+  'agenda-assessor': 'Prazos e compromissos do ProJuris para o Assessor (leitura a cada 30 min)',
   'pendencias-processo': 'Notícias processuais pendentes',
   'recuperar-ana': 'Recuperação de respostas da Anne',
   'consulta-processual-pendentes': 'Pedidos de andamento sem resposta (consulta processual)',
