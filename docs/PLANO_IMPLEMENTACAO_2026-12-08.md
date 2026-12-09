@@ -321,6 +321,18 @@ pedido sai como mensagem da equipe: a conversa passa para a equipe e a Anne fica
 Para conferir: num caso de teste com número de teste, peça dois documentos; a mensagem aparece na conversa do
 Atendimento e os dois itens ficam com "pedido em" e a data. Com o canal desligado, nada é marcado.
 
+### A45. Gargalos e produtividade
+Nada a configurar e nenhum SQL novo. O bloco "Gargalos e produtividade" fica no Painel, abaixo da Carteira de casos. As
+definições são proposta para a Dra. aprovar ou mudar (prazo de 7 dias para "parado", janela de 30 dias, o que conta por
+pessoa); todas estão em `src/lib/produtividade.ts`.
+- Gargalo: a data de entrada na etapa só existe para caso que avançou depois desta versão. Os casos atuais aparecem
+  como "sem data" até o próximo avanço; não há como saber a data antiga sem inventar.
+- Por pessoa (só sênior/admin): aprovações com quem aprovou (as antigas sem esse registro ficam de fora, com a contagem
+  à vista), mensagens com o nome de quem enviou (sem a Anne, as regras e o importado do celular) e devoluções e pedidos
+  de documentos da auditoria. A tabela mostra contagens; não é avaliação de desempenho.
+Para conferir: avance um caso de teste de etapa e veja a etapa com "0 dias" no bloco; aprove uma checklist e veja a
+contagem da pessoa subir na próxima atualização do Painel (a cada minuto).
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

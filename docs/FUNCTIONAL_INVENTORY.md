@@ -492,6 +492,14 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Pedido ao cliente | ✅ novo: lista marcável (documentos pendentes marcados; pendências da revisão desmarcadas), texto montado do "Lembrete de faltantes (proposto)" de Mensagens prontas, editável, com conferência obrigatória; sai pelo envio da equipe, fica na conversa e marca cada item com a data só com o envio aceito pelo canal |
 | Pedidos de documentos do Atendimento ("Pedir documentos", "Documentos faltantes") | ✅ continuam iguais |
 
+## Gargalos e produtividade (A45, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+| Item | Depois |
+|---|---|
+| Painel: Assessor, fila de casos, agenda do ProJuris, Carteira de casos, lateral (Casos por etapa e demais) | ✅ continuam iguais |
+| Avanço de etapa do caso | ✅ continua igual; grava também a data de entrada na etapa (`etapaDesde`) |
+| Gargalos e produtividade | ✅ novo bloco no Painel: por etapa (do contrato assinado ao cadastro no ProJuris), casos, o mais antigo na etapa e os parados há mais de 7 dias; para sênior/admin, contagens por pessoa dos últimos 30 dias (aprovações por tipo, mensagens da equipe, devoluções e pedidos da auditoria). Definições propostas para a Dra. aprovar |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

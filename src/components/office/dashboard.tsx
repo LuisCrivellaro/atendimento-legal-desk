@@ -7,6 +7,7 @@ import { SkeletonPagina } from '@/components/skeletons';
 import { officeDashboard } from '@/lib/office.functions';
 import { buildAssessor } from '@/lib/assessor';
 import { AgendaProjuris } from '@/components/office/agenda-projuris';
+import { GargalosEProdutividade } from '@/components/office/produtividade-painel';
 import { needsReply } from '@/lib/atendimento';
 import { deadlineState, localDay } from '@/lib/dashboard';
 import { PIPELINE } from '@/lib/mock-data';
@@ -146,6 +147,8 @@ export function DashboardPage(){
       <Suspense fallback={<GraficosCarregando/>}><GraficosPainel cases={cases} due={due} today={today} checklistApprovedCount={checklistApprovedCount}/></Suspense>
      </div>
     </section>
+    {/* A45: gargalos por etapa (todos que veem o Painel) e contagens por pessoa (só sênior/admin, que veem o escritório). */}
+    <GargalosEProdutividade cases={cases} produtividade={query.data?.produtividade}/>
     </>}
    </div>
    {query.data&&<aside className="sx-aside sx-aside--livre" aria-label="Resumo lateral">

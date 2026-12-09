@@ -7,9 +7,11 @@ import { mensagensRecentes } from '@/lib/atendimento/sincronizacao';
 import { reviewReady, revisionHash, revisionHashLegado, REVIEW_CATEGORIES, type OfficeState } from '@/lib/office';
 import { situacaoRevisao } from '@/lib/revisao-caso';
 import type { Conversa } from './mock-data';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/integrations/supabase/types';
 
 /** Chaves de `casos.dados` que o painel lê (veja o map de officeDashboard). */
-const CAMPOS_PAINEL = ['tarefasRetorno', 'avisosEquipe', 'mensagens', 'consultaAgendada', 'retornoAgendado', 'etapaPipeline', 'atendimento'] as const;
+const CAMPOS_PAINEL = ['tarefasRetorno', 'avisosEquipe', 'mensagens', 'consultaAgendada', 'retornoAgendado', 'etapaPipeline', 'etapaDesde', 'atendimento'] as const;
 /** Monta o pedaço do `dados` lido por caminho JSON; chave ausente vem como null do banco e volta a ser ausente. */
 function dadosDoPainel(linha: Record<string, unknown>) {
   const dados: Record<string, unknown> = {};
@@ -17,6 +19,21 @@ function dadosDoPainel(linha: Record<string, unknown>) {
   return dados as Partial<Pick<Conversa, typeof CAMPOS_PAINEL[number]>>;
 }
 
+type Leitor=Pick<SupabaseClient<Database>,'from'>;
+/** A45: contagens por pessoa dos últimos 30 dias (definições em lib/produtividade.ts, proposta para a Dra.). */
+async function montarProdutividade(db:Leitor,casos:Record<string,unknown>[],workspaces:{casos?:unknown}[],perfis:{id:string;nome:string|null}[]){
+ const {produtividade,JANELA_PRODUTIVIDADE_DIAS}=await import('@/lib/produtividade');
+ const agora=new Date();const desde=new Date(agora.getTime()-JANELA_PRODUTIVIDADE_DIAS*86_400_000).toISOString();
+ const falha={linhas:[],erro:true,janelaDias:JANELA_PRODUTIVIDADE_DIAS};
+ // Qualquer falha da leitura (erro ou exceção) vira aviso no bloco; o resto do Painel continua.
+ const ap=await Promise.resolve().then(()=>db.from('legal_approvals').select('approved_by,kind,created_at').gte('created_at',desde)).catch(()=>null);
+ if(!ap||ap.error)return falha;
+ const nome=(id:string|null)=>id?(perfis.find(p=>p.id===id)?.nome?.trim()||'Pessoa sem nome no perfil'):'';
+ const aprovacoes=(ap.data??[]).map(a=>({pessoa:nome(a.approved_by),kind:a.kind,em:a.created_at}));
+ const mensagens=casos.flatMap(c=>Array.isArray(c['mensagens'])?(c['mensagens'] as {de:string;autor?:string;dataHora?:string}[]):[]);
+ const revisoes=workspaces.flatMap(w=>Object.values((w.casos??{}) as Record<string,{revisoes?:{porNome:string;acao:string;em:string}[]}>).flatMap(c=>c?.revisoes??[]));
+ return {linhas:produtividade({aprovacoes,mensagens,revisoes},agora),erro:false,janelaDias:JANELA_PRODUTIVIDADE_DIAS,semAutor:aprovacoes.filter(a=>!a.pessoa).length};
+}
 export const officeDashboard = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const roles=await context.supabase.from('user_roles').select('role').eq('user_id',context.userId);
  if(roles.error)throw new Error('Não foi possível conferir o acesso ao painel.');
@@ -32,7 +49,7 @@ export const officeDashboard = createServerFn({method:'GET'}).middleware([requir
  // A22: agenda do ProJuris para o Assessor (cópia gravada pelo monitor; nunca uma leitura do ProJuris por tela).
  const agendaProjuris=soConversas?Promise.resolve(undefined):import('@/lib/projuris/prazos.server').then(async m=>m.lerCopiaAssessorGravada((await import('@/integrations/supabase/client.server')).supabaseAdmin)).catch(()=>({copia:null,erro:true}));
  const [cases,workspaces,profiles,checklist]=await Promise.all([
-  client.from('casos').select('id,owner_id,nome,etapa,updated_at,tarefasRetorno:dados->tarefasRetorno,avisosEquipe:dados->avisosEquipe,mensagens:dados->mensagens,consultaAgendada:dados->consultaAgendada,retornoAgendado:dados->retornoAgendado,etapaPipeline:dados->etapaPipeline,atendimento:dados->atendimento').order('updated_at',{ascending:false}),
+  client.from('casos').select('id,owner_id,nome,etapa,updated_at,tarefasRetorno:dados->tarefasRetorno,avisosEquipe:dados->avisosEquipe,mensagens:dados->mensagens,consultaAgendada:dados->consultaAgendada,retornoAgendado:dados->retornoAgendado,etapaPipeline:dados->etapaPipeline,etapaDesde:dados->etapaDesde,atendimento:dados->atendimento').order('updated_at',{ascending:false}),
   client.from('office_workspace').select('owner_id,casos:dados->casos,updated_at'),
   client.from('profiles').select('id,nome'),
   client.from('checklist_itens').select('caso_id,nome,recebido')
@@ -45,13 +62,16 @@ export const officeDashboard = createServerFn({method:'GET'}).middleware([requir
   // o aviso vai a todos que revisam.
   const designados=soConversas?null:await client.from('draft_review_assignments').select('caso_id,lawyer_id').then(r=>r.error?null:r.data,()=>null);
   const podeRevisar=papeis.some(p=>p==='advogado_junior'||p==='advogada_senior');
-  return {entireOffice,podeRevisar,agendaProjuris:await agendaProjuris,meuNome:profiles.data?.find(p=>p.id===context.userId)?.nome??'',updatedAt:new Date().toISOString(),cases:(cases.data??[]).map((c,i)=>{
+  // A45: produtividade dos últimos 30 dias, só para quem vê o escritório inteiro (sênior/admin). Aprovação antiga sem
+  // quem aprovou fica de fora; leitura que falha deixa o bloco com aviso, sem derrubar o painel.
+  const produtividade=entireOffice?await montarProdutividade(client,cases.data??[],workspaces.data??[],profiles.data??[]):undefined;
+  return {entireOffice,podeRevisar,produtividade,agendaProjuris:await agendaProjuris,meuNome:profiles.data?.find(p=>p.id===context.userId)?.nome??'',updatedAt:new Date().toISOString(),cases:(cases.data??[]).map((c,i)=>{
    const ws=workspaces.data?.find(w=>w.owner_id===c.owner_id);const work=soConversas?{}:(ws?.casos as unknown as OfficeState['casos']|null)?.[c.id]??{};
    const data=dadosDoPainel(c as unknown as Record<string,unknown>);
    const status=statuses[i]?.data as {checklist?:boolean}|null;
    const ultima=work.revisoes?.at(-1);
    const revisao=soConversas?undefined:{situacao:situacaoRevisao(work),em:ultima?.em,porId:ultima?.porId,porNome:ultima?.porNome,instrucoes:ultima?.instrucoes,revisorId:designados?.find(d=>d.caso_id===c.id)?.lawyer_id??null};
-   return {revisao,tarefasRetorno:data.tarefasRetorno??[],avisosEquipe:data.avisosEquipe??[],mensagens:mensagensRecentes(data.mensagens??[]),movements:work.movements??[],consultaAgendada:data.consultaAgendada,retornoAgendado:data.retornoAgendado,id:c.id,nome:c.nome,responsavel:profiles.data?.find(p=>p.id===c.owner_id)?.nome||'Equipe',mine:c.owner_id===context.userId||(!soConversas&&c.owner_id===conta),etapa:c.etapa,pipeline:data.etapaPipeline??0,fase:work.fase??'',area:work.area??'',atendimento:data.atendimento??'',checklistApproved:Boolean(status?.checklist),pendencias:[...(work.pendencias??[]),...(soConversas?[]:checklist.data??[]).filter(i=>i.caso_id===c.id&&!i.recebido).map(i=>`Documento: ${i.nome}`)],prazos:(work.movements??[]).filter(m=>!m.concluido&&m.prazo).map(m=>({data:m.prazo??'',texto:m.texto,fatal:m.fatal??false})),updatedAt:ws&&ws.updated_at>c.updated_at?ws.updated_at:c.updated_at};
+   return {revisao,etapaDesde:data.etapaDesde,tarefasRetorno:data.tarefasRetorno??[],avisosEquipe:data.avisosEquipe??[],mensagens:mensagensRecentes(data.mensagens??[]),movements:work.movements??[],consultaAgendada:data.consultaAgendada,retornoAgendado:data.retornoAgendado,id:c.id,nome:c.nome,responsavel:profiles.data?.find(p=>p.id===c.owner_id)?.nome||'Equipe',mine:c.owner_id===context.userId||(!soConversas&&c.owner_id===conta),etapa:c.etapa,pipeline:data.etapaPipeline??0,fase:work.fase??'',area:work.area??'',atendimento:data.atendimento??'',checklistApproved:Boolean(status?.checklist),pendencias:[...(work.pendencias??[]),...(soConversas?[]:checklist.data??[]).filter(i=>i.caso_id===c.id&&!i.recebido).map(i=>`Documento: ${i.nome}`)],prazos:(work.movements??[]).filter(m=>!m.concluido&&m.prazo).map(m=>({data:m.prazo??'',texto:m.texto,fatal:m.fatal??false})),updatedAt:ws&&ws.updated_at>c.updated_at?ws.updated_at:c.updated_at};
   })};
 });
 export const runLegalAI=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({casoId:z.string().uuid(),kind:z.enum(['petition','audit','training']),question:z.string().max(8000).optional()})).handler(async({data,context})=>{
