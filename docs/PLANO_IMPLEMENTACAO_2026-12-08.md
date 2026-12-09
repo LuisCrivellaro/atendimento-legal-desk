@@ -31,7 +31,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 0 Rede de segurança | A10, A43 (parte 1), roteiro do painel | A43 parte 1 feita (b0fbf90); A10 depende do painel |
 | 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | código pronto, aguardando revisão: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | código pronto, aguardando revisão: A05 feita (só código), A06 feita (só código), A04 feita (segredo a criar no painel), A19 feita (só código; o nome da pasta espera a D11), A20 feita (só código; o texto depois do contrato espera a D07), A09 com o roteiro pronto (roda depois da publicação) |
-| 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | a fazer |
+| 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | código pronto, aguardando revisão: A14 + A15 feitas (SQL a aplicar no painel), A25 feita (segredo opcional no painel), A12, A21, A18 e A30 feitas (só código; os textos de lembrete da A21 esperam a D07) |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
 | 5 Governança e LGPD | A07, A28, A27, A37 | a fazer (a A07 começa com a Dra.) |
 | 6 Gravação no ProJuris | A41, A23, A24, A35 | depende da D02 |
@@ -62,6 +62,31 @@ Escolhas feitas na etapa 2, para a revisão:
   antes da etapa e fica para a A12.
 - A20: só a mensagem oficial 05 conferida pelo servidor deixa a Anne na coleta. Qualquer outra mensagem da equipe
   continua marcando que a equipe assumiu.
+
+Fim da etapa 3 (A14 + A15 71a453a, A25 37e3404, A12 a058c18, A21 af6d2bb e d73822f, A18 14d8022, A30 b4ab7ff):
+2.311 testes passaram, sem falha esperada (o teste do hash da A14 virou teste normal). Checagem de tipos e build ok.
+Conferidos na demonstração local: Configurações ("Serviços do sistema"), Integrações e Protocolo (A12), a aba ProJuris
+do Atendimento com vínculo confirmado, com sugestão e com o botão "Vincular cadastro" (A18), e a tela Andamentos com o
+bloco do ProJuris e o aviso enviado com o canal desligado (A30).
+
+Escolhas feitas na etapa 3, para a revisão:
+- A14 + A15: enquanto o SQL da A14/A15 não for aplicado no painel, as regras antigas do banco continuam valendo.
+  A administração continua sem poder aprovar auditoria e protocolo (regra de antes, não mudou).
+- A25: a cota diária da IA jurídica é de 80 chamadas sem configuração. Se o banco não responder na hora de contar, a
+  chamada segue (o escritório não fica sem IA por falha de contagem) e o erro fica no log.
+- A12: os botões "Simular" do Protocolo só aparecem com o canal do Atendimento desligado. O tocador falso da gravação
+  saiu; a duração continua.
+- A21: "sem efeito… redesigno para…" agora guarda a data nova em vez de cancelar. A resposta automática de andamento
+  (desligada por padrão) manda esse caso para a equipe em vez de dizer "cancelamento". Os textos T04, T11.2, T12.2 e
+  T12.3 continuam desligados até a D07.
+- A18: a cópia do ProJuris aparece só para a advogada sênior e a administração, porque é a regra do banco. Para a
+  atendente ver, é preciso mudar uma permissão (decisão da Dra., junto com a A11). A sugestão de vínculo pelo telefone
+  usa só o telefone principal, o único que a cópia guarda; quem confirma é sempre a sênior ou a administração. O
+  ProJuris não tem campo de homologação.
+- A30: o aviso de andamento sai como mensagem da equipe, então a conversa passa para a equipe e a Anne fica pausada
+  nela, como em todo envio pelo Atendimento. Registros marcados como avisados antes de 08/12/2026 eram simulações e a
+  tela diz isso. Com o canal desligado, o aviso fica registrado como simulado e, para avisar de verdade depois, a equipe
+  escreve pelo Atendimento.
 
 ## Roteiro do painel do Lovable
 
