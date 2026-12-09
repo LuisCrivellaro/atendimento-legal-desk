@@ -36,7 +36,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 4 Equipe junta | A11, A16, A17, A22, A45 | código pronto, aguardando revisão: A11 feita (SQL a aplicar no painel, depois de acertar os papéis), A16, A17, A22 e A45 feitas (só código; o texto do pedido da A17 espera a D07; as definições da A45 esperam a Dra.) |
 | 5 Governança e LGPD | A07, A28, A27, A37 | código pronto, aguardando revisão: A28 feita (só código; o Charter é rascunho para a Dra.), A27 feita (só a estrutura; a base começa vazia), A07 feita na parte do sistema (aviso de gravação e exportação; a exclusão espera a regra da Dra.), A37 bloqueada pelo contrato com o JusBrasil |
 | 6 Gravação no ProJuris | A41, A23, A24, A35 | código pronto, aguardando revisão: D02 decidida em 09/12/2026 como "só leitura"; A23 e A24 feitas só com leitura (só código), A41 com o registro do que a API oferece (não gera contrato de modelo), A35 esperando |
-| 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
+| 7 Desempenho e manutenção | A31, A42, A48 | código pronto, aguardando revisão: A31 feita (só código; a chave `ANNE_TURNO_MODO_ANTERIOR=1` volta ao modo anterior), A42 feita (segredos a apagar no painel depois de publicar; 18 dependências listadas para tirar com o gerenciador de pacotes), A48 feita no Atendimento e no envio (o `processarAna` da Anne ficou inteiro) |
 
 Linha de base em 08/12/2026, no commit 44fe2c4: 2.128 de 2.129 testes passaram. A falha era o teste do relógio,
 corrigido no b0fbf90. A checagem de tipos passou.
@@ -154,6 +154,23 @@ Escolhas feitas na etapa 6, para a revisão:
   API). Um processo recém-cadastrado só aparece depois da próxima leitura da carteira em Clientes.
 - A41: o catálogo inteiro da API foi lido (baixado com autorização). A API não gera contrato preenchido a partir de
   modelo; a saída é um modelo no MANAGER ADV, que depende do modelo aprovado e da decisão da Dra.
+
+Fim da etapa 7 (A31 ff9044f; A42 7476368, 6584198 e edbd50b; A48 11c7c86 e 92600cf): 2.417 testes passaram, sem falha
+esperada (7 a mais que na etapa 6: entraram os da A31 e saíram os do motor paralelo e do adaptador do Telegram).
+Checagem de tipos e build ok. Conferido na demonstração local: a lista do Atendimento com as conversas e a conversa
+aberta (cabeçalho, mensagens, compositor e painel do cliente), sem erro no console. A A31 é só do servidor e não tem
+como ser vista na demonstração; a conferência dela fica para depois de publicar (seção A31).
+
+Escolhas feitas na etapa 7, para a revisão:
+- A31: o modo protegido vale assim que publicar. A análise da conversa só vai para depois da resposta fora da coleta e
+  com a checklist vazia; a identificação rigorosa da consulta processual nunca usa o índice gravado; a leitura ao vivo
+  do ProJuris no turno tem 20 s, e passar disso tem o mesmo tratamento de uma falha.
+- A42: o Telegram agora recusa o envio. Se a configuração do canal em produção ainda estiver em "telegram", nada sai até
+  alguém escolher o WhatsApp em Canal e Agente (antes saía pelo bot, contra o que a tela dizia). A "Simular autuação"
+  e o quadro "Conexão n8n" ficaram, porque tirá-los é tirar tela.
+- A48: o `processarAna` ficou inteiro (motivo na seção A48). Observação, sem mudança: o código do envio vai também no
+  pacote do navegador (sem segredo, as variáveis do servidor chegam vazias). Isso já acontecia antes da divisão,
+  conferido com o build do commit anterior; tirar exige mexer na forma como a tela importa as funções do envio.
 
 ## Roteiro do painel do Lovable
 
