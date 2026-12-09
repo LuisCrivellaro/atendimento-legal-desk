@@ -1,9 +1,8 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   configPadrao, decidirEnvio, validarTextoEnvio, podeGerenciarCanal,
   sanitizarConfig, mascararContato, etiquetaAcao, type CanalConfig,
 } from '@/lib/atendimento/canal-envio';
-import { enviarTextoTelegram } from '@/lib/atendimento/canais/telegram';
 
 const telegram: CanalConfig = { ...configPadrao, canal_ativo: 'telegram' };
 const liberado = { status: 'liberado' as const };
@@ -61,30 +60,3 @@ describe('permissões e configuração', () => {
   });
 });
 
-describe('adaptador Telegram', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('sucesso só com ok:true e guarda o message_id', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, result: { message_id: 42 } }), { status: 200 })));
-    const r = await enviarTextoTelegram('123456', 'olá', 'token-secreto');
-    expect(r).toEqual({ ok: true, idExterno: '42' });
-  });
-  it('o token nunca aparece nas mensagens de erro', async () => {
-    const token = '999:TOKEN-SUPER-SECRETO';
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: false, description: `Bad Request: token ${token} inválido` }), { status: 400 })));
-    const erro = await enviarTextoTelegram('123456', 'olá', token);
-    expect(erro.ok).toBe(false);
-    expect(erro.erro).not.toContain(token);
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error(`network failed for ${token}`)));
-    const falha = await enviarTextoTelegram('123456', 'olá', token);
-    expect(falha.ok).toBe(false);
-    expect(falha.erro).not.toContain(token);
-  });
-  it('falha no envio devolve ok:false (quem chama não grava a mensagem)', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 })));
-    // ok:true sem message_id ainda é sucesso; HTTP 200 com ok:false não é.
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: false }), { status: 200 })));
-    const r = await enviarTextoTelegram('123456', 'olá', 'token');
-    expect(r.ok).toBe(false);
-  });
-});

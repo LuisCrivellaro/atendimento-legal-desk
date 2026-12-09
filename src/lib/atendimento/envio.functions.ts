@@ -25,7 +25,6 @@ import { BUCKET_AUDIO, GRAVACAO_MAX_SEGUNDOS, GRAVACAO_MIN_SEGUNDOS, URL_AUDIO_P
 import { lerOggOpus } from './ogg-opus';
 import { envioDaAnne } from './pausa-geral';
 import { enviarVozUltramsg, ultramsgAdapter } from './canais/ultramsg';
-import { enviarTextoTelegram } from './canais/telegram';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
 import { autorizaEnvioAna } from './ana-execution';
 import { comAvisoGravacao, temAvisoGravacao } from '../lgpd';
@@ -163,25 +162,11 @@ async function enviarComRegras(supabase: Db, ator: Ator, entrada: EnvioBase) {
     return { ok: true as const, simulado: true as const, canal: 'simulador' as const };
   }
 
+  // Telegram retirado do atendimento (A42, 09/12/2026): a decisão de envio já dizia isso, mas uma configuração antiga em
+  // "telegram" ainda mandava a mensagem pelo bot. Agora nada sai por ele; as conversas antigas continuam legíveis.
   if (config.canal_ativo === 'telegram') {
-    if (entrada.midia) throw new Error('Telegram retirado do atendimento. Nada foi enviado.');
-    const destino = await supabase.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id', entrada.conversaId).eq('canal', 'telegram').eq('status', 'liberado').maybeSingle();
-    if (destino.error) throw new Error('Destino indisponível ou ambíguo; nada foi enviado.');
-    const contato = destino.data;
-    if (entrada.contatoEsperado && contato?.contato_externo !== entrada.contatoEsperado) throw new Error('Vínculo do contato alterado; envio interrompido.');
-    if (!contato) {
-      await auditar(supabase, ator, entrada.acao, 'Envio recusado: contato Telegram não liberado', 'bloqueado');
-      throw new Error('Contato de Telegram não liberado para esta conversa. Nada foi enviado.');
-    }
-    const token = process.env['TELEGRAM_BOT_TOKEN'];
-    if (!token) throw new Error('Telegram não configurado. Nada foi enviado.');
-    const resultado = await enviarTextoTelegram(lerDestinoTelegram(contato.contato_externo).chatId, entrada.texto, token);
-    if (!resultado.ok) {
-      await auditar(supabase, ator, entrada.acao, 'Falha no envio pelo Telegram', 'erro', resultado.erro);
-      throw new Error('O envio pelo Telegram não foi concluído. Nada foi registrado como enviado.');
-    }
-    await auditar(supabase, ator, entrada.acao, resumoEnvio('telegram', contato.contato_externo, contato.telefone_ficticio, entrada.texto.length), 'sucesso');
-    return { ok: true as const, simulado: false as const, canal: 'telegram' as const, idExterno: resultado.idExterno };
+    await auditar(supabase, ator, entrada.acao, 'Envio recusado: Telegram retirado do atendimento', 'bloqueado');
+    throw new Error('Telegram retirado do atendimento. Nada foi enviado.');
   }
 
   if (config.canal_ativo === 'ultramsg') {
@@ -512,10 +497,6 @@ export const lerConfigCanal = createServerFn({ method: 'GET' })
     return {
       config,
       segredos: {
-        telegram: Boolean(process.env['TELEGRAM_BOT_TOKEN']?.trim()),
-        webhook: Boolean(process.env['TELEGRAM_WEBHOOK_SECRET']?.trim()),
-        telegram2: Boolean(process.env['TELEGRAM_BOT_TOKEN_2']?.trim()),
-        webhook2: Boolean(process.env['TELEGRAM_WEBHOOK_SECRET_2']?.trim()),
         ultramsg: Boolean(process.env['ULTRAMSG_TOKEN']?.trim() && process.env['ULTRAMSG_INSTANCE_ID']?.trim()),
       },
     };
@@ -529,7 +510,7 @@ export const salvarConfigCanal = createServerFn({ method: 'POST' })
     agente_ativo: z.boolean().optional(),
   }))
   .handler(async ({ data, context }) => {
-    if (data.canal_ativo === 'telegram' && !process.env['TELEGRAM_BOT_TOKEN']) throw new Error('Token do bot do Telegram ausente.');
+    if (data.canal_ativo === 'telegram') throw new Error('Telegram retirado do atendimento: escolha o WhatsApp ou Desligado.');
     if (data.canal_ativo === 'ultramsg' && (!process.env['ULTRAMSG_TOKEN'] || !process.env['ULTRAMSG_INSTANCE_ID'])) throw new Error('Credenciais do UltraMsg ausentes.');
     const ator = await exigirGestor(context.supabase, context.userId);
     const atual = await carregarConfig(context.supabase);
