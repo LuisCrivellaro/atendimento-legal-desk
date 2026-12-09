@@ -138,6 +138,23 @@ Escolhas feitas na etapa 5, para a revisão:
   deles). A exclusão e a chave da análise automática de documentos não foram feitas: esperam a Dra.
 - A37: nada feito; volta com o contrato e a credencial do JusBrasil.
 
+Fim da etapa 6 (A23 e A24 d865e56, registro 386b10a; A41 e A35 sem código): 2.410 testes passaram, sem falha
+esperada. Checagem de tipos e build ok. Conferidos na demonstração local: a "Conferência pelo CPF" na aba ProJuris com
+CPF inválido (botão travado e o motivo), com o ProJuris sem credenciais ("não está configurado", nada inventado) e com
+um resultado "não encontrado" e os dados para copiar; no Protocolo, "Conferir no ProJuris" com um número que está na
+cópia (caso ligado ao processo, cliente do vínculo conferido) e com um que não está.
+
+Escolhas feitas na etapa 6, para a revisão:
+- D02 em "só leitura": nada é gravado no ProJuris. A equipe continua cadastrando cliente, processo e etapas lá.
+- A23: "não encontrado" só quando a busca pelo CPF não devolve nenhum cadastro; qualquer dúvida pede conferência. A
+  conferência não roda sem CPF válido, e no Trato feito o CPF costuma chegar depois, com os documentos base. Os campos
+  da resposta da busca (o CPF de cada cadastro) ainda não foram vistos numa leitura real; se a resposta não trouxer o
+  CPF, o resultado será sempre "a conferir", nunca um "não encontrado" falso.
+- A24: a conferência usa a cópia do ProJuris, não a API ao vivo (a busca de processo pelo número não está confirmada na
+  API). Um processo recém-cadastrado só aparece depois da próxima leitura da carteira em Clientes.
+- A41: o catálogo da API foi lido em parte. Terminar a leitura (seções "Modelo de Documentos" e "Contrato") pede baixar
+  o catálogo público inteiro, de cerca de 6,7 MB.
+
 ## Roteiro do painel do Lovable
 
 Estes passos são feitos por quem tem acesso ao Lovable. Ninguém cola segredo no chat. As consultas abaixo só leem
