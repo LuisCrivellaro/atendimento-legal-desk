@@ -32,7 +32,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 1 Segurança de acesso | A01, A02, A03, A33, A32, A13 | código pronto, aguardando revisão: A01 feita (SQL a aplicar no painel), A02 feita (só código), A03 feita (SQL a aplicar no painel), A33 feita (só código), A32 feita (só código), A13 feita (SQL a aplicar no painel, com a lista aprovada pela Dra.) |
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | código pronto, aguardando revisão: A05 feita (só código), A06 feita (só código), A04 feita (segredo a criar no painel), A19 feita (só código; o nome da pasta espera a D11), A20 feita (só código; o texto depois do contrato espera a D07), A09 com o roteiro pronto (roda depois da publicação) |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | código pronto, aguardando revisão: A14 + A15 feitas (SQL a aplicar no painel), A25 feita (segredo opcional no painel), A12, A21, A18 e A30 feitas (só código; os textos de lembrete da A21 esperam a D07) |
-| 4 Equipe junta | A11, A16, A17, A22, A45 | a fazer |
+| 4 Equipe junta | A11, A16, A17, A22, A45 | código pronto, aguardando revisão: A11 feita (SQL a aplicar no painel, depois de acertar os papéis), A16, A17, A22 e A45 feitas (só código; o texto do pedido da A17 espera a D07; as definições da A45 esperam a Dra.) |
 | 5 Governança e LGPD | A07, A28, A27, A37 | a fazer (a A07 começa com a Dra.) |
 | 6 Gravação no ProJuris | A41, A23, A24, A35 | depende da D02 |
 | 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
@@ -87,6 +87,32 @@ Escolhas feitas na etapa 3, para a revisão:
   nela, como em todo envio pelo Atendimento. Registros marcados como avisados antes de 08/12/2026 eram simulações e a
   tela diz isso. Com o canal desligado, o aviso fica registrado como simulado e, para avisar de verdade depois, a equipe
   escreve pelo Atendimento.
+
+Fim da etapa 4 (A11 6d710f0 e cb614de, A22 011225d, A16 f3c10fa, A17 af4120f, A45 a1d3c64): 2.373 testes passaram,
+sem falha esperada. Checagem de tipos e build ok. Conferidos na demonstração local: Auditoria com "Devolver", "Pedir
+documentos", a fila de revisão e a aba Histórico, e Produção com o aviso de devolução (A16); "Pedir ao cliente" na
+Produção e na Auditoria, com o canal desligado (nada marcado, aviso na tela) e com a marca "pedido em" ao lado do item
+(A17); o bloco "Gargalos e produtividade" no Painel (A45).
+
+Escolhas feitas na etapa 4, para a revisão:
+- A11: o sistema não tem tela de papéis. Antes do SQL, os papéis precisam estar certos em `user_roles` (o Fernando como
+  advogado_junior; quem tem só "atendente" vê só o Atendimento). Mensagens prontas, treinamento e automações passam a
+  ser do escritório, iguais para todos. O júnior passa a ler a ficha do ProJuris. A "conta master" saiu: a conta do
+  escritório é a que tem a entrada do WhatsApp aberta. A atendente não vê as telas do caso, mas a área de trabalho do
+  escritório continua legível pela API para quem tem login; fechar isso pede uma mudança de permissão no banco
+  (decisão da Dra.).
+- A11 (salvamento): duas pessoas no mesmo caso não apagam o trabalho uma da outra. O salvamento junta campo a campo; se
+  as duas mudaram o mesmo campo, nada é salvo e a tela pede para recarregar.
+- A22: os campos do processo na resposta do ProJuris ainda não foram conferidos numa leitura real. A leitura leva até
+  20 segundos e a cópia pode ter uns 30 a 35 minutos.
+- A16: "Pedir documentos" põe os documentos no checklist, então a aprovação do checklist e a da minuta precisam ser
+  refeitas. Devolve quem valida (júnior e sênior); a administração continua sem validar e sem devolver.
+- A17: o texto do pedido é o "Lembrete de faltantes (proposto)", ainda sem aprovação (D07); quem envia confere o texto
+  antes. O pedido sai como mensagem da equipe e pausa a Anne naquela conversa, como todo envio da equipe. Com o canal
+  desligado, nada é marcado como pedido.
+- A45: as definições (7 dias para "parado", janela de 30 dias, o que conta por pessoa) são proposta. Os casos atuais
+  aparecem "sem data" até o próximo avanço de etapa, porque a data antiga não existe. As contagens por pessoa aparecem só
+  para sênior e administração.
 
 ## Roteiro do painel do Lovable
 
