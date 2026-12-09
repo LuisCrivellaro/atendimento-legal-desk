@@ -35,7 +35,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | código pronto, aguardando revisão: A14 + A15 feitas (SQL a aplicar no painel), A25 feita (segredo opcional no painel), A12, A21, A18 e A30 feitas (só código; os textos de lembrete da A21 esperam a D07) |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | código pronto, aguardando revisão: A11 feita (SQL a aplicar no painel, depois de acertar os papéis), A16, A17, A22 e A45 feitas (só código; o texto do pedido da A17 espera a D07; as definições da A45 esperam a Dra.) |
 | 5 Governança e LGPD | A07, A28, A27, A37 | código pronto, aguardando revisão: A28 feita (só código; o Charter é rascunho para a Dra.), A27 feita (só a estrutura; a base começa vazia), A07 feita na parte do sistema (aviso de gravação e exportação; a exclusão espera a regra da Dra.), A37 bloqueada pelo contrato com o JusBrasil |
-| 6 Gravação no ProJuris | A41, A23, A24, A35 | código pronto, aguardando revisão: D02 decidida em 09/12/2026 como "só leitura"; A23 e A24 feitas só com leitura (só código), A41 com o registro do que a API oferece, A35 esperando |
+| 6 Gravação no ProJuris | A41, A23, A24, A35 | código pronto, aguardando revisão: D02 decidida em 09/12/2026 como "só leitura"; A23 e A24 feitas só com leitura (só código), A41 com o registro do que a API oferece (não gera contrato de modelo), A35 esperando |
 | 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
 
 Linha de base em 08/12/2026, no commit 44fe2c4: 2.128 de 2.129 testes passaram. A falha era o teste do relógio,
@@ -152,8 +152,8 @@ Escolhas feitas na etapa 6, para a revisão:
   CPF, o resultado será sempre "a conferir", nunca um "não encontrado" falso.
 - A24: a conferência usa a cópia do ProJuris, não a API ao vivo (a busca de processo pelo número não está confirmada na
   API). Um processo recém-cadastrado só aparece depois da próxima leitura da carteira em Clientes.
-- A41: o catálogo da API foi lido em parte. Terminar a leitura (seções "Modelo de Documentos" e "Contrato") pede baixar
-  o catálogo público inteiro, de cerca de 6,7 MB.
+- A41: o catálogo inteiro da API foi lido (baixado com autorização). A API não gera contrato preenchido a partir de
+  modelo; a saída é um modelo no MANAGER ADV, que depende do modelo aprovado e da decisão da Dra.
 
 ## Roteiro do painel do Lovable
 
@@ -478,21 +478,32 @@ Para conferir: num caso de teste com o processo já cadastrado no ProJuris, atua
 número no Protocolo e use "Conferir no ProJuris".
 
 ### A41. Contrato pelos modelos do ProJuris (registro do que a API oferece)
-Nada foi construído. Pelo catálogo público da API (`docs.projurisadv.com.br/ui/swagger.json`, lido em parte em
-09/12/2026, porque tem cerca de 6,7 MB):
-- confirmado: criar pessoa (`POST /pessoa` e `POST /pessoa/simplificada`), buscar pessoa pelo CPF
-  (`GET /pessoa/fisica/cpf/{cpf}`), conferir CPF duplicado (`GET /pessoa/check-cpf-duplicado/{cpf}`) e criar processo
-  judicial (`POST /processo-judicial`);
-- existem as seções "Modelo de Documentos" (descrita como salvar e criar o arquivo do modelo em branco) e "Contrato",
-  mas os caminhos delas não foram lidos. Não dá para dizer ainda se a API gera um contrato preenchido a partir do
-  modelo;
-- não confirmado: criar andamento ou tarefa num processo.
-Ler documentos e modelos pela API também é proibido hoje nas regras do ProJuris do projeto. Gerar o contrato pelo
-MANAGER ADV depende de terminar essa leitura e de a Dra. autorizar (D02).
+Nada foi construído. Em 09/12/2026 o catálogo público da API (`docs.projurisadv.com.br/ui/swagger.json`, 879
+operações) foi baixado e lido inteiro, com a autorização da equipe. O que ele mostra:
+- **A API não gera contrato preenchido a partir de modelo.** A seção "Modelo de Documentos" tem uma operação só,
+  `POST /modelo-documento/gerar-documento-em-branco`, que cria um arquivo em branco (nome, descrição, tipo de arquivo e
+  módulo ligado), sem dados do cliente. Nenhuma outra operação junta modelo e dados; os "gerar" restantes são
+  relatórios e parcelas do financeiro.
+- **"Contrato" na API é o cadastro financeiro do contrato** (`POST /contrato`: título, parcelas, reajuste, vigência,
+  cobrança, partes), não o documento para o cliente assinar.
+- Então a A41 fica com a outra saída prevista na auditoria: o modelo do contrato no próprio MANAGER ADV, preenchido com
+  os dados do caso. Isso pede o modelo aprovado pela Dra. e a decisão dela; não foi feito.
+
+O catálogo também mostra o que existiria se a Dra. autorizar gravar no ProJuris depois (D02). Nenhum campo vem marcado
+como obrigatório, então o mínimo de cada cadastro só se confirma com um teste num registro de teste:
+- pessoa: `POST /pessoa` (nome, CPF, tipo, telefone, e-mail, endereço, marca de cliente e um `codigoExterno` que
+  serve para não duplicar), com `GET /pessoa/check-cpf-duplicado/{cpf}` e `GET /pessoa/fisica/cpf/{cpf}` para conferir
+  antes;
+- processo: `POST /processo-judicial` (números, envolvidos, área, vara, órgão, segredo de justiça, `codigoExterno`) e
+  a ligação ao atendimento (`PUT /processo/{codigo-processo}/atendimento/{codigo-atendimento}`);
+- busca de processo pelo número, só leitura: `GET /processo-numero/numero?numero=…` e o filtro `numeroProcesso` da
+  consulta completa que o projeto já usa (`processo.consultaCompleta`). Com ela, a conferência da A24 poderia olhar o
+  ProJuris ao vivo, e não só a cópia; o formato da resposta precisa ser conferido numa leitura real antes.
 
 ### A35. Etapas concluídas no ProJuris
-Esperando: lançar etapas no ProJuris é gravação (andamento ou tarefa), e a D02 ficou em "só leitura". A API também não
-teve a criação de andamento ou tarefa confirmada (A41).
+Esperando: lançar etapas no ProJuris é gravação, e a D02 ficou em "só leitura". A API tem como fazer, se a Dra.
+autorizar: `POST /andamento` (processo, descrição, data, tipo, privado e `codigoExterno` para não repetir) ou
+`POST /tarefa`.
 
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
