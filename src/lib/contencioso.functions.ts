@@ -1,19 +1,22 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import { filtrosContencioso, filtrarProcessos, ordenarProcessos, ordenarMovimentos, paginar, projetarProcessos, movimentosDe, noPeriodo } from './contencioso';
 import { z } from 'zod';
 
 export const consultarContencioso = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
   .inputValidator(filtrosContencioso.extend({ modo: z.enum(['processos', 'andamentos', 'ficha']), codigo: z.number().int().positive().optional() }))
   .handler(async ({ context, data }) => {
+    // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior')) throw new Error('Contencioso reservado à advogada sênior ou administração.');
     const { lerBase } = await import('./projuris/base.server');
-    const { base, estado } = await lerBase(context.supabase, context.userId);
+    const { base, estado } = await lerBase(context.supabase, conta);
     // Range through every database page; Data API's default row cap is not a completeness signal.
     const estados = [];
     for (let offset = 0; ; offset += 500) {
-      const r = await context.supabase.from('projuris_sync_processos').select('*').eq('owner_id', context.userId).order('codigo_processo').range(offset, offset + 499);
+      const r = await context.supabase.from('projuris_sync_processos').select('*').eq('owner_id', conta).order('codigo_processo').range(offset, offset + 499);
       if (r.error) throw new Error('Histórico operacional indisponível.');
       estados.push(...r.data); if (r.data.length < 500) break;
     }

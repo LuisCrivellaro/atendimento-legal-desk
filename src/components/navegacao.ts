@@ -13,6 +13,7 @@ import {
   Scale,
   ScrollText,
 } from "lucide-react";
+import { PAGINAS_ATENDIMENTO } from "@/lib/escritorio";
 
 // Páginas do sistema, na ordem e nos grupos do menu lateral. Fonte única para o menu e para a paleta de comandos
 // (busca rápida), para as duas nunca divergirem. "Fluxo do caso" segue a ordem real de trabalho do escritório.
@@ -47,4 +48,14 @@ export const NAVEGACAO: GrupoNavegacao[] = [
 ];
 
 // Atalho do sistema operacional: ⌘ no Mac, Ctrl nos demais.
+/**
+ * Grupos e páginas que o perfil vê: Contencioso só para sênior/admin; quem é só do Atendimento (A11, decisão da Dra.
+ * de 08/12/2026) vê só o Atendimento. A regra de página é a mesma do portão das telas (`paginaPermitida`).
+ */
+export function navegacaoVisivel(podeContencioso: boolean, soConversas = false): GrupoNavegacao[] {
+  return NAVEGACAO.filter((g) => !g.restrito || podeContencioso)
+    .map((g) => (soConversas ? { ...g, items: g.items.filter((i) => (PAGINAS_ATENDIMENTO as readonly string[]).includes(i.url)) } : g))
+    .filter((g) => g.items.length > 0);
+}
+
 export const teclaModificadora = () => (typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl");

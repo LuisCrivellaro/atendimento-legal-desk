@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { useSidebar } from '@/components/ui/sidebar';
 import { AtalhosTeclado } from '@/components/atalhos-teclado';
-import { NAVEGACAO, teclaModificadora } from '@/components/navegacao';
+import { navegacaoVisivel, teclaModificadora } from '@/components/navegacao';
 import { clientsQuery } from '@/lib/clients-query';
 import { matchesClient, normalizeSearch } from '@/lib/clients';
 
@@ -18,7 +18,7 @@ import { matchesClient, normalizeSearch } from '@/lib/clients';
  * celular, petição, protocolo ou CNJ, levando à ficha em Clientes) e acrescenta ir para qualquer página e duas ações.
  * Atalho: Ctrl/⌘+K em qualquer tela, menos no Atendimento, onde Ctrl+K continua buscando conversas (atalho de antes).
  */
-export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boolean }) {
+export function QuickSearch({ podeContencioso = false, soConversas = false }: { podeContencioso?: boolean; soConversas?: boolean }) {
   const [open, setOpen] = useState(false);
   const [atalhos, setAtalhos] = useState(false);
   const [term, setTerm] = useState('');
@@ -26,10 +26,11 @@ export function QuickSearch({ podeContencioso = false }: { podeContencioso?: boo
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { toggleSidebar } = useSidebar();
   const noAtendimento = path === '/atendimento';
-  const query = useQuery({ ...clientsQuery(), enabled: open });
+  // A11: a busca de clientes é da equipe dos casos; a atendente busca as conversas no próprio Atendimento.
+  const query = useQuery({ ...clientsQuery(), enabled: open && !soConversas });
   const results = (query.data?.clients ?? []).filter((c) => matchesClient(c, term));
   const termo = normalizeSearch(term);
-  const paginas = NAVEGACAO.filter((g) => !g.restrito || podeContencioso).flatMap((g) => g.items.map((i) => ({ ...i, grupo: g.label })));
+  const paginas = navegacaoVisivel(podeContencioso, soConversas).flatMap((g) => g.items.map((i) => ({ ...i, grupo: g.label })));
   const paginasVisiveis = termo ? paginas.filter((p) => normalizeSearch(`${p.title} ${p.grupo ?? ''}`).includes(termo)) : paginas;
 
   useEffect(() => {

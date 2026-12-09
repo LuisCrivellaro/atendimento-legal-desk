@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../mock-data';
 import { nomeRegistrado } from './nome-cliente';
@@ -87,7 +88,7 @@ const esquemaAjustes = z.object({
 export const lerInstrucoesOperacionaisAnne = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const row = await lerArea(context.supabase, context.userId);
+    const row = await lerArea(context.supabase, await contaDoEscritorio(context.supabase, context.userId));
     const agora = new Date();
     const lista = lerInstrucoes(row.data?.dados).map(i => ({ ...i, situacao: situacaoInstrucao(i, agora) }));
     return { lista, agora: agora.toISOString(), podeEditar: await ehGestor(context.supabase, context.userId) };
@@ -100,11 +101,11 @@ export const interpretarInstrucaoAnne = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     await exigirGestor(context.supabase, context.userId);
     const agora = new Date();
-    const row = await lerArea(context.supabase, context.userId);
+    const row = await lerArea(context.supabase, await contaDoEscritorio(context.supabase, context.userId));
     const existentes = lerInstrucoes(row.data?.dados);
     const preparo = prepararInstrucao(data.texto, data.ajustes ?? {}, existentes, agora, data.id);
     const regras = preparo.ok ? preparo.dados.regras : preparo.interpretacao?.regras ?? [];
-    const consultas = await consultasAfetadas(context.supabase, context.userId, regras, agora);
+    const consultas = await consultasAfetadas(context.supabase, await contaDoEscritorio(context.supabase, context.userId), regras, agora);
     return {
       ok: preparo.ok,
       erros: preparo.ok ? [] : preparo.erros,
@@ -124,7 +125,7 @@ export const salvarInstrucaoAnne = createServerFn({ method: 'POST' })
     const autor = await nomeDoUsuario(context.supabase, context.userId);
     const agora = new Date();
     const res: { salva?: InstrucaoOperacional | undefined; erro?: string[] | undefined } = {};
-    await gravar(context.supabase, context.userId, lista => {
+    await gravar(context.supabase, await contaDoEscritorio(context.supabase, context.userId), lista => {
       res.salva = undefined; res.erro = undefined;
       const atual = data.id ? lista.find(i => i.id === data.id) : undefined;
       if (data.id && !atual) { res.erro = ['Instrução não encontrada.']; return lista; }
@@ -138,7 +139,7 @@ export const salvarInstrucaoAnne = createServerFn({ method: 'POST' })
     const instrucao = res.salva;
     if (res.erro || !instrucao) throw new Error((res.erro ?? ['Não foi possível salvar a instrução.']).join(' '));
     // Consultas já marcadas no período bloqueado: aviso para a equipe em cada conversa (nada é cancelado ou alterado).
-    const consultas = await consultasAfetadas(context.supabase, context.userId, instrucao.regras, agora);
+    const consultas = await consultasAfetadas(context.supabase, await contaDoEscritorio(context.supabase, context.userId), instrucao.regras, agora);
     if (consultas.length) {
       const { atualizarConversa } = await import('./ana.server');
       const { registrarAviso } = await import('./avisos-equipe');
@@ -162,7 +163,7 @@ export const desativarInstrucaoAnne = createServerFn({ method: 'POST' })
     const autor = await nomeDoUsuario(context.supabase, context.userId);
     const agora = new Date();
     let titulo = '';
-    await gravar(context.supabase, context.userId, lista => lista.map(i => {
+    await gravar(context.supabase, await contaDoEscritorio(context.supabase, context.userId), lista => lista.map(i => {
       if (i.id !== data.id) return i;
       titulo = i.titulo;
       return desativarInstrucao(i, autor, agora);

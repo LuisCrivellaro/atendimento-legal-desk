@@ -16,7 +16,7 @@ function fixture(allowed=true){
  const db={from(table:string){
   let patch:typeof saved|undefined;let update=false;let scoped=false;
   const result=()=>{
-   if(table==='casos'){if(scoped&&!allowed)return {error:{message:'forbidden'},data:null};if(patch)saved=patch;return {error:null,data:update?[{id:c.id}]:{dados:saved,updated_at:'rev'}};}
+   if(table==='casos'){if(scoped&&!allowed)return {error:{message:'forbidden'},data:null};if(patch)saved=patch;return {error:null,data:update?[{id:c.id}]:{dados:saved,updated_at:'rev',owner_id:allowed?'owner':'outra'}};}
    return {error:null,data:table==='profiles'?{nome:'Atendente Teste'}:table==='atendimento_canal_config'?{canal_ativo:'ultramsg'}:{contato_externo:'5511999600306'}};
   };
   const q={select:()=>q,eq:(key:string)=>{if(key==='owner_id')scoped=true;return q;},update:(v:{dados:typeof saved})=>{patch=v.dados;update=true;return q;},single:async()=>result(),maybeSingle:async()=>result(),then:(resolve:(v:ReturnType<typeof result>)=>unknown)=>Promise.resolve(result()).then(resolve)};return q;

@@ -253,10 +253,9 @@ describe('servidor: editar mensagem da equipe (correção + exclusão da origina
   });
 
   it('outra conta não edita conversa que não é dela', async () => {
-    const eq = vi.fn();
-    const q = { select: () => q, eq: (...a: unknown[]) => { eq(...a); return q; }, single: async () => ({ data: null, error: { message: 'denied' } }) };
-    await expect(corrigirH({ ...pedido(), context: { userId: 'outra', supabase: { from: () => q }, claims: {} } })).rejects.toThrow('indisponível');
-    expect(eq).toHaveBeenCalledWith('owner_id', 'outra');
+    // A11: nem da própria conta nem da conta do escritório (antes do SQL da A11, a conta é a própria).
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { owner_id: 'dona' }, error: null }), single: async () => ({ data: null, error: { message: 'denied' } }) };
+    await expect(corrigirH({ ...pedido(), context: { userId: 'outra', supabase: { from: () => q, rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) }, claims: {} } })).rejects.toThrow('indisponível');
     expect(mocks.enviar).not.toHaveBeenCalled();
   });
 });

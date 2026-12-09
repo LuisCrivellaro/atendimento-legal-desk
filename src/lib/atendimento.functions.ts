@@ -5,7 +5,8 @@ import type { OfficeState } from './office';
 import type { Conversa } from './mock-data';
 import { forbiddenTopics } from './atendimento';
 export const atendimentoAI=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({casoId:z.string().uuid(),kind:z.enum(['resposta','resumo','andamento']),texto:z.string().max(16000).optional()})).handler(async({data,context})=>{
- const [caseRow,ws,checklist]=await Promise.all([context.supabase.from('casos').select('nome,dados').eq('id',data.casoId).single(),context.supabase.from('office_workspace').select('dados').eq('owner_id',context.userId).maybeSingle(),context.supabase.from('checklist_itens').select('nome,recebido').eq('caso_id',data.casoId)]);
+ const dono=await context.supabase.from('casos').select('owner_id').eq('id',data.casoId).single();if(dono.error)throw new Error('Caso indisponível.');
+ const [caseRow,ws,checklist]=await Promise.all([context.supabase.from('casos').select('nome,dados').eq('id',data.casoId).single(),context.supabase.from('office_workspace').select('dados').eq('owner_id',dono.data.owner_id).maybeSingle(),context.supabase.from('checklist_itens').select('nome,recebido').eq('caso_id',data.casoId)]);
  if(caseRow.error||ws.error||checklist.error)throw new Error('Caso indisponível.');
  const state=ws.data?.dados as unknown as OfficeState|undefined;const c=caseRow.data.dados as unknown as Conversa;
  const {defaultState}=await import('./office');const training=state?.training??defaultState.training;

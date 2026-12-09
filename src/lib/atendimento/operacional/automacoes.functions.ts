@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '../../mock-data';
 import type { OfficeState } from '../../office';
@@ -74,6 +75,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     ]);
     const tarefas = await listarTarefas(db, new Date(agora.getTime() - 36 * 3600000).toISOString(), 150).catch(() => []);
     const workspaces = (ws.data ?? []) as { owner_id: string; dados: unknown }[];
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     // Só para mostrar os próximos envios: sem os papéis, mostra o padrão (o envio de verdade para, em soConfigDeGestores).
     const { lista: destinatarios } = destinatariosRelatorio(await soConfigDeGestores(db, workspaces).catch(() => workspaces.map(w => ({ ...w, dados: null }))), agora);
     const proximos = await Promise.all(destinatarios.map(async d => ({ responsavel: d.responsavel, numero: final4(d.numero), horarios: d.horarios, proximos: await proximosRelatorios(d.horarios, agora) })));
@@ -107,7 +109,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
         return { conversaId: r.id, nome: primeiroNome(r.nome || nomeRegistrado(r.dados)), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
       }).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
     }
-    const cfgPrincipal = lerConfigSecretaria(((workspaces.find(w => w.owner_id === context.userId)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
+    const cfgPrincipal = lerConfigSecretaria(((workspaces.find(w => w.owner_id === conta)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
     return {
       agora: agora.toISOString(),
       camada: (camada.data?.estado ?? null) as unknown as import('./camada-estado').EstadoCamada | null,
@@ -161,8 +163,9 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
     const ws = await db.from('office_workspace').select('owner_id,dados');
     if (ws.error) throw new Error('Configuração indisponível.');
     const workspaces = (ws.data ?? []) as { owner_id: string; dados: unknown }[];
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const { lerConfigSecretaria } = await import('../secretaria/config');
-    const cfg = lerConfigSecretaria(((workspaces.find(w => w.owner_id === context.userId)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
+    const cfg = lerConfigSecretaria(((workspaces.find(w => w.owner_id === conta)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
     let numero: string, texto: string;
     if (data.tipo === 'relatorio_fernando') {
       // O WhatsApp do responsável é da equipe (03/12/2026): configurado por sênior/admin e ignorado pelo webhook. Uma
@@ -192,7 +195,7 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       const { textoConfirmacao40 } = await import('../confirmacao-consulta');
       const { lerBiblioteca } = await import('../biblioteca/renderizar');
       const ficticio = new Date(Math.ceil((agora.getTime() + 40 * 60000) / (10 * 60000)) * 10 * 60000).toISOString();
-      const estado = workspaces.find(w => w.owner_id === context.userId)?.dados as { bibliotecaMensagens?: unknown } | undefined;
+      const estado = workspaces.find(w => w.owner_id === conta)?.dados as { bibliotecaMensagens?: unknown } | undefined;
       texto = `🧪 TESTE DO MANAGER ADV — não é uma consulta real\n\n${textoConfirmacao40(ficticio, agora, lerBiblioteca(estado?.bibliotecaMensagens)).texto}`;
     }
     const tarefa = await obterOuCriarTarefa(db, novaTarefa({ id: chaveTeste(data.tipo, agora), tipo: data.tipo, previstaPara: agora.toISOString(), validaAte: new Date(agora.getTime() + 10 * 60000).toISOString(), maxTentativas: 1, referencia: { telefoneFinal: final4(numero), destinatario: autor.slice(0, 40) }, teste: true }, agora));

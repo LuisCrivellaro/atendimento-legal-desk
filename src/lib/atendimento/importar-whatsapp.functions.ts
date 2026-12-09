@@ -2,6 +2,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Mensagem } from '@/lib/mock-data';
 import { timestampWhatsAppReal } from './conversation-order';
 
@@ -60,7 +61,7 @@ export const importarConversasWhatsApp = createServerFn({ method: 'POST' })
         if (!rm.ok) throw new Error(`HTTP ${rm.status}`);
         const brutas = (await rm.json().catch(() => [])) as MsgUltra[];
         if (!contato?.conversa_id) {
-          await abrirConversaWhatsApp(supabaseAdmin, context.userId, numero, chat.name, contato, true);
+          await abrirConversaWhatsApp(supabaseAdmin, await contaDoEscritorio(context.supabase, context.userId), numero, chat.name, contato, true);
           contato = await lerContato();
         }
         if (!contato?.conversa_id) throw new Error('Conversa não aberta');

@@ -430,7 +430,7 @@ leitura, e oferece o vínculo quando falta.
 |---|---|
 | Registros locais (processos, andamentos, prazos, informações do caso, arquivos, "Abrir Andamentos") | ✅ todos continuam, numa parte própria, "Registros do MANAGER ADV" |
 | "Ver conexão" | ✅ mesmo link para Integrações, no fim da aba ("Ver conexão com o ProJuris") |
-| Cadastro no ProJuris | ✅ novo: sênior/admin veem o cadastro vinculado (nome, código, CPF mascarado, telefone, e-mail, cidade), os processos em que a pessoa é cliente e os 3 últimos andamentos públicos, com a hora da lista de clientes e de cada processo. Outros perfis veem o aviso de que esses dados são da sênior e da administração |
+| Cadastro no ProJuris | ✅ novo: sênior/admin (e o advogado júnior desde a A11, só leitura) veem o cadastro vinculado (nome, código, CPF mascarado, telefone, e-mail, cidade), os processos em que a pessoa é cliente e os 3 últimos andamentos públicos, com a hora da lista de clientes e de cada processo. Outros perfis veem o aviso de que esses dados são da sênior e da administração |
 | Vínculo | ✅ novo: sem vínculo, mostra o cadastro encontrado pelo CPF ou telefone da conversa (só um que confira) e "Vincular cadastro", com confirmação; vínculo pendente por CPF continua no aviso "Vínculo pendente" da conversa |
 | Audiências e perícias | ✅ novo: as registradas na conversa, com data, hora e situação (aviso em revisão, cliente avisado, redesignada, cancelada) |
 
@@ -441,10 +441,25 @@ Ação aprovada pela Dra.: a tela mostra a cópia do ProJuris e o aviso ao clien
 | Item | Depois |
 |---|---|
 | Indicadores, filtro, movimentações, "Nova", prazo, "Providência concluída", "Registrar andamento", "Processos do cliente" | ✅ todos continuam iguais |
-| Andamentos no ProJuris | ✅ novo bloco no topo: os 10 andamentos públicos mais recentes de cada processo do cliente, com a hora da leitura; só sênior/admin (os outros perfis veem o aviso); sem vínculo, aponta para a aba ProJuris do Atendimento |
+| Andamentos no ProJuris | ✅ novo bloco no topo: os 10 andamentos públicos mais recentes de cada processo do cliente, com a hora da leitura; sênior/admin e, desde a A11, o advogado júnior (os outros perfis veem o aviso); sem vínculo, aponta para a aba ProJuris do Atendimento |
 | "Avisar o cliente" | ⚠️ antes só simulava (com o canal ligado dava "Integração não conectada"); agora envia pelo WhatsApp do escritório como mensagem da equipe, depois de marcar "Conferi o aviso com o texto original do andamento". Vale também para os andamentos do ProJuris |
 | Situação do aviso | ✅ "Cliente avisado pelo WhatsApp em …" só com o recibo do UltraMsg; também mostra canal desligado, envio incerto (conferir no Atendimento) e falha ("Tentar de novo" reenvia o mesmo texto). Registro marcado antes de 08/12/2026 diz que o envio era só simulado e libera o botão |
 | Rodapé "ProJuris / WhatsApp: demonstração" | ✅ saiu; o rodapé diz que as movimentações da lista são registradas à mão |
+
+## Equipe nos mesmos casos (A11, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+Ação aprovada pela Dra. (D01: login próprio para cada pessoa). Vale depois do SQL `docs/sql/A11_equipe_nos_casos.sql`;
+antes dele, cada login continua com a própria conta, como hoje.
+
+| Item | Depois |
+|---|---|
+| Casos, checklist, área de trabalho, arquivos do caso | ✅ continuam; ficam na conta do escritório (a dona da entrada do WhatsApp) e a equipe trabalha neles com o próprio login, conforme o papel |
+| Aprovações (checklist, minuta, auditoria, protocolo) | ✅ mesmas regras de papel; ficam presas ao caso e guardam quem aprovou |
+| Mensagens prontas, treinamento, biblioteca, automações, instruções, entrada do WhatsApp | ✅ continuam; passam a ser do escritório (quem pode editar continua o mesmo) |
+| Painel e Clientes | ✅ continuam; "meus casos" inclui os casos do escritório para a equipe; a saudação usa o nome de quem entrou |
+| Atendente (só o papel "atendente") | ⚠️ decisão da Dra.: vê só o Atendimento (conversas e ficha do cliente na conversa). Menu, busca rápida e "Novo caso" mostram só o que ela usa; outra tela leva ao Atendimento; Produção, Auditoria, Protocolo, Andamentos, Clientes e ProJuris recusam no servidor |
+| Advogado júnior | ✅ novo: lê a aba ProJuris da conversa e o bloco do ProJuris em Andamentos (vincular continua sênior/admin) |
+| "Conta master" por e-mail no envio | ✅ saiu: não liberava nada (a regra que ela liberava vale para todos desde 26/11) |
 
 ## Fora do alcance do redesenho (não muda)
 

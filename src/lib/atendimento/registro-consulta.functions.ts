@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { conversaDoEscritorio } from '@/lib/escritorio';
 
 /**
  * Anexar transcrição ou resumo da consulta (arquivo do equipamento externo), só pela equipe dona da conversa.
@@ -10,8 +11,7 @@ export const anexarRegistroConsultaAnne = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ conversaId: z.string().uuid(), tipo: z.enum(['transcricao', 'resumo']), nome: z.string().min(1).max(160), mime: z.string().max(120), base64: z.string().min(1).max(14_500_000) }))
   .handler(async ({ data, context }) => {
-    const row = await context.supabase.from('casos').select('owner_id').eq('id', data.conversaId).single();
-    if (row.error || row.data.owner_id !== context.userId) throw new Error('Conversa indisponível para esta conta.');
+    const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.conversaId);
     const perfil = await context.supabase.from('profiles').select('nome').eq('id', context.userId).maybeSingle();
     const autor = String(perfil.data?.nome ?? 'equipe').slice(0, 80);
     const bytes = Uint8Array.from(atob(data.base64), ch => ch.charCodeAt(0));
@@ -26,5 +26,5 @@ export const anexarRegistroConsultaAnne = createServerFn({ method: 'POST' })
         const { enviarArquivo } = await import('./google-drive.server');
         return enviarArquivo(pasta, nome, mime, b, { chave, tipo: tipo === 'transcricao' ? 'Transcrição da consulta' : 'Resumo da consulta', descricao: 'Registro da consulta enviado pela equipe' });
       },
-    }, { conversaId: data.conversaId, ownerId: context.userId, autor, tipo: data.tipo, nome: data.nome, mime: data.mime, bytes });
+    }, { conversaId: data.conversaId, ownerId, autor, tipo: data.tipo, nome: data.nome, mime: data.mime, bytes });
   });

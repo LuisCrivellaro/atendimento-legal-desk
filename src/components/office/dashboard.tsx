@@ -66,7 +66,8 @@ export function DashboardPage(){
   const vencidos=due.filter(p=>p.data<=today).length;
   const checklistApprovedCount=cases.filter(c=>c.checklistApproved).length;
   const aguardando=cases.filter(c=>needsReply({mensagens:c.mensagens??[]})).length;
-  const nome=cases.find(c=>c.mine)?.responsavel??user.email?.split('@')[0]??'Equipe';
+  // A11: o nome de quem está conectado (os casos do escritório são da conta do escritório, não de cada pessoa).
+  const nome=query.data?.meuNome||cases.find(c=>c.mine)?.responsavel||user.email?.split('@')[0]||'Equipe';
   const horaAtualizacao=query.data?new Date(query.data.updatedAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
   const responsaveis=[...new Set(cases.map(c=>c.responsavel))];
   const contagem=Object.fromEntries(GRUPOS_ETAPA.map(g=>[g.id,cases.filter(c=>naEtapa(g.id,c.pipeline)).length])) as Record<GrupoEtapa,number>;

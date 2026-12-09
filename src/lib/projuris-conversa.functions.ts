@@ -22,9 +22,15 @@ async function casoVisivel(context: Contexto, casoId: string) {
   return { owner: row.data.owner_id as string, conversa: row.data.dados as Conversa };
 }
 
-async function lerPainel(context: Contexto, casoId: string, limite = 3): Promise<{ painel: PainelProjuris; conversa?: Conversa }> {
+/** A11: o advogado júnior também lê o cartão (sem vincular); atendente e operações não. */
+async function papelLeitor(context: Contexto) {
+  const r = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
+  return !r.error && (r.data ?? []).some((x: { role: string }) => x.role === 'admin' || x.role === 'advogada_senior' || x.role === 'advogado_junior');
+}
+
+async function lerPainel(context: Contexto, casoId: string, limite = 3, exigeRevisor = false): Promise<{ painel: PainelProjuris; conversa?: Conversa }> {
   const caso = await casoVisivel(context, casoId);
-  if (!(await papelRevisor(context))) return { painel: { situacao: 'sem_permissao' } };
+  if (!(await (exigeRevisor ? papelRevisor(context) : papelLeitor(context)))) return { painel: { situacao: 'sem_permissao' } };
   const { lerBase } = await import('@/lib/projuris/base.server');
   const { montarPainelProjuris } = await import('@/lib/projuris/painel-conversa');
   const { base } = await lerBase(context.supabase, caso.owner);
@@ -56,7 +62,7 @@ export const vincularProjurisConversa = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ casoId: z.string().uuid(), codigoPessoa: z.number().int().positive() }))
   .handler(async ({ data, context }) => {
-    const { painel } = await lerPainel(context, data.casoId);
+    const { painel } = await lerPainel(context, data.casoId, 3, true);
     if (painel.situacao === 'sem_permissao') throw new Error('Vínculo reservado à advogada sênior ou administração.');
     if (painel.situacao === 'sem_copia') throw new Error('Cópia do ProJuris indisponível para esta conta.');
     if (painel.vinculo) throw new Error('Esta conversa já tem vínculo com o ProJuris.');

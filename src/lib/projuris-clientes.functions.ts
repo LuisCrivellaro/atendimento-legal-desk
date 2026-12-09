@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import { CAMPOS_CADASTRO, CAMPOS_ENDERECO, cadastroVisivel, registroCadastro } from './projuris/cadastro';
 import type { AlteracaoCadastro } from './projuris/cadastro';
 
@@ -9,17 +10,19 @@ export const listarClientesProjuris = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ busca: z.string().max(120).default(''), pagina: z.number().int().min(0).max(1000).default(0), atualizar: z.boolean().default(false) }))
   .handler(async ({ context, data }) => {
+    // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior'))
       return { ok: false as const, erro: 'Consulta ao ProJuris reservada à advogada sênior ou administração.' };
     const { lerBase, sincronizarBase } = await import('./projuris/base.server');
     const { filtrarDiretorio } = await import('./projuris/diretorio');
-    let { base, estado } = await lerBase(context.supabase, context.userId);
+    let { base, estado } = await lerBase(context.supabase, conta);
     if (data.atualizar) {
       const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-      try { base = await sincronizarBase(supabaseAdmin, context.userId); }
+      try { base = await sincronizarBase(supabaseAdmin, conta); }
       catch (e) { if (!base) return { ok: false as const, erro: e instanceof Error ? e.message : 'Sincronização indisponível.' }; }
-      estado = (await lerBase(context.supabase, context.userId)).estado;
+      estado = (await lerBase(context.supabase, conta)).estado;
     }
     if (!base) return { ok: false as const, erro: 'Base ainda não sincronizada. Use Sincronizar cadastros.' };
     return { ok: true as const, ...filtrarDiretorio(base.lista, data.busca, data.pagina, 50), totalProjuris: base.lista.length, semData: base.semData, atualizadoEm: base.em, erroSync: estado?.erro ?? null };
@@ -29,10 +32,12 @@ export const obterClienteProjuris = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ codigo: z.number().int().positive() }))
   .handler(async ({ context, data }) => {
+    // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior')) throw new Error('Acesso restrito à advogada sênior ou administração.');
     const { lerBase, salvarFicha } = await import('./projuris/base.server');
-    const { base, estado } = await lerBase(context.supabase, context.userId);
+    const { base, estado } = await lerBase(context.supabase, conta);
     const cliente = base?.lista.find(c => c.codigo === data.codigo);
     if (!base || !cliente) throw new Error('Cliente fora da carteira desta conta.');
     const fichas = registroCadastro(registroCadastro(estado?.carteira)['fichas']);
@@ -42,7 +47,7 @@ export const obterClienteProjuris = createServerFn({ method: 'POST' })
       cadastro = registroCadastro(await projuris.chamar('pessoa.obter', { parametros: { codigo: data.codigo } }));
       if (cadastro['codigoPessoa'] !== data.codigo) throw new Error('Cadastro não confirmado pelo ProJuris.');
       const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-      await salvarFicha(supabaseAdmin, context.userId, data.codigo, cadastro);
+      await salvarFicha(supabaseAdmin, conta, data.codigo, cadastro);
     }
     const { revisaoCadastro } = await import('./projuris/cadastro.server');
     return { cliente, cadastroJson: JSON.stringify(cadastroVisivel(cadastro)), processosJson: JSON.stringify(cadastroVisivel(base.processos[String(data.codigo)] ?? [])), revisao: typeof registroCadastro(registroCadastro(estado?.carteira)['revisoes'])[String(data.codigo)] === 'string' ? String(registroCadastro(registroCadastro(estado?.carteira)['revisoes'])[String(data.codigo)]) : await revisaoCadastro(cadastro) };
@@ -61,18 +66,20 @@ export const atualizarClienteProjuris = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ codigo: z.number().int().positive(), revisao: z.string().regex(/^[a-f0-9]{64}$/), alteracao: alteracaoSchema }))
   .handler(async ({ context, data }) => {
+    // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior')) throw new Error('Acesso restrito à advogada sênior ou administração.');
     if (data.alteracao.tipo === 'cadastro' && data.alteracao.campo === 'nomePessoa' && data.alteracao.valor.trim().length < 3) throw new Error('Informe o nome completo.');
     const { lerBase, salvarFicha } = await import('./projuris/base.server');
-    const { base } = await lerBase(context.supabase, context.userId);
+    const { base } = await lerBase(context.supabase, conta);
     if (!base?.lista.some(c => c.codigo === data.codigo)) throw new Error('Cliente fora da carteira elegível.');
     const { atualizarCadastroVerificado } = await import('./projuris/cadastro.server');
     const { ErroProjuris } = await import('./projuris/cliente.server');
     try {
       const depois = await atualizarCadastroVerificado(data.codigo, data.revisao, data.alteracao as AlteracaoCadastro);
       const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-      await salvarFicha(supabaseAdmin, context.userId, data.codigo, depois);
+      await salvarFicha(supabaseAdmin, conta, data.codigo, depois);
       return { ok: true as const };
     } catch (e) {
       if (e instanceof ErroProjuris) throw new Error(e.tipo === 'sem_permissao' ? 'O ProJuris não autorizou esta alteração cadastral.' : 'Não foi possível confirmar a alteração no ProJuris. Atualize a ficha antes de tentar novamente.');
@@ -84,7 +91,9 @@ export const atualizarClienteProjuris = createServerFn({ method: 'POST' })
 export const nomesConversasProjuris = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const casos = await context.supabase.from('casos').select('id,dados').eq('owner_id', context.userId);
+    // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
+    const casos = await context.supabase.from('casos').select('id,dados').eq('owner_id', conta);
     if (casos.error) throw new Error('Não foi possível consultar os vínculos das conversas.');
     const { vinculosConfirmados } = await import('./projuris/cadastro');
     const vinculos = vinculosConfirmados(casos.data);
@@ -92,6 +101,6 @@ export const nomesConversasProjuris = createServerFn({ method: 'POST' })
     const { lerBase } = await import('./projuris/base.server');
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior')) return {} as Record<string, string>;
-    const { base } = await lerBase(context.supabase, context.userId);
+    const { base } = await lerBase(context.supabase, conta);
     return Object.fromEntries(vinculos.flatMap(v => { const nome = base?.nomes[String(v.codigo)]; return nome ? [[v.id, nome]] : []; })) as Record<string, string>;
   });

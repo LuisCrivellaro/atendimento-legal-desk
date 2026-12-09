@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { conversaDoEscritorio } from '@/lib/escritorio';
 import type { Conversa } from '@/lib/mock-data';
 
 /** Botão "PIX Confirmado": a equipe confirma o pagamento e libera a Anne a ofertar os horários. */
@@ -11,14 +12,15 @@ export const confirmarPagamentoFunil = createServerFn({ method: 'POST' }).middle
   const { selecionarOpcoesAna, horizonteAgendaAna } = await import('./ana-scheduling');
   const { ocupadosAgenda } = await import('./projuris-agenda.server');
   const { newMessage } = await import('../atendimento');
-  const row = await context.supabase.from('casos').select('dados').eq('id', data.conversaId).eq('owner_id', context.userId).single();
+  const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.conversaId).catch(() => { throw new Error('Atendimento indisponível para este responsável.'); });
+  const row = await context.supabase.from('casos').select('dados').eq('id', data.conversaId).single();
   if (row.error || !row.data) throw new Error('Atendimento indisponível para este responsável.');
   const c = row.data.dados as unknown as Conversa;
   if (!c.funilInternacional) throw new Error('Esta conversa não está no funil internacional.');
   if (c.funilInternacional.etapa === 'pago') throw new Error('Pagamento já confirmado.');
   const now = new Date();
   // Sem leitura do ProJuris nenhum horário é oferecido (antes, a falha virava agenda vazia: tudo parecia livre).
-  const busy = await ocupadosAgenda(context.supabase, context.userId, now, horizonteAgendaAna());
+  const busy = await ocupadosAgenda(context.supabase, ownerId, now, horizonteAgendaAna());
   if (!busy) throw new Error('Agenda do ProJuris indisponível agora; nada foi enviado. Tente de novo em instantes.');
   const tipo = c.tipoClienteAgenda ?? 'novo';
   const horarios = selecionarOpcoesAna(busy, now, tipo).slots;

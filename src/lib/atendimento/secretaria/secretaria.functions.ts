@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio, conversaDoEscritorio } from '@/lib/escritorio';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { Conversa } from '../../mock-data';
 import { lerConfigSecretaria } from './config';
@@ -24,9 +25,11 @@ async function nomeDoUsuario(supabase: Db, userId: string) {
 }
 
 async function exigirDono(context: { supabase: Db; userId: string }, conversaId: string) {
+  // A11: conversa da conta do escritório; a configuração é a da dona do caso (a mesma que a Anne usa).
+  const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, conversaId);
   const row = await context.supabase.from('casos').select('owner_id,dados').eq('id', conversaId).single();
-  if (row.error || row.data.owner_id !== context.userId) throw new Error('Conversa indisponível para esta conta.');
-  const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle();
+  if (row.error) throw new Error('Conversa indisponível para esta conta.');
+  const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', ownerId).maybeSingle();
   if (ws.error) throw new Error('Configuração indisponível.');
   const { secretariaLigada } = await import('./secretaria.server');
   if (!secretariaLigada(ws.data?.dados)) throw new Error('Secretaria digital desligada. Ligue em Automações do Atendimento (sênior/admin).');
@@ -103,8 +106,7 @@ export const registrarSituacaoConsultaAnne = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ conversaId: z.string().uuid(), estado: z.enum(['realizada', 'ausente']) }))
   .handler(async ({ data, context }) => {
-    const row = await context.supabase.from('casos').select('owner_id').eq('id', data.conversaId).single();
-    if (row.error || row.data.owner_id !== context.userId) throw new Error('Conversa indisponível para esta conta.');
+    await conversaDoEscritorio(context.supabase, context.userId, data.conversaId);
     const autor = await nomeDoUsuario(context.supabase, context.userId);
     const { registrarSituacao } = await import('../situacao-consulta');
     const { atualizarConversa } = await import('../ana.server');
@@ -130,10 +132,11 @@ export const lerMonitorOperacionalAnne = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { ID_MONITOR } = await import('../monitor-estado');
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const [monitor, ws, casos] = await Promise.all([
       supabaseAdmin.from('ana_monitoramento').select('estado,verificado_em').eq('id', ID_MONITOR).maybeSingle(),
-      context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle(),
-      context.supabase.from('casos').select('id,nome,dados').eq('owner_id', context.userId),
+      context.supabase.from('office_workspace').select('dados').eq('owner_id', conta).maybeSingle(),
+      context.supabase.from('casos').select('id,nome,dados').eq('owner_id', conta),
     ]);
     const { programadasDaConta } = await import('../monitor-programadas');
     const config = lerConfigSecretaria((ws.data?.dados as { secretaria?: unknown } | null)?.secretaria);
@@ -215,14 +218,15 @@ async function ehGestor(supabase: Db, userId: string) {
 export const lerConfigSecretariaAnne = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle();
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
+    const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', conta).maybeSingle();
     if (ws.error) throw new Error('Configuração indisponível.');
     const config = lerConfigSecretaria((ws.data?.dados as { secretaria?: unknown } | null)?.secretaria);
     // Consulta processual: vale para o escritório a última escolha salva em qualquer conta (03/12/2026). A tela mostra
     // essa escolha (e de onde veio), para nunca exibir "desligada" enquanto outra conta a ligou.
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { configConsultaEscritorio } = await import('../consulta-processual/fluxo.server');
-    const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {}, context.userId);
+    const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {}, conta);
     return { config: { ...config, consultaProcessual }, consultaProcessualOrigem, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? '') };
   });
 
@@ -232,8 +236,9 @@ export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     if (!(await ehGestor(context.supabase, context.userId))) throw new Error('Seu perfil não permite alterar as permissões da Anne.');
     const autor = await nomeDoUsuario(context.supabase, context.userId);
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     for (let tentativa = 0; tentativa < 5; tentativa++) {
-      const row = await context.supabase.from('office_workspace').select('dados,updated_at').eq('owner_id', context.userId).maybeSingle();
+      const row = await context.supabase.from('office_workspace').select('dados,updated_at').eq('owner_id', conta).maybeSingle();
       if (row.error) throw new Error('Não foi possível salvar a configuração.');
       // Aprovação de texto: autor e data vêm do servidor; texto igual ao já aprovado preserva a aprovação original.
       const anterior = lerConfigSecretaria((row.data?.dados as { secretaria?: unknown } | null)?.secretaria);
@@ -255,8 +260,8 @@ export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })
       const config = lerConfigSecretaria({ ...data, ...(confirmacaoAntecedenciaDefinidaEm ? { confirmacaoAntecedenciaDefinidaEm } : {}), encaminhamento: data.encaminhamento ?? anterior.encaminhamento, consultaProcessual, aprovacoesTexto, atualizadoEm: agoraIso, atualizadoPor: autor });
       const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), secretaria: config };
       const r = row.data
-        ? await context.supabase.from('office_workspace').update({ dados: dados as unknown as Json, updated_at: new Date().toISOString() }).eq('owner_id', context.userId).eq('updated_at', row.data.updated_at).select('owner_id')
-        : await context.supabase.from('office_workspace').insert({ owner_id: context.userId, dados: dados as unknown as Json }).select('owner_id');
+        ? await context.supabase.from('office_workspace').update({ dados: dados as unknown as Json, updated_at: new Date().toISOString() }).eq('owner_id', conta).eq('updated_at', row.data.updated_at).select('owner_id')
+        : await context.supabase.from('office_workspace').insert({ owner_id: conta, dados: dados as unknown as Json }).select('owner_id');
       if (r.error) throw new Error('Não foi possível salvar a configuração.');
       if (r.data?.length) {
         await auditar(context.supabase, autor, 'configSecretariaAnne', `Secretaria ${config.ativa ? 'ligada' : 'desligada'} · janela humana ${config.janelaPrioridadeHumanaMin} min · encaminhamento a ${config.encaminhamento.responsavel} ${config.encaminhamento.ativo ? 'ligado' : 'desligado'}, relatório ${config.encaminhamento.relatorioAtivo ? config.encaminhamento.horarios.join('/') : 'desligado'} · consulta processual ${config.consultaProcessual.modo}${config.consultaProcessual.telefonesTeste.length ? ` (+${config.consultaProcessual.telefonesTeste.length} número(s) de teste)` : ''}`);

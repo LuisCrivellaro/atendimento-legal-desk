@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { conversaDoEscritorio } from '@/lib/escritorio';
 import { z } from 'zod';
 import type { Conversa } from '../mock-data';
 import { gerarHorarios, DURACAO_RETORNO } from './schedule-rules';
@@ -14,11 +15,10 @@ export const horariosLivresEquipe = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ casoId: z.string().uuid(), tipo: z.enum(['novo', 'cadastrado']) }))
   .handler(async ({ data, context }) => {
-    const row = await context.supabase.from('casos').select('id').eq('id', data.casoId).eq('owner_id', context.userId).maybeSingle();
-    if (row.error || !row.data) throw new Error('Atendimento indisponível para seu usuário.');
+    const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.casoId).catch(() => { throw new Error('Atendimento indisponível para seu usuário.'); });
     const { ocupadosAgenda } = await import('./projuris-agenda.server');
     const agora = new Date();
-    const busy = await ocupadosAgenda(context.supabase, context.userId, agora, 21);
+    const busy = await ocupadosAgenda(context.supabase, ownerId, agora, 21);
     if (!busy) return { slots: [] as string[], aviso: 'Agenda do ProJuris indisponível agora; nenhum horário verificado. Tente de novo em instantes.' };
     const slots = gerarHorarios(busy, agora, data.tipo, 12, 21);
     return { slots, ...(slots.length ? {} : { aviso: 'Nenhum horário livre dentro das regras nas próximas 3 semanas.' }) };
@@ -36,7 +36,8 @@ export const reservarHorarioEquipe = createServerFn({ method: 'POST' })
     const { reservarAgenda } = await import('./projuris-agenda.server');
     const { enviarMensagemSistema } = await import('./envio.functions');
     const { newMessage, formatarHorarioCliente } = await import('../atendimento');
-    const row = await context.supabase.from('casos').select('dados').eq('id', data.casoId).eq('owner_id', context.userId).single();
+    const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.casoId).catch(() => { throw new Error('Atendimento indisponível para seu usuário.'); });
+    const row = await context.supabase.from('casos').select('dados').eq('id', data.casoId).single();
     if (row.error) throw new Error('Atendimento indisponível para seu usuário.');
     const c = row.data.dados as unknown as Conversa;
     const tipo = data.finalidade === 'retorno' ? 'cadastrado' as const : c.tipoClienteAgenda ?? c.agenteAna?.tipoCliente;
@@ -62,7 +63,7 @@ export const reservarHorarioEquipe = createServerFn({ method: 'POST' })
       // A trava da agenda (`projuris_claim`) só é executável pelo servidor (migração 0010): com o acesso do usuário a
       // reserva falhava sempre como "agenda em uso". A posse do atendimento já foi conferida acima.
       const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-      reserva = await reservarAgenda(supabaseAdmin, context.userId, data.casoId, data.inicio, new Date(), { nome, telefone, tipo });
+      reserva = await reservarAgenda(supabaseAdmin, ownerId, data.casoId, data.inicio, new Date(), { nome, telefone, tipo });
     } catch (error) {
       await atualizarConversa(context.supabase, data.casoId, x => ({ ...x, agenteAna: { ...x.agenteAna, operacaoConsulta: undefined } }));
       throw error instanceof Error ? error : new Error('Reserva não confirmada na agenda.');

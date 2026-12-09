@@ -43,6 +43,8 @@ interface Cenario {
   caso?: OfficeCase;
   auditorias?: { revision: string }[];
   erroAprovacaoMaterial?: string;
+  /** A11: dona do caso (a conta do escritório); por padrão, a própria pessoa. */
+  dono?: string;
 }
 
 /** Banco falso: só as consultas que `approveLegal` e `runLegalAI` fazem. */
@@ -52,7 +54,7 @@ function banco(c: Cenario) {
     const filtros: Record<string, unknown> = {};
     const resultado = () => {
       if (tabela === 'office_workspace') return { error: null, data: { dados: { casos: c.caso ? { [CASO]: c.caso } : {}, training: { instrucoes: '', exemplos: [] } } } };
-      if (tabela === 'casos') return { error: null, data: { id: CASO, nome: 'Cliente Fictício', dados: {} } };
+      if (tabela === 'casos') return { error: null, data: { id: CASO, owner_id: c.dono ?? USUARIO, nome: 'Cliente Fictício', dados: {} } };
       if (tabela === 'user_roles') return { error: null, data: (c.papeis ?? []).map(role => ({ role })) };
       if (tabela === 'legal_approvals') {
         chamadas.filtrosAprovacao.push({ ...filtros });
@@ -91,7 +93,8 @@ const aprovar = (c: Cenario, kind: 'audit' | 'protocol' | 'checklist' | 'draft')
   return { b, r: (approveLegal as unknown as Aprovar)({ data: { casoId: CASO, kind }, context: { supabase: b.supabase, userId: USUARIO } }) };
 };
 const rodar = (c: Cenario, kind: 'petition' | 'audit' | 'training') => {
-  const b = banco(c);
+  // A11: a IA jurídica é da equipe dos casos (quem é só atendente é barrado antes).
+  const b = banco({ papeis: ['advogado_junior'], ...c });
   return { b, r: (runLegalAI as unknown as Rodar)({ data: { casoId: CASO, kind }, context: { supabase: b.supabase, userId: USUARIO } }) };
 };
 
@@ -201,5 +204,38 @@ describe('runLegalAI: portão jurídico antes da IA', () => {
     await r;
     const [, contexto] = mocks.legalAI.mock.calls[0] as [string, string];
     expect(JSON.parse(contexto).limitacoes[0]).toMatch(/grande\.pdf: não examinado/);
+  });
+});
+
+/**
+ * A11 (equipe com login próprio): o caso é da conta do escritório e cada pessoa aprova com o próprio login. A aprovação
+ * fica presa ao caso (dona do caso) e guarda quem aprovou; a atendente não chega à IA jurídica.
+ */
+describe('A11: aprovação presa ao caso da conta do escritório', () => {
+  const CONTA = 'conta-escritorio';
+  const doEscritorio: OfficeCase = { ...pronto, arquivos: [{ ...arquivo, path: `${CONTA}/${CASO}/documento.pdf` }] };
+  it('júnior aprova a auditoria de um caso do escritório: dona = conta, quem aprovou = o júnior', async () => {
+    const { r } = aprovar({ papeis: ['advogado_junior'], caso: doEscritorio, dono: CONTA }, 'audit');
+    await expect(r).resolves.toEqual({ ok: true });
+    expect(mocks.adminInsert).toHaveBeenCalledWith(expect.objectContaining({ owner_id: CONTA, approved_by: USUARIO, kind: 'audit', caso_id: CASO }));
+  });
+  it('a confirmação do protocolo procura a auditoria na dona do caso', async () => {
+    const caso: OfficeCase = { ...doEscritorio, cnj: '0000000-00.2026.5.02.0001', recibo: 'R1', protocoloData: '2026-12-08' };
+    const { b, r } = aprovar({ papeis: ['advogada_senior'], caso, dono: CONTA, auditorias: [{ revision: await revisionHash(caso) }] }, 'protocol');
+    await expect(r).resolves.toEqual({ ok: true });
+    expect(b.chamadas.filtrosAprovacao[0]).toMatchObject({ owner_id: CONTA, kind: 'audit' });
+    expect(mocks.adminInsert).toHaveBeenCalledWith(expect.objectContaining({ owner_id: CONTA, approved_by: USUARIO, kind: 'protocol' }));
+  });
+  it('a IA jurídica lê os arquivos da pasta da dona do caso', async () => {
+    const { r } = rodar({ caso: doEscritorio, dono: CONTA }, 'petition');
+    await r;
+    const [, , , , midia] = mocks.legalAI.mock.calls[0] as [string, string, string, string, { nome: string }[]];
+    expect(midia.map(m => m.nome)).toEqual(['documento.pdf']);
+  });
+  it('quem é só atendente não usa a IA jurídica', async () => {
+    const { b, r } = rodar({ papeis: ['atendente'], caso: pronto }, 'petition');
+    await expect(r).rejects.toThrow('Ação reservada à equipe jurídica');
+    expect(mocks.legalAI).not.toHaveBeenCalled();
+    expect(b.chamadas.rpc).not.toContain('material_status');
   });
 });

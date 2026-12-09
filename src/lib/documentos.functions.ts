@@ -3,6 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { streamText, Output, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { conversaDoEscritorio } from "@/lib/escritorio";
 import { resultadoSchema, type ResultadoAnalise } from './documentos-rules';
 export type { ResultadoAnalise } from './documentos-rules';
 
@@ -80,5 +81,6 @@ export const analisarAnexoSalvo = createServerFn({ method: 'POST' })
       } catch (e) { console.error('Cópia ao Drive antes da análise não concluída', e instanceof Error ? e.message : 'erro'); }
     }
     const { analisarAnexoDoCaso } = await import('./documentos.server');
-    return analisarAnexoDoCaso(context.supabase, data.casoId, context.userId, data.mensagemId, data.confirmarAlteracao);
+    const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.casoId);
+    return analisarAnexoDoCaso(context.supabase, data.casoId, ownerId, data.mensagemId, data.confirmarAlteracao);
   });

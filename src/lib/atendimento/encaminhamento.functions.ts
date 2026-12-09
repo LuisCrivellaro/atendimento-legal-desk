@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { conversaDoEscritorio } from '@/lib/escritorio';
 
 /**
  * A equipe marca a pendência do advogado: em atendimento, respondido ou concluído (nunca reabre uma concluída).
@@ -11,8 +12,7 @@ export const marcarEncaminhamentoAdvogado = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ conversaId: z.string().uuid(), encaminhamentoId: z.string().min(1).max(300), status: z.enum(['em_atendimento', 'respondido', 'concluido']) }))
   .handler(async ({ data, context }) => {
-    const row = await context.supabase.from('casos').select('owner_id').eq('id', data.conversaId).single();
-    if (row.error || row.data.owner_id !== context.userId) throw new Error('Conversa indisponível para esta conta.');
+    await conversaDoEscritorio(context.supabase, context.userId, data.conversaId);
     const perfil = await context.supabase.from('profiles').select('nome').eq('id', context.userId).maybeSingle();
     const autor = String(perfil.data?.nome ?? 'equipe').slice(0, 80);
     const { marcarEncaminhamento, ROTULO_STATUS_ENCAMINHAMENTO } = await import('./encaminhamento-advogado');

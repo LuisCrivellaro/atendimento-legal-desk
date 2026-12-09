@@ -9,6 +9,8 @@ import { buildAssessor } from "@/lib/assessor";
 import { replyQueue } from "@/lib/atendimento";
 import { consultaCasos } from "@/lib/casos";
 import { useCasosRealtime } from "@/hooks/use-casos-realtime";
+import { useContaEscritorio } from "@/hooks/use-conta-escritorio";
+import { paginaPermitida, soAtendimento } from "@/lib/escritorio";
 import { localDay } from "@/lib/dashboard";
 import { setAuditUser } from "@/services/integracoes";
 import { useOfficeNotifications } from "@/hooks/use-office-notifications";
@@ -67,7 +69,9 @@ function Layout() {
   const read=useServerFn(officeDashboard);
   // Painel pesado (escritório inteiro + status de aprovação por caso): 60 s bastam; conversas chegam pelo tempo real.
   const dashboard=useQuery({queryKey:["dashboard",user.id],queryFn:()=>read(),refetchInterval:60000});
-  useCasosRealtime(user.id);
+  // A11: as conversas são da conta do escritório; o tempo real escuta a conta dela (a própria antes do SQL da A11).
+  const conta=useContaEscritorio(user.id).data;
+  useCasosRealtime(conta??user.id);
   // Só observa o cache das conversas (nunca busca aqui): quando o Atendimento já carregou, o contador do menu usa
   // exatamente a mesma lista e a mesma regra da aba "Aguardando".
   const {data:casos}=useQuery({...consultaCasos,enabled:false});
@@ -88,6 +92,11 @@ function Layout() {
   const iniciais = (perfil?.nome ?? '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
 
   const podeContencioso = !!perfil?.roleIds.some((r) => r === "advogada_senior" || r === "admin");
+  // A11 (decisão da Dra. de 08/12/2026): quem é só atendente fica no Atendimento; outra tela leva de volta para ele.
+  const soConversas = !!perfil && soAtendimento(perfil.roleIds);
+  const caminho = useRouterState({ select: (s) => s.location.pathname });
+  const telaBloqueada = soConversas && !paginaPermitida(caminho, perfil?.roleIds ?? []);
+  useEffect(() => { if (telaBloqueada) navigate({ to: "/atendimento", replace: true }); }, [telaBloqueada, navigate]);
 
   // Estrutura no padrão do Studio Admin (dashboard/layout.tsx, MIT): menu de altura total à esquerda e, na coluna do
   // conteúdo, um cabeçalho fixo de 48px com o botão do menu, a trilha da página e a busca rápida. A marca e a pessoa
@@ -99,6 +108,7 @@ function Layout() {
       <AppSidebar
         badges={badges}
         podeContencioso={podeContencioso}
+        soConversas={soConversas}
         perfil={perfil ? { nome: perfil.nome, email: user.email ?? undefined, papel: papelPrincipal, papeis: perfil.roles, iniciais } : undefined}
         onSair={sair}
       />
@@ -111,22 +121,22 @@ function Layout() {
             {/* Celular: o menu fica fechado, então a marca aparece aqui. */}
             <span className="shrink-0 md:hidden"><img src={logoManagerAdv} alt="" width={20} height={24} className="brand-logo h-6" /></span>
             <TrilhaPagina />
-            <QuickSearch podeContencioso={podeContencioso} />
+            <QuickSearch podeContencioso={podeContencioso} soConversas={soConversas} />
             <div className="ml-auto flex shrink-0 items-center gap-2">
               {/* Botão geral da Anne (07/12/2026): estado e Pausar/Retomar à vista em todas as telas. */}
               <AnneCabecalho />
-              <Button asChild className="sx-btn-accent h-10 rounded-[10px] px-3.5 text-sm">
+              {!soConversas && <Button asChild className="sx-btn-accent h-10 rounded-[10px] px-3.5 text-sm">
                 <Link to="/clientes" search={{ novo: '1' }} title="Cadastrar cliente e caso" aria-label="Novo caso: cadastrar cliente e caso">
                   <Plus aria-hidden />
                   <span className="hidden sm:inline">Novo caso</span>
                 </Link>
-              </Button>
+              </Button>}
             </div>
           </div>
           {navegando && <div className="barra-navegacao" role="progressbar" aria-label="Carregando a tela" />}
         </header>
         <FaixaAnnePausada />
-        <main id="conteudo" tabIndex={-1} className="conteudo-transicao min-w-0 flex-1 outline-none"><Outlet /></main>
+        <main id="conteudo" tabIndex={-1} className="conteudo-transicao min-w-0 flex-1 outline-none">{telaBloqueada ? null : <Outlet />}</main>
       </div>
     </SidebarProvider>
   );

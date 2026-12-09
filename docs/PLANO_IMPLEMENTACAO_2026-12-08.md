@@ -250,9 +250,9 @@ Os textos ao cliente de lembrete e confirmação (T04, T11.2, T12.2, T12.3) cont
 ### A18. Coluna ProJuris do Atendimento
 Nada a configurar no painel. Na conversa, a aba ProJuris passa a mostrar primeiro o que a cópia do ProJuris tem para
 aquele cliente: cadastro vinculado, processos, últimos andamentos e a hora de cada leitura. Depois vêm as audiências e
-perícias registradas e, separados, os registros lançados no próprio MANAGER ADV. A cópia aparece só para a advogada
-sênior e a administração, como já acontece em Clientes; para a atendente ver também, seria preciso mudar uma permissão
-do banco (decisão da Dra., junto com a A11). Conversa sem vínculo mostra o cadastro encontrado pelo CPF ou pelo
+perícias registradas e, separados, os registros lançados no próprio MANAGER ADV. A cópia aparece para a advogada
+sênior, a administração e, desde a A11, o advogado júnior (só leitura). A atendente não vê, pela decisão da Dra. de
+08/12/2026 (só o Atendimento, sem a carteira do ProJuris). Conversa sem vínculo mostra o cadastro encontrado pelo CPF ou pelo
 telefone, quando só um cadastro confere, e o botão "Vincular cadastro"; o servidor confere de novo antes de gravar.
 O ProJuris não tem campo de homologação: "Homologado" continua vindo só dos registros do MANAGER ADV.
 
@@ -265,6 +265,30 @@ marca que conferiu o texto com o andamento original. A conversa passa para a equ
 Atendimento. O mesmo andamento nunca é avisado duas vezes, e a tela mostra se o aviso saiu (com o recibo do UltraMsg),
 se ficou incerto (conferir no Atendimento) ou se falhou. Os registros marcados como avisados antes de hoje dizem que o
 envio era só simulado.
+
+### A11. Equipe nos mesmos casos (login próprio para cada pessoa)
+O código já funciona dos dois jeitos: sem o SQL, cada login continua com a própria conta, como hoje. Com o SQL, os
+casos, o checklist, a área de trabalho, os arquivos, as aprovações, a cópia do ProJuris e as configurações do escritório
+ficam numa conta só, a "conta do escritório", que é a conta onde a entrada do WhatsApp está aberta. Cada pessoa entra
+com o próprio login e trabalha nela conforme o papel. Quem aprovou, enviou ou alterou continua sendo a própria pessoa.
+1. Antes de tudo: A10 (backup), A01, A03 e A14/A15 aplicados.
+2. Rode a conferência 1 do fim de `docs/sql/A11_equipe_nos_casos.sql` (só leitura). Ela lista as contas, os papéis e
+   onde a entrada do WhatsApp está aberta. O sistema não tem tela de papéis: acerte-os na tabela `user_roles`, pelo
+   editor SQL ou pedindo no chat do Lovable, **antes** de aplicar:
+   - quem tem só "atendente" vai ver só o Atendimento (decisão da Dra.);
+   - o Fernando precisa de "advogado_junior" para Produção, Auditoria e Andamentos;
+   - a entrada do WhatsApp precisa estar aberta em uma conta só, de sênior ou administração (a da Dra.).
+3. Aplique o arquivo inteiro numa execução só. Ele roda numa transação e para com erro se a entrada não estiver aberta
+   em exatamente uma conta de sênior/administração.
+4. Rode as conferências 2 e 3. A 2 mostra a conta escolhida. A 3 lista casos que ficaram em outras contas: o SQL não move
+   nada sozinho; a Dra. decide caso a caso.
+5. Entre com um login de júnior e confira: Painel e Produção mostram os casos do escritório; a aprovação da auditoria
+   grava o júnior como quem aprovou. Entre com um login só de atendente: só o Atendimento aparece.
+6. Para desfazer: `docs/sql/A11_equipe_nos_casos_desfazer.sql`. Os dados não saem do lugar; cada login volta a ver só a
+   própria conta.
+
+Observação: a atendente continua podendo ler, pela API, a área de trabalho do escritório (o Atendimento precisa dela
+para mensagens prontas e anexos). As telas e as funções do servidor a bloqueiam no resto.
 
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os

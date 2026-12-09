@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Building2, ChevronsUpDown, Keyboard, LogOut, Settings, ShieldCheck } from "lucide-react";
-import { NAVEGACAO } from "@/components/navegacao";
+import { navegacaoVisivel } from "@/components/navegacao";
 import logoManagerAdv from "@/assets/brand/manager-adv-logo.png";
 import {
   DropdownMenu,
@@ -58,11 +58,14 @@ type Pilula = { x: number; y: number; w: number; h: number };
 export function AppSidebar({
   badges = {},
   podeContencioso = false,
+  soConversas = false,
   perfil,
   onSair,
 }: {
   badges?: Record<string, number>;
   podeContencioso?: boolean;
+  /** A11: quem é só do Atendimento vê só o Atendimento no menu. */
+  soConversas?: boolean;
   perfil?: PerfilMenu | undefined;
   onSair: () => void;
 }) {
@@ -75,7 +78,7 @@ export function AppSidebar({
     setOpenMobile(false);
   }, [path, setOpenMobile]);
   const ativo = (url: string) => (url === "/" ? path === "/" : path === url || path.startsWith(`${url}/`));
-  const grupos = NAVEGACAO.filter((g) => !g.restrito || podeContencioso);
+  const grupos = navegacaoVisivel(podeContencioso, soConversas);
 
   // Pílula do item ativo (sx-nav-pill): medida no próprio menu e movida com transform, como no original.
   const conteudo = useRef<HTMLDivElement | null>(null);
@@ -108,7 +111,7 @@ export function AppSidebar({
     ro?.observe(raiz);
     raiz.querySelectorAll('a[data-sidebar="menu-button"]').forEach((a) => ro?.observe(a));
     return () => ro?.disconnect();
-  }, [path, state, openMobile, podeContencioso, isMobile]);
+  }, [path, state, openMobile, podeContencioso, soConversas, isMobile]);
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">

@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Database, Json } from '@/integrations/supabase/types';
 
 /**
@@ -56,7 +57,7 @@ export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     await exigirGestor(context.supabase, context.userId);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const p = await montarPrevia(supabaseAdmin, context.supabase, context.userId, new Date());
+    const p = await montarPrevia(supabaseAdmin, context.supabase, await contaDoEscritorio(context.supabase, context.userId), new Date());
     const exemplos = [...(p.estado.ultimaCompleta?.exemplos.ambiguas ?? []), ...(p.estado.ultimaCompleta?.exemplos.antigas ?? []), ...(p.estado.ultimaCompleta?.exemplos.naoVerificadas ?? [])];
     const nomes = new Map<string, string>();
     if (exemplos.length) {
@@ -107,7 +108,7 @@ export const enviarRelatorioAdvogadoAgora = createServerFn({ method: 'POST' })
     const agora = new Date();
     if (!dentroDoExpedienteRelatorio(agora)) throw new Error('Fora do expediente: o advogado só recebe mensagens de segunda a sexta, das 09:00 às 17:30, fora de feriado nacional.');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const p = await montarPrevia(supabaseAdmin, context.supabase, context.userId, agora);
+    const p = await montarPrevia(supabaseAdmin, context.supabase, await contaDoEscritorio(context.supabase, context.userId), agora);
     const u = p.estado.ultimaCompleta;
     if (!u || agora.getTime() - Date.parse(u.concluidaEm) > 20 * 60000) throw new Error('Execute "Verificar todas as conversas" antes de enviar (a verificação precisa ter menos de 20 minutos).');
     if (!p.destinatario) throw new Error('Nenhum WhatsApp de advogado configurado.');

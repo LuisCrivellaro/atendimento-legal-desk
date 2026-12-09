@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Database, Json } from '@/integrations/supabase/types';
 import { IDS_TEMPLATES, TEMPLATES_OFICIAIS, variaveisPermitidas, type IdTemplate } from './mensagens-oficiais';
 import { lerBiblioteca, templateVigente, versaoValida, type BibliotecaSalva } from './renderizar';
@@ -52,9 +53,10 @@ async function gravar(supabase: Db, userId: string, autor: string, alterar: (b: 
 export const lerBibliotecaMensagens = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     const [ws, casos] = await Promise.all([
-      context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle(),
-      context.supabase.from('casos').select('mensagens:dados->mensagens').eq('owner_id', context.userId),
+      context.supabase.from('office_workspace').select('dados').eq('owner_id', conta).maybeSingle(),
+      context.supabase.from('casos').select('mensagens:dados->mensagens').eq('owner_id', conta),
     ]);
     if (ws.error) throw new Error('Biblioteca indisponível.');
     const biblioteca = lerBiblioteca((ws.data?.dados as { bibliotecaMensagens?: unknown } | null)?.bibliotecaMensagens);
@@ -91,7 +93,7 @@ export const salvarVersaoMensagem = createServerFn({ method: 'POST' })
     if (!(await ehGestor(context.supabase, context.userId))) throw new Error('Só advogada sênior ou admin aprova novas versões das mensagens oficiais.');
     if (!versaoValida(data.id, data.texto)) throw new Error(`O texto só pode usar estas variáveis: ${variaveisPermitidas(data.id).join(', ') || 'nenhuma'}.`);
     const autor = await nomeDoUsuario(context.supabase, context.userId);
-    const b = await gravar(context.supabase, context.userId, autor, atual => {
+    const b = await gravar(context.supabase, await contaDoEscritorio(context.supabase, context.userId), autor, atual => {
       const lista = atual.versoes?.[data.id] ?? [];
       const versao = Math.max(TEMPLATES_OFICIAIS[data.id].versao, ...lista.map(v => v.versao)) + 1;
       return { ...atual, versoes: { ...atual.versoes, [data.id]: [...lista, { versao, texto: data.texto, autor, em: new Date().toISOString(), ...(data.motivo ? { motivo: data.motivo } : {}) }] } };
@@ -106,7 +108,7 @@ export const alterarAtivacaoMensagem = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     if (!(await ehGestor(context.supabase, context.userId))) throw new Error('Só advogada sênior ou admin altera a ativação das mensagens oficiais.');
     const autor = await nomeDoUsuario(context.supabase, context.userId);
-    const b = await gravar(context.supabase, context.userId, autor, atual => {
+    const b = await gravar(context.supabase, await contaDoEscritorio(context.supabase, context.userId), autor, atual => {
       if ((data.id === 'T07.2' || data.id === 'T07.3') && data.ativacao === 'ativo' && atual.consultaPaga !== data.id) throw new Error('Escolha primeiro qual versão da consulta paga (07.2 ou 07.3) está autorizada.');
       return { ...atual, ativacao: { ...atual.ativacao, [data.id]: data.ativacao } };
     }, `Modelo ${data.id}: ${data.ativacao}`);
@@ -120,7 +122,7 @@ export const definirConsultaPaga = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     if (!(await ehGestor(context.supabase, context.userId))) throw new Error('Só advogada sênior ou admin define a consulta paga.');
     const autor = await nomeDoUsuario(context.supabase, context.userId);
-    await gravar(context.supabase, context.userId, autor, atual => {
+    await gravar(context.supabase, await contaDoEscritorio(context.supabase, context.userId), autor, atual => {
       const ativacao = { ...atual.ativacao };
       // Trocar a versão autorizada desliga a outra; nenhuma fica ativa sem nova ativação explícita.
       for (const id of ['T07.2', 'T07.3'] as const) if (id !== data.versao && ativacao[id] === 'ativo') ativacao[id] = 'aguardando_aprovacao';

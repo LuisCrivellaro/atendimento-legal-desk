@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { botoesHorarios } from './botoes-horario';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { contaDoEscritorio, conversaDoEscritorio } from '@/lib/escritorio';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
@@ -105,8 +106,6 @@ interface EnvioBase {
   contatoEsperado?: string;
   /** Horários ofertados viram botões clicáveis no Telegram. */
   horarios?: string[] | undefined;
-  /** Conta da Dra. (e-mail verificado no login): envia a qualquer contato liberado, sem a lista de números. */
-  contaMaster?: boolean;
   /** Secretaria digital: envio de uma automação; só sai se a reserva dessa automação ainda valer (conferência final). */
   automacaoId?: string | undefined;
   /**
@@ -124,8 +123,11 @@ interface EnvioBase {
   midia?: { tipo: 'voz'; duracaoSeg: number; url: () => Promise<string> } | undefined;
 }
 
+/** E-mail do login, só como nome de autor quando o cadastro não tem nome. */
+const emailDoLogin = (context: { claims?: unknown }) => String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
+
 /** Destino WhatsApp da conversa: contato liberado e vinculado, restrições de produção e credenciais. Mesmo para texto e anexo. */
-async function destinoUltramsg(supabase: Db, ator: Ator, entrada: Pick<EnvioBase, 'conversaId' | 'acao' | 'contatoEsperado' | 'contaMaster'>) {
+async function destinoUltramsg(supabase: Db, ator: Ator, entrada: Pick<EnvioBase, 'conversaId' | 'acao' | 'contatoEsperado'>) {
   const destino = await supabase.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio,status').eq('conversa_id',entrada.conversaId).eq('canal','ultramsg').eq('status','liberado').maybeSingle();
   if (destino.error) throw new Error('Destino indisponível ou ambíguo; nada foi enviado.');
   const contato = destino.data;
@@ -255,7 +257,7 @@ async function confereMensagemTratoFeito(supabase: Db, userId: string, conversaI
   try {
     const [caso, ws] = await Promise.all([
       supabase.from('casos').select('dados').eq('id', conversaId).maybeSingle(),
-      supabase.from('office_workspace').select('dados').eq('owner_id', userId).maybeSingle(),
+      contaDoEscritorio(supabase, userId).then(conta => supabase.from('office_workspace').select('dados').eq('owner_id', conta).maybeSingle()),
     ]);
     if (caso.error || !caso.data || ws.error) return false;
     const [{ ehMensagemTratoFeito }, { nomeVerificado }, { lerBiblioteca }] = await Promise.all([import('./trato-feito'), import('./biblioteca/selecao'), import('./biblioteca/renderizar')]);
@@ -280,8 +282,7 @@ export const enviarMensagemCanal = createServerFn({ method: 'POST' })
     const { oficial, ...envio } = data;
     const fluxoOficial = oficial === 'T05' && await confereMensagemTratoFeito(context.supabase, context.userId, data.conversaId, data.texto);
     if (!fluxoOficial) await atualizarConversa(context.supabase,data.conversaId,c=>({...c,agenteAna:{...c.agenteAna,humano:true,controleHumanoEm:new Date().toISOString(),proximoPasso:'Equipe assumiu esta conversa. Retomar Ana exige ação explícita.'}}));
-    const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
-    return enviarComRegras(context.supabase, ator, { ...envio, contaMaster: email === 'chamanalei@gmail.com' });
+    return enviarComRegras(context.supabase, ator, envio);
   });
 
 /**
@@ -304,11 +305,10 @@ export async function enviarTextoEquipe(
   data: { conversaId: string; mensagemId: string; texto: string; automatico?: boolean | undefined; reenvioConferido?: boolean | undefined },
 ) {
     const t0 = Date.now();
-    const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
     const problema = validarTextoEnvio(data.texto);
     if (problema) return { ok: false as const, erro: problema, ambiguo: false };
     const ator = await atorDoUsuario(context.supabase, context.userId);
-    const autor = data.automatico ? 'IA (automático)' : (ator.nome !== 'usuário' ? ator.nome : email || 'Atendente');
+    const autor = data.automatico ? 'IA (automático)' : (ator.nome !== 'usuário' ? ator.nome : emailDoLogin(context) || 'Atendente');
     const { atualizarConversa } = await import('./ana.server');
     let decisao: DecisaoReserva | undefined;
     try {
@@ -328,7 +328,7 @@ export async function enviarTextoEquipe(
     // O canal aceitou: daqui em diante qualquer falha é "pode ter chegado" (nunca oferecer reenvio sem conferir).
     let canalAceitou = false;
     try {
-      const r = await enviarComRegras(context.supabase, ator, { conversaId: data.conversaId, acao: 'enviarMensagem', texto: data.texto, contaMaster: email === 'chamanalei@gmail.com' });
+      const r = await enviarComRegras(context.supabase, ator, { conversaId: data.conversaId, acao: 'enviarMensagem', texto: data.texto });
       canalAceitou = r.simulado === false;
       const tCanal = Date.now();
       const final = await atualizarConversa(context.supabase, data.conversaId, c => concluirEnvioEquipe(c, data.mensagemId, { status: r.simulado === false ? 'enviada' : 'simulada', canal: r.canal, idExterno: 'idExterno' in r ? r.idExterno : undefined }));
@@ -360,7 +360,6 @@ export const enviarAudioEquipe = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().uuid(), path: z.string().min(1).max(400), reenvioConferido: z.boolean().optional() }))
   .handler(async ({ data, context }) => {
     const t0 = Date.now();
-    const email = String((context.claims as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
     // Quem pode enviar: quem lê a conversa com o próprio login (RLS de casos), nunca o que o navegador afirma.
     const row = await context.supabase.from('casos').select('owner_id,dados').eq('id', data.conversaId).maybeSingle();
     if (row.error || !row.data) return { ok: false as const, erro: 'Atendimento indisponível para seu usuário.', ambiguo: false };
@@ -378,7 +377,7 @@ export const enviarAudioEquipe = createServerFn({ method: 'POST' })
     if (lido.duracaoSeg > GRAVACAO_MAX_SEGUNDOS + 5) return { ok: false as const, erro: `Áudio longo demais (máximo de ${duracaoAudio(GRAVACAO_MAX_SEGUNDOS)}). Divida em partes.`, ambiguo: false };
     const duracaoSeg = Math.round(lido.duracaoSeg * 10) / 10;
     const ator = await atorDoUsuario(context.supabase, context.userId);
-    const autor = ator.nome !== 'usuário' ? ator.nome : email || 'Atendente';
+    const autor = ator.nome !== 'usuário' ? ator.nome : emailDoLogin(context) || 'Atendente';
     const { atualizarConversa } = await import('./ana.server');
     let decisao: DecisaoReserva | undefined;
     try {
@@ -397,7 +396,7 @@ export const enviarAudioEquipe = createServerFn({ method: 'POST' })
     let canalAceitou = false;
     try {
       const r = await enviarComRegras(context.supabase, ator, {
-        conversaId: data.conversaId, acao: 'enviarAudio', texto: '', contaMaster: email === 'chamanalei@gmail.com',
+        conversaId: data.conversaId, acao: 'enviarAudio', texto: '',
         midia: {
           tipo: 'voz', duracaoSeg,
           url: async () => {
@@ -433,12 +432,13 @@ export const enviarAnexoCanal = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const ator = await atorDoUsuario(context.supabase, context.userId);
     const { atualizarConversa } = await import('./ana.server');
-    const row = await context.supabase.from('casos').select('dados').eq('id', data.conversaId).eq('owner_id', context.userId).maybeSingle();
+    const { ownerId } = await conversaDoEscritorio(context.supabase, context.userId, data.conversaId).catch(() => { throw new Error('Atendimento indisponível para seu usuário.'); });
+    const row = await context.supabase.from('casos').select('dados').eq('id', data.conversaId).maybeSingle();
     if (row.error || !row.data) throw new Error('Atendimento indisponível para seu usuário.');
     const c = row.data.dados as unknown as Conversa;
     const m = c.mensagens.find(x => x.id === data.mensagemId);
     if (!m || m.de !== 'escritorio' || !m.path || !m.arquivo) throw new Error('Anexo não encontrado nesta conversa.');
-    if (!m.path.startsWith(`${context.userId}/${data.conversaId}/`)) throw new Error('Arquivo fora deste caso.');
+    if (!m.path.startsWith(`${ownerId}/${data.conversaId}/`)) throw new Error('Arquivo fora deste caso.');
     if (m.status && m.status !== 'simulada') throw new Error('Este anexo já foi enviado.');
     if (!podeEnviarAnexo(m.envioAnexo, data.reenvioConferido === true)) throw new Error(m.envioAnexo?.falhouEm ? 'O envio anterior não foi confirmado e pode ter chegado ao cliente. Confira a conversa no WhatsApp e confirme o reenvio.' : 'Este anexo já está em envio. Confira a conversa antes de repetir.');
     const legenda = data.legenda?.trim() ?? '';
@@ -704,7 +704,8 @@ export const lerEntradaWhatsApp = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await exigirGestor(context.supabase, context.userId);
-    const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', context.userId).maybeSingle();
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
+    const ws = await context.supabase.from('office_workspace').select('dados').eq('owner_id', conta).maybeSingle();
     if (ws.error) throw new Error('Não foi possível ler a entrada do WhatsApp.');
     const entrada = (ws.data?.dados as { entradaWhatsApp?: { ativa?: boolean; atualizadoEm?: string } } | null)?.entradaWhatsApp;
     return { ativa: entrada?.ativa === true, atualizadoEm: entrada?.atualizadoEm ?? '' };
@@ -717,13 +718,14 @@ export const salvarEntradaWhatsApp = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const ator = await exigirGestor(context.supabase, context.userId);
     const entradaWhatsApp = { ativa: data.ativa, atualizadoEm: new Date().toISOString() };
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
     for (let tentativa = 0; tentativa < 5; tentativa++) {
-      const row = await context.supabase.from('office_workspace').select('dados,updated_at').eq('owner_id', context.userId).maybeSingle();
+      const row = await context.supabase.from('office_workspace').select('dados,updated_at').eq('owner_id', conta).maybeSingle();
       if (row.error) throw new Error('Não foi possível salvar a entrada do WhatsApp.');
       const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), entradaWhatsApp };
       const r = row.data
-        ? await context.supabase.from('office_workspace').update({ dados: dados as never, updated_at: new Date().toISOString() }).eq('owner_id', context.userId).eq('updated_at', row.data.updated_at).select('owner_id')
-        : await context.supabase.from('office_workspace').insert({ owner_id: context.userId, dados: dados as never }).select('owner_id');
+        ? await context.supabase.from('office_workspace').update({ dados: dados as never, updated_at: new Date().toISOString() }).eq('owner_id', conta).eq('updated_at', row.data.updated_at).select('owner_id')
+        : await context.supabase.from('office_workspace').insert({ owner_id: conta, dados: dados as never }).select('owner_id');
       if (r.error) throw new Error('Não foi possível salvar a entrada do WhatsApp.');
       if (r.data?.length) {
         await auditar(context.supabase, ator, 'salvarEntradaWhatsApp', data.ativa ? 'Entrada do WhatsApp aberta: novos contatos atendidos pela Ana' : 'Entrada do WhatsApp fechada: só contatos liberados', 'sucesso');

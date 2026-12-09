@@ -137,7 +137,8 @@ Para segredos:
 
 ## Regras que não podem ser quebradas
 
-- Casos, checklists e área de trabalho são privados por proprietário.
+- Casos, checklists e área de trabalho são privados por proprietário. Com o SQL da A11 aplicado (plano de 08/12/2026),
+  o proprietário é a conta do escritório e a equipe trabalha nela com o próprio login, conforme o papel.
 - Os papéis de acesso ficam apenas em `user_roles`. Ninguém promove a si mesmo.
 - Aprovação jurídica é feita por advogado e validada no servidor. Qualquer mudança no material invalida a aprovação.
 - Documentos originais nunca são alterados nem apagados.

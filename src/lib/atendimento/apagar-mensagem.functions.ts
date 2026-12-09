@@ -1,6 +1,7 @@
 import {createServerFn} from '@tanstack/react-start';
 import {z} from 'zod';
 import {requireSupabaseAuth} from '@/integrations/supabase/auth-middleware';
+import {conversaDoEscritorio} from '@/lib/escritorio';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Database} from '@/integrations/supabase/types';
 import type {Conversa} from '../mock-data';
@@ -11,7 +12,9 @@ const credenciais=()=>({instancia:process.env['ULTRAMSG_INSTANCE_ID']??'',token:
 
 /** Conversa da própria conta (nunca de outro dono). */
 async function conversaDoDono(db:Db,conversaId:string,userId:string):Promise<Conversa>{
- const row=await db.from('casos').select('owner_id,dados').eq('id',conversaId).eq('owner_id',userId).single();
+ // A11: a conversa da conta do escritório também (equipe com login próprio).
+ await conversaDoEscritorio(db,userId,conversaId);
+ const row=await db.from('casos').select('owner_id,dados').eq('id',conversaId).single();
  if(row.error||!row.data)throw new Error('Conversa indisponível para esta conta.');
  return row.data.dados as unknown as Conversa;
 }

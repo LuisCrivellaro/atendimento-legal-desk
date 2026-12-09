@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { conversaDoEscritorio } from '@/lib/escritorio';
 import type { Conversa } from '../mock-data';
 import { motivoNaoGuardaDeNovo } from './arquivo-conversa';
 import { analisavel } from './arquivos-drive';
@@ -18,7 +19,8 @@ export const guardarArquivoDeNovo = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().min(1).max(300) }))
   .handler(async ({ data, context }) => {
     const db = context.supabase;
-    const row = await db.from('casos').select('id,owner_id,dados').eq('id', data.conversaId).eq('owner_id', context.userId).maybeSingle();
+    await conversaDoEscritorio(db, context.userId, data.conversaId);
+    const row = await db.from('casos').select('id,owner_id,dados').eq('id', data.conversaId).maybeSingle();
     if (row.error || !row.data) throw new Error('Conversa indisponível para esta conta.');
     const m = (row.data.dados as unknown as Conversa).mensagens?.find(x => x.id === data.mensagemId);
     const motivo = motivoNaoGuardaDeNovo(m);

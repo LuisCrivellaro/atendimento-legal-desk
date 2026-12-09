@@ -2,6 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Route as AuthRoute } from '@/routes/_authenticated/route';
 import { consultaCasos, salvarCaso } from '@/lib/casos';
 import { loadOffice, saveOffice } from '@/lib/office-store';
+import { useContaEscritorio } from '@/hooks/use-conta-escritorio';
 import type { OfficeState, OfficeCase } from '@/lib/office';
 import { useState, useRef } from 'react';
 import { toast } from 'sonner';
@@ -35,8 +36,11 @@ export function useAprovacaoMaterial(casoId: string | undefined) {
 /** `approvals` vem vazio do useOffice: quem mostra um caso junta a aprovação dele (OfficePage e o Chat do Atendimento). */
 const SEM_APROVACOES: Record<string, AprovacaoMaterial> = {};
 
-export function useOffice() { const {user}=AuthRoute.useRouteContext(); const qc=useQueryClient();const [busy,setBusy]=useState(false);const lock=useRef(false);const cases=useQuery(consultaCasos); const workspace=useQuery({queryKey:['office',user.id],queryFn:()=>loadOffice(user.id)});
- const save=async(fn:(state:OfficeState)=>OfficeState)=>{ if(lock.current) throw new Error('Aguarde o salvamento atual.'); const old=qc.getQueryData<OfficeState>(['office',user.id]);if(!old) throw new Error('Dados ainda não carregados.'); lock.current=true;setBusy(true); try {const next=fn(old);await saveOffice(user.id,next,old);qc.setQueryData(['office',user.id],next);await qc.invalidateQueries({queryKey:['dashboard']});return next;} catch(e){toast.error('Não foi possível salvar.',{description:(e as Error).message});throw e;}finally{lock.current=false;setBusy(false);} };
+export function useOffice() { const {user}=AuthRoute.useRouteContext(); const qc=useQueryClient();const [busy,setBusy]=useState(false);const lock=useRef(false);const cases=useQuery(consultaCasos);
+ // A11: a área de trabalho é a da conta do escritório (a própria conta antes do SQL da A11).
+ const contaQ=useContaEscritorio(user.id);const conta=contaQ.data;
+ const workspace=useQuery({queryKey:['office',conta??''],queryFn:()=>loadOffice(conta!),enabled:!!conta});
+ const save=async(fn:(state:OfficeState)=>OfficeState)=>{ if(lock.current) throw new Error('Aguarde o salvamento atual.'); if(!conta) throw new Error('Dados ainda não carregados.');const old=qc.getQueryData<OfficeState>(['office',conta]);if(!old) throw new Error('Dados ainda não carregados.'); lock.current=true;setBusy(true); try {const next=fn(old);await saveOffice(conta,next,old);qc.setQueryData(['office',conta],next);await qc.invalidateQueries({queryKey:['dashboard']});return next;} catch(e){toast.error('Não foi possível salvar.',{description:(e as Error).message});throw e;}finally{lock.current=false;setBusy(false);} };
  const patch=async(id:string,update:Partial<OfficeCase>)=>save(s=>{const old=s.casos[id]??{};const changed=Boolean(old.peticao && ((update.peticao!==undefined&&update.peticao!==old.peticao)||(update.memorial!==undefined&&update.memorial!==old.memorial)));const versoes=changed?[...(old.versoes??[]),{data:new Date().toISOString(),peticao:old.peticao??'',memorial:old.memorial??''}]:old.versoes??[];return {...s,casos:{...s.casos,[id]:{...old,...update,versoes}}};});
  const refreshApprovals=()=>qc.invalidateQueries({queryKey:['material-approvals']});
  /**
@@ -44,4 +48,4 @@ export function useOffice() { const {user}=AuthRoute.useRouteContext(); const qc
   * além da etapa. A ação principal (aprovação, envio) já foi gravada, então a falha aqui só avisa.
   */
  const avancarEtapa=async(id:string,evento:EventoEtapa)=>{const c=cases.data?.find(c=>c.id===id);if(!c)return false;try{const lida=await supabase.from('casos').select('etapa:dados->etapaPipeline').eq('id',id).single();if(lida.error)throw lida.error;const noBanco=etapaValida((lida.data as {etapa?:unknown}).etapa);const alvo=etapaDepois(Math.max(noBanco,etapaValida(c.etapaPipeline)),evento);if(alvo<=noBanco)return true;await salvarCaso({...c,etapaPipeline:noBanco},{...c,etapaPipeline:alvo});await qc.invalidateQueries({queryKey:['casos']});return true;}catch(e){toast.warning('A etapa do caso não foi atualizada.',{description:(e as Error).message});return false;}};
- return {user,approvals:SEM_APROVACOES,refreshApprovals,cases:cases.data??[],state:workspace.data,loading:cases.isLoading||workspace.isLoading,error:cases.error||workspace.error,busy,save,patch,avancarEtapa,retry:()=>Promise.all([cases.refetch(),workspace.refetch()])}; }
+ return {user,approvals:SEM_APROVACOES,refreshApprovals,cases:cases.data??[],state:workspace.data,loading:cases.isLoading||contaQ.isLoading||workspace.isLoading,error:cases.error||contaQ.error||workspace.error,conta,busy,save,patch,avancarEtapa,retry:()=>Promise.all([cases.refetch(),workspace.refetch()])}; }
