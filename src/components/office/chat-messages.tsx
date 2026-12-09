@@ -14,6 +14,7 @@ import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
 import { duracaoAudio, duracaoDaMensagem, ehAudio } from '@/lib/atendimento/audio';
 import { PlayerAudio, type FonteAudio } from './audio-player';
 import { DocumentoConversa, ImagemConversa, TentarGuardarDeNovo } from './arquivo-conversa';
+import { codigoVersao } from '@/lib/treinamento';
 
 // Conversa no padrão visual do WhatsApp: balões com "rabinho" no início de cada bloco, horário e status dentro do
 // balão, separador de dia, foto (ou iniciais) do cliente ao lado das mensagens dele, imagens como foto e documentos
@@ -158,7 +159,7 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
       {!out && (inicio ? <ClienteAvatar nome={c.nome} className="mt-0.5" /> : <span className="w-8 shrink-0" aria-hidden="true" />)}
       <div onContextMenu={aoMenuContexto} className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
         {comMenu && onDelete && <MenuMensagem m={m} aberto={menuAberto === m.id} onAberto={v => setMenuAberto(v ? m.id : null)} gestor={canDeleteForEveryone} onDelete={onDelete} onEdit={onEdit} />}
-        {emissor && <p className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
+        {emissor && <p title={m.geracaoIA ? `Resposta do modelo ${m.geracaoIA.modelo}, treinamento ${codigoVersao(m.geracaoIA.treinamento)}` : undefined} className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
         {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <ImagemConversa m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <DocumentoConversa m={m} arquivo={arquivo} />}
         {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
         {m.tipoIdentificado && <p className="mt-1 px-0.5 text-xs text-primary">{m.tipoIdentificado}</p>}

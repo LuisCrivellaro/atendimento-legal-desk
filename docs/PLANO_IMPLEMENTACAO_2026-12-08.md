@@ -359,6 +359,18 @@ pessoa); todas estão em `src/lib/produtividade.ts`.
 Para conferir: avance um caso de teste de etapa e veja a etapa com "0 dias" no bloco; aprove uma checklist e veja a
 contagem da pessoa subir na próxima atualização do Painel (a cada minuto).
 
+### A28. Governança do Treinamento de IA
+Nada a configurar no painel e nenhum SQL novo. Depois da publicação:
+- a Dra. (sênior) e a administração continuam salvando as orientações como antes, e a versão vale na hora;
+- o Fernando e as demais pessoas da equipe passam a propor; a versão aparece em Treinamento de IA → Versões, com o aviso
+  "aguardando aprovação", e só vale depois que a Dra. ou a administração aprovar;
+- versões salvas antes desta publicação ficam marcadas "sem registro de autor".
+O rascunho do Charter está em `docs/PROMPT_CHARTER.md`, para a Dra. ler e aprovar.
+Para conferir: com o login do Fernando, proponha uma frase nova; com o da Dra., aprove em Versões. Use "Teste com a
+Anne" antes de aprovar. Numa conversa de teste, depois da aprovação, passe o mouse sobre "ANNE" na resposta: o código
+deve ser o da versão aprovada. Limite conhecido: quem tem login da equipe ainda consegue gravar a área de trabalho
+direto pela API, sem passar pela tela; fechar isso pede uma regra no banco (mesma situação da A02 e da A11).
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

@@ -43,6 +43,8 @@ export interface Mensagem {
   envio?: { estado: 'enviando' | 'falhou'; reservadoEm: string; falhouEm?: string | undefined; erro?: string | undefined; ambiguo?: boolean | undefined } | undefined;
   /** Modelo da biblioteca oficial usado nesta mensagem (histórico de utilização). */
   modeloOficial?: { id: string; versao: number } | undefined;
+  /** A28: resposta da Anne que saiu do modelo: qual modelo e qual versão do Treinamento estavam em uso. */
+  geracaoIA?: { modelo: string; treinamento: string } | undefined;
   /** Filtro comercial (antes de qualquer resposta da Anne): comunicação comercial ignorada ou dúvida enviada à equipe. */
   filtroComercial?: { resultado: 'comercial' | 'duvida'; motivos: string[]; em: string } | undefined;
   /** Chegou com a Anne pausada (início da pausa): fica com a equipe e nunca é respondida depois pela Anne (`pausa-geral.ts`). */

@@ -500,6 +500,19 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Avanço de etapa do caso | ✅ continua igual; grava também a data de entrada na etapa (`etapaDesde`) |
 | Gargalos e produtividade | ✅ novo bloco no Painel: por etapa (do contrato assinado ao cadastro no ProJuris), casos, o mais antigo na etapa e os parados há mais de 7 dias; para sênior/admin, contagens por pessoa dos últimos 30 dias (aprovações por tipo, mensagens da equipe, devoluções e pedidos da auditoria). Definições propostas para a Dra. aprovar |
 
+## Governança do Treinamento de IA (A28, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+| Item | Depois |
+|---|---|
+| Orientações: instruções e "Não pode dizer" | ✅ mesmos campos; gravados só pelo servidor. Sênior/admin: "Salvar versão" (vale na hora, em nome dela). Demais da equipe: "Propor versão" (vale depois da aprovação). Campo opcional "O que mudou" |
+| Avisos operacionais | ✅ continuam iguais |
+| Teste de respostas | ✅ virou "Teste com a Anne": mesmo modelo, mesmas regras fixas e mesmo formato da Anne, com o rascunho da tela; não salva nem publica (antes salvava uma versão e usava outro modelo) |
+| Exemplos revisados | ✅ continuam; guardar exemplo entra na hora para sênior/admin e vira proposta para os demais |
+| Versões | ✅ histórico com autor, situação (em vigor, aguardando aprovação, recusada), quem decidiu e quando; "Restaurar como rascunho" virou "Abrir como rascunho"; Aprovar e Recusar para sênior/admin; versões antigas marcadas "sem registro de autor" |
+| Regras do sistema | ✅ nova aba, só leitura: prompts fixos da Anne e da IA jurídica |
+| Resposta da Anne | ✅ guarda o modelo e o código da versão do Treinamento; aparece ao passar o mouse sobre "ANNE" na conversa |
+| Charter de prompts | ✅ rascunho v0.1 em `docs/PROMPT_CHARTER.md`, só com regras que já valem, para a Dra. aprovar |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google
