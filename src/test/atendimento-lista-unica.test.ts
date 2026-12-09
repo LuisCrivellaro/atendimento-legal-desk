@@ -6,7 +6,9 @@ import { aplicarCaso } from '@/lib/atendimento/sincronizacao';
 import { ordenarConversas } from '@/lib/atendimento/conversation-order';
 import type { Conversa, Mensagem } from '@/lib/mock-data';
 
-const tela = readFileSync(path.resolve(__dirname, '../routes/_authenticated/atendimento.tsx'), 'utf8');
+// A48 (09/12/2026): a tela foi dividida em rota + conversa + lista; o teste confere as três juntas, como antes.
+const tela = ['../routes/_authenticated/atendimento.tsx', '../components/office/atendimento-conversa.tsx', '../components/office/atendimento-lista.tsx']
+  .map(f => readFileSync(path.resolve(__dirname, f), 'utf8')).join('\n');
 const conversa = (i: number, ultima: string, de: Mensagem['de'] = 'cliente'): Conversa => ({
   id: `c${i}`, nome: `Cliente ${i}`, cpf: '', telefone: `5511900000${String(i).padStart(3, '0')}`, atendimento: '', etapa: 'inicial', naoLidas: 0, etapaPipeline: 0,
   syncs: [], processos: [], documentos: [], timeline: [], lastMessageAt: ultima,
