@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,beforeEach} from 'vitest';
-import {conversas} from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 const mocks=vi.hoisted(()=>({cancelar:vi.fn(),busy:vi.fn(),send:vi.fn()}));
 vi.mock('@tanstack/react-start',()=>({createServerFn:()=>{
  const builder={middleware:()=>builder,inputValidator:()=>builder,handler:(fn:unknown)=>fn};return builder;

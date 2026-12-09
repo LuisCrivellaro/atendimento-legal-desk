@@ -1,7 +1,8 @@
 // Relatório curto ao Fernando (pedido da Dra. de 30/11/2026): classificação das pendências, motivo em até 10 palavras,
 // urgência, um item por cliente e limites. Dados fictícios; nenhuma mensagem é enviada.
 import { describe, expect, it } from 'vitest';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
 import { clienteEncerrou, mensagemDePedido, soCortesia } from '@/lib/atendimento/pedido-cliente';
 import {

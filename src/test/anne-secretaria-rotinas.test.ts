@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState, type OfficeState } from '@/lib/office';
 import { enviarConfirmacoesConsulta } from '@/lib/atendimento/confirmacao-consulta.server';
 import { enviarLembretesConsulta } from '@/lib/atendimento/lembrete-consulta.server';

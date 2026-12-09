@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Conversa } from '@/lib/mock-data';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { registrarRetorno } from '@/lib/atendimento/ana-contexto';
 const mocks=vi.hoisted(()=>({update:vi.fn()}));
 vi.mock('@tanstack/react-start',()=>({createServerFn:()=>{const b={middleware:()=>b,inputValidator:()=>b,handler:(fn:unknown)=>fn};return b;}}));

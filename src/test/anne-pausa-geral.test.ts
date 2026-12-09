@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- dublês do servidor, como nos demais testes de função de servidor. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import {
   duracaoPausa, envioDaAnne, estadoPausaGeral, idAvisoPausa, lerRegistroPausaGeral, registrarMensagemNaPausa, TEXTO_AVISO_PAUSA,
 } from '@/lib/atendimento/pausa-geral';

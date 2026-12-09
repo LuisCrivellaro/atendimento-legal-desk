@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {conversas,type Conversa} from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import {retornoIdentificadoAna} from '@/lib/atendimento/ana-retomada';
 function c(stamp:string,nome='Mariana'):Conversa {
  const fixture=conversas[0];if(!fixture)throw new Error('Fixture ausente');

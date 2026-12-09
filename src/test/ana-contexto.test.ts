@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Conversa } from '@/lib/mock-data';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { contextoPersistente, apresentacaoNome, nomeConhecido, registrarRetorno, mesclarTarefasRetorno, respostaRetornoRegistrada, cobraRetorno } from '@/lib/atendimento/ana-contexto';
 import { buildAssessor } from '@/lib/assessor';
 function cliente(): Conversa { const c=conversas[0];if(!c)throw new Error('Fixture ausente');return {...c,id:'paulo',nome:'Contato',tipoClienteAgenda:'novo',agenteAna:{},timeline:[],mensagens:[{id:'pedido',de:'cliente',canal:'ultramsg',texto:'Enviei os documentos e preciso da conferência',hora:''},{id:'promessa',de:'escritorio',canal:'ultramsg',texto:'Vou verificar com a doutora e dar um retorno.',hora:''},...Array.from({length:30},(_,i)=>({id:`extra${i}`,de:'cliente' as const,canal:'ultramsg',texto:'ok',hora:''})),{id:'nome',de:'cliente',canal:'ultramsg',texto:'Bom dia. É o Paulo.',hora:''},{id:'cobra',de:'cliente',canal:'ultramsg',texto:'Você ficou de me dar um retorno.',hora:''}]};}

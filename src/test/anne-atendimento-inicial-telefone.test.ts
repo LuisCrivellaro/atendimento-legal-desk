@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '@/lib/mock-data';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 import { processarAna } from '@/lib/atendimento/ana.server';
 import { primeiraMensagemAna, TEXTO_ENCAMINHAMENTO_AGENDA_ANA } from '@/lib/atendimento/ana-rules';

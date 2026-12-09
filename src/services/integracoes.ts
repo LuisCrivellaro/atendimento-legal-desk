@@ -83,11 +83,9 @@ export const n8n = {
   // Atendimento (25/11/2026): contrato, cobrança, retorno, pasta, agenda, videochamada e anexo não são mais simulados.
   // Contrato = link do ProJuris enviado pelo canal; pasta = criarPastaDrive; agenda = agenda-equipe.functions;
   // Meet = link do recibo; anexo = enviarAnexoCanal; cobrança = "não configurado" até o Mercado Pago.
-  iniciarProducao: (p: { casoId: string }) => call("iniciarProducao", ok),
-  buscarJurisprudencia: (p: { termo: string }) => call("buscarJurisprudencia", ok),
-  executarAuditoriaIA: (p: { casoId: string }) => call("executarAuditoriaIA", ok),
-  autuar: (p: { casoId: string }) => call("autuar", ok),
-  vincularProcessoProjuris: (p: { casoId: string; cnj: string }) => call("vincularProcessoProjuris", ok),
-  sincronizarEtapaProjuris: (p: { casoId: string; etapa: string }) => call("sincronizarEtapaProjuris", ok),
+  // A42 (09/12/2026): produção, jurisprudência, auditoria por IA, vínculo e etapa no ProJuris eram simulações sem
+  // nenhum botão que as chamasse e saíram. Fica a autuação simulada do Protocolo, que só aparece com o WhatsApp
+  // desligado (A12) e diz que nada vai ao tribunal.
+  autuar: (_p: { casoId: string }) => call("autuar", ok),
   // Aviso de andamento (A30, 08/12/2026): sai pelo envio da equipe (enviarMensagemEquipe), não mais por simulação.
 };

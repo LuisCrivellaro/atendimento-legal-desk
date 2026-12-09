@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { processarAna } from '@/lib/atendimento/ana.server';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 
 const mocks = vi.hoisted(() => ({ gerar: vi.fn(), enviar: vi.fn() }));

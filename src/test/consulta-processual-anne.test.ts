@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 import type { AnaResult } from '@/lib/atendimento/ana-rules';
 import { processoDe } from '@/lib/projuris/mapeamento';

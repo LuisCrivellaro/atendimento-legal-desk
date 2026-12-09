@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 import { ITENS_T09, comItensT09, itensNovosT09 } from '@/lib/atendimento/checklist-trabalhista';
 import { executarChecklistT09 } from '@/lib/atendimento/checklist-trabalhista.server';

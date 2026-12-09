@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { aplicarCopiasDrive, arquivosParaDrive, MAX_TENTATIVAS_DRIVE, pastaDrivePendente, precisaPdfStart, tipoDoArquivo } from '@/lib/atendimento/arquivos-drive';
 import { sincronizarArquivosDrive, sincronizarPendentesDrive, type PortasDrive } from '@/lib/atendimento/arquivos-drive.server';
 

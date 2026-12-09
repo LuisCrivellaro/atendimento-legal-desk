@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { relacionamentoAna, permiteAgendaRelacionamento, protegerRelacionamentoAna } from '@/lib/atendimento/ana-relacionamento';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import type { AnaResult } from '@/lib/atendimento/ana-rules';
 import { ACOMPANHAMENTO_ANA, SAUDACAO_CONTATO_ANA, perguntaTriagemAna } from '@/lib/atendimento/ana-demanda';
 

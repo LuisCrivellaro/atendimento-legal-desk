@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { anexarRegistroConsulta, type PortasRegistro } from '@/lib/atendimento/registro-consulta.server';
 import { requisitosProducao } from '@/lib/atendimento/trato-feito';
 

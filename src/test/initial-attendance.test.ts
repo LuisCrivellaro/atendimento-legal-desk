@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iniciarAtendimentoAutomatico } from '@/lib/atendimento/initial-attendance';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 
 const fixture=conversas[0];
 if(!fixture)throw new Error('Fixture missing');

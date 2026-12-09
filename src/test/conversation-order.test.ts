@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { ultimaMensagem, ordenarConversas, timestampWhatsApp, timestampWhatsAppReal, ultimaRecebida } from '@/lib/atendimento/conversation-order';
 import { unread } from '@/lib/atendimento';
-import { conversas, type Conversa, type Mensagem } from '@/lib/mock-data';
+import { type Conversa, type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 const base = conversas[0]; if (!base) throw new Error('Fixture ausente');
 const m = (id: string, dataHora: string, de: Mensagem['de'] = 'cliente'): Mensagem => ({ id, dataHora, de, hora: '', texto: id });
 const c = (id: string, mensagens: Mensagem[]): Conversa => ({ ...base, id, mensagens });

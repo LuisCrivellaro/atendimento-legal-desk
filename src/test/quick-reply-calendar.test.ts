@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { resolveReplyCalendar } from '@/lib/atendimento/quick-reply-calendar.server';
 import { fillCalendarReply, calendarShortcut, diaSP } from '@/lib/atendimento/quick-reply-calendar';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { gerarHorarios } from '@/lib/atendimento/schedule-rules';
 
 const now = new Date('2026-10-27T17:54:00Z');

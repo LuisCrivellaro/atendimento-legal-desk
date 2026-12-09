@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { createElement } from 'react';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { nextStep, validReturn } from '@/lib/atendimento';
 import { DURACAO_RETORNO } from '@/lib/atendimento/schedule-rules';
 import { enviarArquivoUltramsg } from '@/lib/atendimento/canais/ultramsg';

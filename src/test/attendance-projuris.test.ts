@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attendanceProcesses } from '@/lib/attendance-projuris';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import type { OfficeCase } from '@/lib/office';
 
 describe('selected conversation process records', () => {

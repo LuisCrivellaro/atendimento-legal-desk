@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Conversa, Mensagem } from '@/lib/mock-data';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { contextoPersistente, historicoContato, nomeConhecido, atendimentoIniciado, cobraRetorno, registrarRetorno, resultadoRetorno, semReintroducao } from '@/lib/atendimento/ana-contexto';
 import { retornoIdentificadoAna } from '@/lib/atendimento/ana-retomada';
 import { autorizaEnvioAna } from '@/lib/atendimento/ana-execution';

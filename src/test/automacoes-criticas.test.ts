@@ -10,7 +10,8 @@ import { decidirConfirmacaoOperacional } from '@/lib/atendimento/operacional/con
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
 import { pendenciasFernando, tempoCurto } from '@/lib/atendimento/relatorio-fernando';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { comMonitoramento } from './helpers/ana-monitoramento-memoria';
 
 /**

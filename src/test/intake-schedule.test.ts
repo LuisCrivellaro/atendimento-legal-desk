@@ -4,7 +4,7 @@ import { gerarHorarios, horarioPermitido, DURACAO_REUNIAO } from '@/lib/atendime
 import { aplicarRegrasAna, type AnaResult } from '@/lib/atendimento/ana-rules';
 import { perguntaTriagemAna } from '@/lib/atendimento/ana-demanda';
 import { escolherReservaAna } from '@/lib/atendimento/calendar-booking';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 const base=conversas[0];
 if(!base)throw new Error('Fixture missing');
 const ac='Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.';

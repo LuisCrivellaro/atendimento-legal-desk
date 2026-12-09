@@ -538,6 +538,42 @@ Depois de publicar, num dia útil:
    `fase: gravada` sem a `concluida` correspondente é chamada cortada; isso deve ficar raro.
 4. O aceite da auditoria (nenhuma mensagem sem resposta por corte em 7 dias) só se confere com esses registros.
 
+### A42. Limpeza de código, simulações e segredos sem uso
+O que saiu, sempre depois de conferir que nenhum código do sistema chamava:
+- O motor paralelo da Anne (`ana-claude`): só testes o usavam. A Anne em produção usa `src/lib/atendimento/ana-rules.ts`;
+  do pacote ficou só `src/lib/ana-claude/claude.server.ts`, a chamada ao Claude. Saíram junto o `prompt.ts` duplicado
+  e o adaptador do Google Agenda por OAuth próprio. O teste de violência doméstica passou a conferir as mesmas 16
+  situações nas regras da Anne em produção, e todas passam.
+- 21 componentes de interface sem uso (acordeão, aviso, avatar, calendário, carrossel, formulário, tabela e outros), a
+  página "em breve", um segundo `run-id.server.ts` duplicado, o adaptador "simulador", um contrato de integração
+  preparatório e uma função de servidor sem chamador (`email.functions.ts`).
+- Cinco ações simuladas do n8n sem botão que as chamasse (produção, jurisprudência, auditoria por IA, vínculo e etapa no
+  ProJuris). Ficou a "Simular autuação" do Protocolo, que só aparece com o WhatsApp desligado (A12) e diz que nada
+  vai ao tribunal, e o quadro "Conexão n8n" das Configurações, que diz "Não conectada"; tirar os dois é tirar tela, o
+  que precisa da Dra.
+- Telegram: a tela e a decisão de envio já diziam "retirado", mas uma configuração antiga em "telegram" ainda mandava a
+  mensagem pelo bot. Agora o envio recusa e a configuração não aceita mais o Telegram. As conversas antigas continuam
+  legíveis. A rota antiga do Telegram ficou: ela responde "retirado" a quem ainda chamar o endereço.
+- Dados fictícios: as conversas de exemplo saíram de `src/lib/mock-data.ts` para `src/test/dados-ficticios.ts` (só os
+  testes usam). O `mock-data.ts` ficou só com os tipos e as constantes das etapas; o nome do arquivo ficou, porque
+  trocá-lo mexeria em mais de 200 arquivos. As sugestões de resposta de demonstração (uma delas prometia ganhar a
+  causa) e a lista de frases de demonstração saíram; não tinham uso.
+
+Segredos que nenhum código lê mais e podem ser apagados no Lovable (More → Secrets), depois de publicar:
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID`, `ANA_CONVITE_EMAIL`,
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN_2` e `TELEGRAM_WEBHOOK_SECRET_2`. Confira o
+nome antes de apagar: `GOOGLE_CALENDAR_API_KEY` e `LOVABLE_API_KEY` continuam em uso.
+
+Dependências que ficaram sem uso com os componentes removidos (18): `@hookform/resolvers`, `react-hook-form`,
+`@radix-ui/react-accordion`, `@radix-ui/react-aspect-ratio`, `@radix-ui/react-avatar`, `@radix-ui/react-context-menu`,
+`@radix-ui/react-hover-card`, `@radix-ui/react-menubar`, `@radix-ui/react-navigation-menu`, `@radix-ui/react-radio-group`,
+`@radix-ui/react-slider`, `@radix-ui/react-toggle`, `@radix-ui/react-toggle-group`, `embla-carousel-react`, `input-otp`,
+`react-day-picker`, `date-fns` e `vaul`. Não foram tiradas do `package.json`: o `bun.lock` precisa ser refeito pelo
+gerenciador de pacotes, e nesta cópia de trabalho a pasta de pacotes é a mesma do checkout principal. Como nenhum
+arquivo as importa, não entram no que é publicado. Para tirar, depois do merge, no checkout principal:
+`bun remove @hookform/resolvers react-hook-form @radix-ui/react-accordion @radix-ui/react-aspect-ratio @radix-ui/react-avatar @radix-ui/react-context-menu @radix-ui/react-hover-card @radix-ui/react-menubar @radix-ui/react-navigation-menu @radix-ui/react-radio-group @radix-ui/react-slider @radix-ui/react-toggle @radix-ui/react-toggle-group embla-carousel-react input-otp react-day-picker date-fns vaul`,
+e conferir o build antes de publicar.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

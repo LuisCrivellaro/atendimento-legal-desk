@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {autorizaEnvioAna,podeExecutarAna} from '@/lib/atendimento/ana-execution';
-import {conversas,type Mensagem} from '@/lib/mock-data';
+import { type Mensagem } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 
 const m:Mensagem={id:'entrada',de:'cliente',texto:'Olá',hora:'10:00'};
 describe('execução real da Ana',()=>{

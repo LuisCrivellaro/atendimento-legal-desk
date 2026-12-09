@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- dublês do servidor e do UltraMsg, como nos demais testes de envio. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 import type { PedidoProcesso } from '@/lib/atendimento/consulta-processo';
 import { bancoPausa } from './helpers/banco-pausa-anne';

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { DEFAULT_REPLIES, emptySaved, fillReply, mergeReplies, pendingFields, removeReply, restoreDefault, searchReplies, suggestedReplies, upsertReply, validateReply, cleanShortcut } from '@/lib/respostas-prontas';
 
 const mariana = conversas[0]!;

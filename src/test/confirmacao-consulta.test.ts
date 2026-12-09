@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultState, type OfficeState } from '@/lib/office';
 import {
   MODELO_CONFIRMACAO_CONSULTA, confirmacao40Respondivel, decidirConfirmacao40, faseConfirmacao, mensagemConfirmacaoConsulta,

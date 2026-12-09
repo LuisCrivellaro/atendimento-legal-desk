@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { conversas } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { validCharge,chosenSlot,needsReply,unread,replyQueue,waitTone,validOffer,validReturn,nextStep,forbiddenTopics,programmed,defaultAutomations,formatarHorarioCliente,mensagemHorariosCliente,validContractLink,registrarContratoEnviado,mensagemPermitida,horaMensagem,dataHoraCurta,rotuloDia,agruparMensagens,statusDoEnvio,avancarStatus } from '@/lib/atendimento';
 const base=conversas[0];if(!base)throw new Error('Fixture absent');
 describe('Atendimento',()=>{

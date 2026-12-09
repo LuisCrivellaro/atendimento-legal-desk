@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { conversas, type Conversa } from '@/lib/mock-data';
+import { type Conversa } from '@/lib/mock-data';
+import { conversas } from '@/test/dados-ficticios';
 import { defaultAutomations } from '@/lib/atendimento';
 import { decidirFollowupVendedor, recusaOuParar, textoFollowupVendedor, type EntradaVendedor } from '@/lib/atendimento/vendedor';
 
