@@ -17,7 +17,8 @@ Em 08/12/2026 o MANAGER ADV foi auditado contra os dois documentos do "Plano Ope
   faz depende do papel. As aprovações ficam ligadas ao caso e a quem aprovou.
 
 Algumas decisões ainda travam ações aprovadas:
-- D02, gravação no ProJuris: trava A23, A24, A35 e A41.
+- D02, gravação no ProJuris: trava A23, A24, A35 e A41. Decidida em 09/12/2026 como "só leitura" por enquanto: A23
+  e A24 foram feitas só com leitura, a A41 ficou no registro do que a API oferece e a A35 espera.
 - D07, textos de coleta e avisos: trava A17, a parte de texto da A20 e a A21.
 - D11, identificador da pasta do Drive: trava a parte de nome da A19.
 
@@ -34,7 +35,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | código pronto, aguardando revisão: A14 + A15 feitas (SQL a aplicar no painel), A25 feita (segredo opcional no painel), A12, A21, A18 e A30 feitas (só código; os textos de lembrete da A21 esperam a D07) |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | código pronto, aguardando revisão: A11 feita (SQL a aplicar no painel, depois de acertar os papéis), A16, A17, A22 e A45 feitas (só código; o texto do pedido da A17 espera a D07; as definições da A45 esperam a Dra.) |
 | 5 Governança e LGPD | A07, A28, A27, A37 | código pronto, aguardando revisão: A28 feita (só código; o Charter é rascunho para a Dra.), A27 feita (só a estrutura; a base começa vazia), A07 feita na parte do sistema (aviso de gravação e exportação; a exclusão espera a regra da Dra.), A37 bloqueada pelo contrato com o JusBrasil |
-| 6 Gravação no ProJuris | A41, A23, A24, A35 | depende da D02 |
+| 6 Gravação no ProJuris | A41, A23, A24, A35 | código pronto, aguardando revisão: D02 decidida em 09/12/2026 como "só leitura"; A23 e A24 feitas só com leitura (só código), A41 com o registro do que a API oferece, A35 esperando |
 | 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
 
 Linha de base em 08/12/2026, no commit 44fe2c4: 2.128 de 2.129 testes passaram. A falha era o teste do relógio,
@@ -427,6 +428,54 @@ cliente) e se a análise automática de documentos pela IA ganha uma chave para 
 ### A37. JusBrasil
 Bloqueada pelo contrato com o JusBrasil, como combinado em 09/12/2026. Nada foi feito; volta quando houver contrato e
 credencial.
+
+### Etapa 6 com a D02 em "só leitura"
+Em 09/12/2026 a D02 ficou assim: nada é gravado no ProJuris por enquanto. O MANAGER ADV só lê. O cadastro do cliente,
+do processo e das etapas continua sendo feito pela equipe no ProJuris.
+
+### A23. Cliente já cadastrado no ProJuris? (só leitura)
+Nada a configurar no painel e nenhum SQL novo. No Trato feito, o sistema busca no ProJuris, pelo CPF da conversa, se o
+cliente já tem cadastro. É a mesma busca, só de leitura, que a consulta processual da Anne já usa. O resultado fica na
+aba ProJuris do Atendimento, em "Conferência pelo CPF", e na linha do tempo da conversa. Pode dar:
+- "Já cadastrado no ProJuris: nome (código). Não cadastre de novo.";
+- "Nenhum cadastro com o CPF …": aparecem os dados da conversa (nome, CPF, celular, e-mail, endereço, RG) com o botão
+  de copiar, para a equipe cadastrar no ProJuris à mão;
+- "Mais de um cadastro com o CPF" ou "a busca trouxe cadastros, mas nenhum com o CPF igual": confira no ProJuris antes
+  de cadastrar.
+"Não encontrado" só aparece quando a busca não devolve nenhum cadastro, para não levar ninguém a cadastrar a mesma
+pessoa duas vezes. Sem CPF válido na conversa a conferência não roda (no Trato feito o CPF costuma vir depois, com os
+documentos base); quando o CPF chegar, use o botão "Conferir no ProJuris" da aba. A conferência é da sênior, do júnior e
+da administração; quem faz o Trato feito sem esse papel não dispara a busca. O CPF fica só mascarado no registro.
+Para conferir: num caso de teste com CPF válido de um cliente de teste que já existe no ProJuris, faça o Trato feito
+(ou use o botão) e veja "Já cadastrado"; com um CPF de teste que não existe lá, veja "Nenhum cadastro".
+
+### A24. Número do processo conferido no ProJuris (só leitura)
+Nada a configurar e nenhum SQL novo. No Protocolo, o botão "Simular vínculo" (que não fazia nada) saiu. No lugar dele
+entrou "Conferir no ProJuris": com o número CNJ completo, o sistema procura o processo na cópia do ProJuris guardada no
+MANAGER ADV. Achado um único processo, o caso fica ligado a ele (código, número e hora da cópia) e a linha do tempo
+registra. Com o vínculo do cliente confirmado, a tela também diz se o cliente da conversa aparece como cliente nesse
+processo no ProJuris. Não achado: a tela pede para cadastrar o processo no ProJuris, atualizar a carteira em Clientes e
+conferir de novo. A cópia guarda os processos ativos dos clientes da carteira, então um processo recém-cadastrado só
+aparece depois da próxima leitura da carteira.
+Para conferir: num caso de teste com o processo já cadastrado no ProJuris, atualize a carteira em Clientes, digite o
+número no Protocolo e use "Conferir no ProJuris".
+
+### A41. Contrato pelos modelos do ProJuris (registro do que a API oferece)
+Nada foi construído. Pelo catálogo público da API (`docs.projurisadv.com.br/ui/swagger.json`, lido em parte em
+09/12/2026, porque tem cerca de 6,7 MB):
+- confirmado: criar pessoa (`POST /pessoa` e `POST /pessoa/simplificada`), buscar pessoa pelo CPF
+  (`GET /pessoa/fisica/cpf/{cpf}`), conferir CPF duplicado (`GET /pessoa/check-cpf-duplicado/{cpf}`) e criar processo
+  judicial (`POST /processo-judicial`);
+- existem as seções "Modelo de Documentos" (descrita como salvar e criar o arquivo do modelo em branco) e "Contrato",
+  mas os caminhos delas não foram lidos. Não dá para dizer ainda se a API gera um contrato preenchido a partir do
+  modelo;
+- não confirmado: criar andamento ou tarefa num processo.
+Ler documentos e modelos pela API também é proibido hoje nas regras do ProJuris do projeto. Gerar o contrato pelo
+MANAGER ADV depende de terminar essa leitura e de a Dra. autorizar (D02).
+
+### A35. Etapas concluídas no ProJuris
+Esperando: lançar etapas no ProJuris é gravação (andamento ou tarefa), e a D02 ficou em "só leitura". A API também não
+teve a criação de andamento ou tarefa confirmada (A41).
 
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
