@@ -81,6 +81,7 @@ export interface Conversa {
   consulta?: { duracao: string; resumo: string; transcricao: string; arquivos?: ArquivoConsulta[] | undefined };
   timeline: { data: string; evento: string }[];
   lidoAte?: string | undefined; modoIA?: import('./atendimento').AIMode | undefined; iaRetida?: string | undefined; horariosOfertados?: string[];
+  /** A07: avisos de gravação que saíram com o link da videochamada (gravado só pelo servidor, com recibo). */ avisosGravacao?: import('./lgpd').AvisoGravacao[] | undefined;
   consultaAgendada?: string | undefined; retornoAgendado?: string | undefined; retornoDuracao?: number | undefined; contratoLink?: string | undefined; contratoEnviadoEm?: string | undefined;
   ultimoPedidoDocumentos?: string | undefined; /** A45: quando o caso entrou na etapa atual (gravado a cada avanço). */ etapaDesde?: string | undefined; /** A17: data do último pedido ao cliente por item (id do checklist ou `pendencia:<texto>`), só com envio aceito. */ documentosPedidos?: Record<string, string> | undefined; videoLink?: string | undefined; automacoesExecutadas?: string[]; tituloCaso?: string | undefined;
 }

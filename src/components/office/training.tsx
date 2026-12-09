@@ -21,8 +21,7 @@ import { lerInstrucoesOperacionaisAnne } from '@/lib/atendimento/instrucoes-oper
 import { InstrucoesOperacionais } from './instrucoes-operacionais';
 import { BaseJuridicaPainel } from './base-juridica-painel';
 import { lerBase, pendentesBase } from '@/lib/base-juridica';
-import { Route as AuthRoute } from '@/routes/_authenticated/route';
-import { supabase } from '@/integrations/supabase/client';
+import { usePodeAprovar } from '@/hooks/use-pode-aprovar';
 
 // Redesenho de 03/12/2026 (estrutura do Studio Admin, MIT: https://github.com/arhamkhnz/next-shadcn-admin-dashboard):
 // cada aba é um conjunto de blocos com cabeçalho de 48px (`Bloco`), sem caixa dentro de caixa.
@@ -33,16 +32,6 @@ export function TrainingPage(){return <OfficePage title="Treinamento de IA" desc
 type Aba = 'orientacoes' | 'avisos' | 'testes' | 'historico' | 'teses' | 'sistema';
 const mesmaLista = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-
-function usePodeAprovar() {
-  const { user } = AuthRoute.useRouteContext();
-  const roles = useQuery({ queryKey: ['attendance-roles', user.id], queryFn: async () => {
-    const r = await supabase.from('user_roles').select('role').eq('user_id', user.id);
-    if (r.error) throw r.error;
-    return r.data.map(x => x.role);
-  } });
-  return roles.data?.some(x => x === 'admin' || x === 'advogada_senior') ?? false;
-}
 
 function Training({ o }: { o: Office }) {
   const training: Treinamento = { ...defaultState.training, ...o.state?.training, versoes: o.state?.training?.versoes ?? [] };

@@ -60,9 +60,9 @@ async function call<T = { ok: true }>(acao: N8nAction, mock: () => T | Promise<T
 }
 
 /** Mensagens do Atendimento: enviadas pelo servidor através do canal ativo. */
-async function viaCanal(acao: N8nAction, p: { conversaId: string; texto: string; horarios?: string[]; oficial?: 'T05' }) {
+async function viaCanal(acao: N8nAction, p: { conversaId: string; texto: string; horarios?: string[]; oficial?: 'T05'; avisoGravacao?: true }) {
   try {
-    const r = await enviarMensagemCanal({ data: { conversaId: p.conversaId, acao, texto: p.texto, ...(p.horarios?.length ? { horarios: p.horarios } : {}), ...(p.oficial ? { oficial: p.oficial } : {}) } });
+    const r = await enviarMensagemCanal({ data: { conversaId: p.conversaId, acao, texto: p.texto, ...(p.horarios?.length ? { horarios: p.horarios } : {}), ...(p.oficial ? { oficial: p.oficial } : {}), ...(p.avisoGravacao ? { avisoGravacao: true as const } : {}) } });
     recordAudit(acao, 'sucesso', r.simulado ? 'Simulado — canal desligado' : 'Enviado pelo canal');
     return r;
   } catch (e) {
@@ -74,7 +74,8 @@ async function viaCanal(acao: N8nAction, p: { conversaId: string; texto: string;
 const ok = () => ({ ok: true as const });
 export const n8n = {
   /** `oficial: 'T05'`: mensagem oficial do Trato feito; o servidor confere o texto e, se for ela, a Anne segue na coleta. */
-  enviarMensagem: (p: { conversaId: string; texto: string; oficial?: 'T05' }) => viaCanal("enviarMensagem", p),
+  /** `avisoGravacao`: o texto leva o aviso de gravação (link da videochamada); o servidor registra o aviso com o recibo (A07). */
+  enviarMensagem: (p: { conversaId: string; texto: string; oficial?: 'T05'; avisoGravacao?: true }) => viaCanal("enviarMensagem", p),
   enviarHorarios: (p: { conversaId: string; texto: string; horarios?: string[] }) => viaCanal("enviarHorarios", p),
   solicitarDocumentos: (p: { conversaId: string; texto: string }) => viaCanal("solicitarDocumentos", p),
   solicitarFaltantes: (p: { conversaId: string; texto: string }) => viaCanal("solicitarFaltantes", p),

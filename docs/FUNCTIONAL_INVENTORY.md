@@ -524,6 +524,15 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Relatório PDF da auditoria | ✅ inclui os itens da conferência da área |
 | Prompt da IA jurídica | ✅ recebe a base aprovada da área do caso; o prompt de Civil / alimentos (civil.txt) continua o mesmo |
 
+## LGPD: aviso de gravação e exportação (A07, parte do sistema, plano de 08/12/2026)
+
+| Item | Depois |
+|---|---|
+| Atendimento → Iniciar videochamada | ✅ mesmo texto e mesma frase "A chamada será gravada e transcrita."; com o recibo do WhatsApp, o servidor registra o aviso na conversa (quem, quando, consulta) e no registro de auditoria. Canal desligado ou envio com falha: nada é registrado |
+| Atendimento → aba Consulta | ✅ nova linha: último aviso de gravação registrado ou "não registrado" |
+| Clientes → ficha do cliente | ✅ novo botão "Exportar dados (LGPD)", só sênior/admin, com confirmação: arquivo JSON com todos os casos do cliente (conversa, estado da Anne, checklist, aprovações, trabalho jurídico, lista de arquivos). Registrado na auditoria |
+| Exclusão a pedido do cliente | ⏸ não feita: espera a regra da Dra. (guarda profissional) |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

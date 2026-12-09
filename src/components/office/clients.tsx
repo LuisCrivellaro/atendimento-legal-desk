@@ -25,6 +25,10 @@ import { clientsQuery } from '@/lib/clients-query';
 import { matchesClient, type ClientRecord } from '@/lib/clients';
 import { createClientCase, addClientHistory, openClientDocument } from '@/lib/clients.functions';
 import { downloadBlob } from '@/lib/office-store';
+import { exportarDadosCliente } from '@/lib/lgpd.functions';
+import { nomeArquivoExportacao } from '@/lib/lgpd';
+import { usePodeAprovar } from '@/hooks/use-pode-aprovar';
+import { confirmar } from '@/components/confirmar';
 import { ChipsFiltro, PageHeader, Empty, action, paginaClasse, type ChipFiltro } from './shared';
 import { TextoCopiavel } from '@/components/ui/copiar';
 import { dataHoraCurta } from '@/lib/atendimento';
@@ -144,6 +148,14 @@ function ClientDetails({client,refresh}:{client:ClientRecord;refresh:()=>Promise
   const [caseId,setCaseId]=useState(client.cases[0]?.id??''); const [note,setNote]=useState(''); const [busy,setBusy]=useState(false); const add=useServerFn(addClientHistory);const open=useServerFn(openClientDocument);const c=client.cases.find(k=>k.id===caseId);
   const facts:[string,string|undefined][]=c?[['CPF',client.cpf],['RG',client.rg],['Celular',client.phone],['E-mail',c.email],['Endereço',c.address],['Responsável',c.responsible]]:[];
   const processos=c?(c.work.cnj?1:0)+c.processes.length:0;
+  // A07: exportação dos dados do cliente (todos os casos), só sênior/admin; o servidor confere o papel e registra.
+  const gestor=usePodeAprovar(); const exportarFn=useServerFn(exportarDadosCliente); const [exportando,setExportando]=useState(false);
+  const exportar=async()=>{
+    if(!(await confirmar({titulo:'Exportar os dados do cliente?',descricao:`Gera um arquivo JSON com o que o MANAGER ADV guarda sobre ${client.name}: conversas, checklist, trabalho jurídico e a lista de arquivos. A exportação fica registrada.`,confirmar:'Exportar'})))return;
+    setExportando(true);
+    await action('Exportar dados do cliente',async()=>{const r=await exportarFn({data:{casoIds:client.cases.map(k=>k.id)}});downloadBlob(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}),nomeArquivoExportacao(client.name,new Date()));});
+    setExportando(false);
+  };
   return (
     <>
       <SheetHeader className="space-y-0 border-b px-4 py-4 pr-14 text-left sm:px-6">
@@ -151,7 +163,10 @@ function ClientDetails({client,refresh}:{client:ClientRecord;refresh:()=>Promise
           <SheetTitle>{client.name}</SheetTitle>
           <Badge variant={client.active?'success':'secondary'}>{client.active?'Cliente ativo':'Em atendimento'}</Badge>
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{client.cases.length} {client.cases.length===1?'caso':'casos'}</p>
+        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">{client.cases.length} {client.cases.length===1?'caso':'casos'}</p>
+          {gestor&&<Button size="sm" variant="outline" disabled={exportando} onClick={()=>void exportar()}><Download/>Exportar dados (LGPD)</Button>}
+        </div>
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         {c&&<>

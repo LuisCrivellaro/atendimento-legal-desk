@@ -384,6 +384,23 @@ Para conferir: salve uma tese numa área, gere a minuta de um caso de teste dess
 rode a auditoria e veja os itens da área preenchidos. Para a Dra. decidir: se os itens da área devem travar a
 validação, como as 16 categorias.
 
+### A07. LGPD: aviso de gravação e exportação dos dados (parte do sistema)
+Nada a configurar no painel e nenhum SQL novo. Como combinado em 09/12/2026, entram o registro do aviso de gravação e a
+exportação; a exclusão espera a regra da Dra.
+- Aviso de gravação: a ação "Iniciar videochamada" do Atendimento já mandava "A chamada será gravada e transcrita."
+  junto com o link. Agora, quando o WhatsApp devolve o recibo, o servidor grava na conversa quem enviou, quando e para
+  qual consulta, e põe uma linha no registro de auditoria (`lgpd.aviso_gravacao`). Com o canal desligado ou com falha
+  no envio, nada é registrado. A aba Consulta mostra o último aviso ou "não registrado".
+- Exportação: na ficha do cliente (Clientes → abrir o cliente), "Exportar dados (LGPD)" baixa um arquivo JSON com
+  todos os casos dele: conversa e dados do caso, estado do atendimento da Anne, checklist, aprovações jurídicas e o
+  trabalho jurídico. Os arquivos (PDF, fotos, áudios) entram pela lista; o conteúdo fica no armazenamento do caso. Só a
+  Dra. e a administração veem o botão, e o servidor confere de novo. Cada exportação fica no registro de auditoria
+  (`lgpd.exportacao`). Nada é apagado.
+Para conferir: num caso de teste com número de teste e consulta marcada, use "Iniciar videochamada" e veja na aba
+Consulta "Aviso de gravação enviado em … por …"; com o login da Dra., exporte um cliente de teste e confira o arquivo.
+Para a Dra. decidir: a regra de exclusão (o que a guarda profissional obriga a manter e o que pode sair a pedido do
+cliente) e se a análise automática de documentos pela IA ganha uma chave para desligar. Nenhuma das duas foi feita.
+
 ### A37. JusBrasil
 Bloqueada pelo contrato com o JusBrasil, como combinado em 09/12/2026. Nada foi feito; volta quando houver contrato e
 credencial.

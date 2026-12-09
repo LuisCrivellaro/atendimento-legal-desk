@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { n8n } from '@/services/integracoes';
+import { TEXTO_AVISO_GRAVACAO, temAvisoGravacao } from '@/lib/lgpd';
 import { executar } from '@/lib/executar';
 import { statusDoEnvio, validOffer, validReturn, chosenSlot, newMessage, formatarHorarioCliente, mensagemHorariosCliente, validContractLink, registrarContratoEnviado, mensagemPermitida, type FreeSlot } from '@/lib/atendimento';
 import { horarioPermitido, DURACAO_RETORNO } from '@/lib/atendimento/schedule-rules';
@@ -53,12 +54,14 @@ export function AttendanceActions({c,action,setAction,save}:{c:Conversa;action:A
   let message=text;const now=new Date().toISOString();let patch:Partial<Conversa>={};switch(kind){
   case 'horarios':{const labels=chosen.map(s=>s.iso);patch={horariosOfertados:labels};message+='\n'+mensagemHorariosCliente(chosen);break;}
   case 'contrato':message=comLink(text,link.trim());break;
-  case 'video':if(!meet)throw new Error('Sem link do Meet no recibo da consulta.');patch={videoLink:meet};message=comLink(text,meet);if(!/gravada.*transcrita/i.test(message))message+='\nA chamada será gravada e transcrita.';break;
+  case 'video':if(!meet)throw new Error('Sem link do Meet no recibo da consulta.');patch={videoLink:meet};message=comLink(text,meet);if(!temAvisoGravacao(message))message+=`\n${TEXTO_AVISO_GRAVACAO}`;break;
   case 'docs':patch={ultimoPedidoDocumentos:now};message+='\n'+docs.map(d=>`• ${d}`).join('\n');break;
   case 'faltantes':patch={ultimoPedidoDocumentos:now};message+='\n'+docs.map(d=>`• ${d}`).join('\n');break;
   case 'provas':if(novosItensProvas.length)message+='\n'+novosItensProvas.map(n=>`• ${n}`).join('\n');break;
   case 'lembrete':break;
-  }if(!mensagemPermitida(message))throw new Error('Registre o link do contrato antes de enviar.');const enviado=kind==='horarios'?await n8n.enviarHorarios({conversaId:c.id,texto:message,horarios:chosen.map(s=>s.iso)}):await n8n.enviarMensagem({conversaId:c.id,texto:message});
+  }if(!mensagemPermitida(message))throw new Error('Registre o link do contrato antes de enviar.');const enviado=kind==='horarios'?await n8n.enviarHorarios({conversaId:c.id,texto:message,horarios:chosen.map(s=>s.iso)}):await n8n.enviarMensagem({conversaId:c.id,texto:message,...(kind==='video'?{avisoGravacao:true as const}:{})});
+  // A07: o servidor registra o aviso de gravação junto com o recibo do envio.
+  if(kind==='video'&&!enviado.simulado&&'avisoGravacaoRegistrado' in enviado&&!enviado.avisoGravacaoRegistrado)toast.warning('O link saiu, mas o aviso de gravação não ficou registrado. Confira a conversa.');
   let next:Conversa={...c,...patch,mensagens:[...c.mensagens,newMessage(message,{status:statusDoEnvio(enviado),canal:enviado.canal,idExterno:'idExterno' in enviado?enviado.idExterno:undefined})],timeline:[...c.timeline,{data:now,evento:actionLabels[kind]}]};
   // Contrato só vira "enviado" com envio real pelo canal; simulado continua pendente.
   if(kind==='contrato'){if(enviado.simulado)toast.warning('Canal desligado: a mensagem não saiu e o contrato continua pendente.');else next=registrarContratoEnviado(next,link.trim(),now);}

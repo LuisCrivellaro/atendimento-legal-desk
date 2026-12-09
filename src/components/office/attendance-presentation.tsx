@@ -32,11 +32,24 @@ import { ReturnTasks } from './return-tasks';
 import { AppointmentControls } from './appointment-controls';
 import { SecaoRecolhivel, TextoExpansivel } from './blocos';
 import { PastaDrive } from './pasta-drive';
+import { ultimoAvisoGravacao } from '@/lib/lgpd';
 
 /** Aba do painel do cliente: altura da faixa (56px), sublinhado na cor de ação (6,3:1), largura pelo texto (styles.css). */
 const ABA = 'h-full rounded-none border-b-2 border-transparent text-xs font-medium text-muted-foreground transition-colors duration-[var(--motion-quick)] hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
 
 /** Provedor único das dicas do Atendimento (ver comentário no topo do arquivo). */
+/** A07: aviso de gravação registrado pelo servidor quando o link da videochamada saiu com recibo do WhatsApp. */
+function AvisoGravacaoConsulta({ c }: { c: Conversa }) {
+  const aviso = ultimoAvisoGravacao(c);
+  if (!aviso) return <p className="text-xs text-muted-foreground">Aviso de gravação: não registrado. Ele sai com o link da videochamada (ação "Iniciar videochamada").</p>;
+  const outraConsulta = aviso.consulta && c.consultaAgendada && aviso.consulta !== c.consultaAgendada;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Aviso de gravação enviado em <span className="tabular-nums text-foreground">{dataHoraCurta(aviso.em)}</span> por {aviso.porNome}, pelo WhatsApp{outraConsulta ? `, para a consulta de ${dataHoraCurta(aviso.consulta!)}` : ''}.
+    </p>
+  );
+}
+
 export function ProvedorDicas({ children }: { children: ReactNode }) {
   return <TooltipProvider delayDuration={250} skipDelayDuration={300}>{children}</TooltipProvider>;
 }
@@ -247,6 +260,7 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
               <div className="space-y-3 px-4 py-4">
                 <AppointmentControls c={c} />
                 {reserva?.meetUrl && <a href={reserva.meetUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-2">Entrar no Google Meet</a>}
+                <AvisoGravacaoConsulta c={c} />
                 {reserva && (
                   <section aria-label="Reserva Google Calendar" className="space-y-1">
                     <h3 className="text-sm font-semibold text-success-soft-foreground">Consulta confirmada · Google Calendar</h3>

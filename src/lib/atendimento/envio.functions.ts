@@ -28,6 +28,7 @@ import { enviarVozUltramsg, ultramsgAdapter } from './canais/ultramsg';
 import { enviarTextoTelegram } from './canais/telegram';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
 import { autorizaEnvioAna } from './ana-execution';
+import { comAvisoGravacao, temAvisoGravacao } from '../lgpd';
 import { ultimaParaAnne } from './audio-anne';
 import { defaultAutomations, type AIMode } from '../atendimento';
 import type { Conversa, Mensagem } from '../mock-data';
@@ -275,14 +276,25 @@ async function confereMensagemTratoFeito(supabase: Db, userId: string, conversaI
  */
 export const enviarMensagemCanal = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ conversaId: z.string().uuid(), acao: z.string().min(1).max(60), texto: z.string().max(16000), horarios: z.array(z.string().datetime()).max(8).optional(), oficial: z.literal('T05').optional() }))
+  .inputValidator(z.object({ conversaId: z.string().uuid(), acao: z.string().min(1).max(60), texto: z.string().max(16000), horarios: z.array(z.string().datetime()).max(8).optional(), oficial: z.literal('T05').optional(), avisoGravacao: z.literal(true).optional() }))
   .handler(async ({ data, context }) => {
     const ator = await atorDoUsuario(context.supabase, context.userId);
     const { atualizarConversa } = await import('./ana.server');
-    const { oficial, ...envio } = data;
+    const { oficial, avisoGravacao, ...envio } = data;
     const fluxoOficial = oficial === 'T05' && await confereMensagemTratoFeito(context.supabase, context.userId, data.conversaId, data.texto);
     if (!fluxoOficial) await atualizarConversa(context.supabase,data.conversaId,c=>({...c,agenteAna:{...c.agenteAna,humano:true,controleHumanoEm:new Date().toISOString(),proximoPasso:'Equipe assumiu esta conversa. Retomar Ana exige ação explícita.'}}));
-    return enviarComRegras(context.supabase, ator, envio);
+    const r = await enviarComRegras(context.supabase, ator, envio);
+    if (!avisoGravacao) return r;
+    // A07: o aviso de gravação só é registrado com envio real (recibo do canal) e com a frase no texto. Falha no registro
+    // não desfaz o envio: volta como avisoGravacaoRegistrado false para a tela avisar.
+    if (r.simulado !== false || !temAvisoGravacao(data.texto)) return { ...r, avisoGravacaoRegistrado: false };
+    const aviso = { em: new Date().toISOString(), porId: context.userId, porNome: ator.nome, canal: r.canal, ...('idExterno' in r && r.idExterno ? { idExterno: String(r.idExterno) } : {}) };
+    const registrado = await atualizarConversa(context.supabase, data.conversaId, c => comAvisoGravacao(c, { ...aviso, ...(c.consultaAgendada ? { consulta: c.consultaAgendada } : {}) })).then(() => true, (e) => { console.error('Aviso de gravação não registrado', e); return false; });
+    if (registrado) {
+      const log = await context.supabase.rpc('registrar_audit_log', { p_ator: ator.nome, p_perfil: ator.perfil || 'equipe', p_acao: 'lgpd.aviso_gravacao', p_resumo: `Aviso de gravação enviado com o link da videochamada (caso ${data.conversaId})`, p_status: 'sucesso' });
+      if (log.error) console.error('Auditoria do aviso de gravação não registrada', log.error);
+    }
+    return { ...r, avisoGravacaoRegistrado: registrado };
   });
 
 /**
