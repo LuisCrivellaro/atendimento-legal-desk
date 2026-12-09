@@ -574,6 +574,19 @@ arquivo as importa, não entram no que é publicado. Para tirar, depois do merge
 `bun remove @hookform/resolvers react-hook-form @radix-ui/react-accordion @radix-ui/react-aspect-ratio @radix-ui/react-avatar @radix-ui/react-context-menu @radix-ui/react-hover-card @radix-ui/react-menubar @radix-ui/react-navigation-menu @radix-ui/react-radio-group @radix-ui/react-slider @radix-ui/react-toggle @radix-ui/react-toggle-group embla-carousel-react input-otp react-day-picker date-fns vaul`,
 e conferir o build antes de publicar.
 
+### A48. Divisão dos arquivos grandes
+- Tela do Atendimento: `src/routes/_authenticated/atendimento.tsx` tinha 99 mil caracteres e ficou com a rota, a lista
+  e o carregamento (28 mil). A conversa aberta foi para `src/components/office/atendimento-conversa.tsx`, a linha da
+  lista e o esqueleto para `atendimento-lista.tsx` e as preferências de tela para `atendimento-preferencias.ts`.
+- Envio: o núcleo (regras comuns a todo envio, destino do WhatsApp, auditoria, envio da equipe e do sistema) saiu de
+  `envio.functions.ts` para `envio-nucleo.ts`. As funções chamadas pela tela continuam em `envio.functions.ts`, e quem
+  importava de lá continua importando de lá.
+- O código não mudou: um script comparou as declarações de antes e de depois, texto a texto. Mudaram só as importações.
+- `ana.server.ts` não foi dividido. Quase todo o arquivo é uma função só, `processarAna` (94 mil caracteres), e os
+  blocos dela dividem dezenas de variáveis: o maior lê 66 e altera 17. Separar exigiria mudar a forma como esses valores
+  passam de um passo do turno da Anne para outro, e isso já é mexer no comportamento dela, não só dividir arquivo. Fica
+  para uma tarefa própria, com testes do turno inteiro antes e depois, se a Dra. quiser.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não
