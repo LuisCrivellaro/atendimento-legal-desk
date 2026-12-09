@@ -460,6 +460,7 @@ antes dele, cada login continua com a própria conta, como hoje.
 | Atendente (só o papel "atendente") | ⚠️ decisão da Dra.: vê só o Atendimento (conversas e ficha do cliente na conversa). Menu, busca rápida e "Novo caso" mostram só o que ela usa; outra tela leva ao Atendimento; Produção, Auditoria, Protocolo, Andamentos, Clientes e ProJuris recusam no servidor |
 | Advogado júnior | ✅ novo: lê a aba ProJuris da conversa e o bloco do ProJuris em Andamentos (vincular continua sênior/admin) |
 | "Conta master" por e-mail no envio | ✅ saiu: não liberava nada (a regra que ela liberava vale para todos desde 26/11) |
+| Salvar Produção, Auditoria, Protocolo, Treinamento e Configurações | ✅ continua; cada salvamento grava só o que aquela tela mudou, campo a campo; se outra pessoa mudou o mesmo campo nesse meio-tempo, nada é gravado e a tela avisa |
 
 ## Agenda do ProJuris no Painel (A22, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
 
