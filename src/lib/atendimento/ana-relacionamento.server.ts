@@ -9,12 +9,16 @@ import type { ProcessoPJ } from '../projuris/processos';
 import { relacionamentoAna } from './ana-relacionamento';
 import { origemMensagem } from './secretaria/origem';
 
+/** Prazo da leitura ao vivo de todas as pessoas do ProJuris dentro do turno, quando não há versão gravada (A31). */
+export const PRAZO_LEITURA_INDICE_TURNO_MS = 20000;
+
 export async function reconhecerRelacionamentoAna(db: SupabaseClient<Database>, owner: string, c: Conversa, telefone: string, canal: string) {
   const { base } = await lerBase(db, owner).catch(() => ({ base: undefined }));
   const local = identificarNaBase(base, telefone);
   try {
     // Complete index catches old clients AND duplicates outside the directory cohort.
-    const identidade = await identificarClienteProjuris(telefone);
+    // A31: versão gravada pelo monitor antes da leitura ao vivo, que no turno tem prazo (passou = mesma reserva abaixo).
+    const identidade = await identificarClienteProjuris(telefone, undefined, { db, prazoLeituraMs: PRAZO_LEITURA_INDICE_TURNO_MS });
     const ativos = identidade.tipo === 'unico' ? await criarConsultasProjuris().processosAtivos(identidade.pessoa.codigo) : [];
     const rel = relacionamentoAna(c, telefone, canal, identidade, ativos.length);
     // Only relationship/count goes to inference, never provider process numbers or private facts.

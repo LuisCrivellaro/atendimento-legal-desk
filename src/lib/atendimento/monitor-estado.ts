@@ -65,6 +65,7 @@ export const ROTULOS_ETAPA: Record<string, string> = {
   'arquivos-drive': 'Arquivos do caso copiados ao Google Drive (pasta 1- Start)',
   'relatorio-diario': 'Relatório diário',
   'reconciliar-advogado': 'Verificação da fila do advogado (todas as conversas)',
+  'indice-telefones': 'Índice dos telefones do ProJuris para a Anne identificar clientes',
   'relatorio-advogado': 'Relatório de pendências do advogado (09h/16h)',
 };
 

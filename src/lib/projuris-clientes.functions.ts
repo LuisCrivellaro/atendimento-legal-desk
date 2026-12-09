@@ -92,15 +92,17 @@ export const nomesConversasProjuris = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     // A11: a cópia do ProJuris fica na conta do escritório (a mesma que a Anne e o monitor usam).
-    const conta = await contaDoEscritorio(context.supabase, context.userId);
-    const casos = await context.supabase.from('casos').select('id,dados').eq('owner_id', conta);
-    if (casos.error) throw new Error('Não foi possível consultar os vínculos das conversas.');
-    const { vinculosConfirmados } = await import('./projuris/cadastro');
-    const vinculos = vinculosConfirmados(casos.data);
-    if (!vinculos.length) return {} as Record<string, string>;
-    const { lerBase } = await import('./projuris/base.server');
+    // A31 (09/12/2026): o papel é conferido antes de ler as conversas, e cada conversa traz só o vínculo com o ProJuris.
+    // Antes, a tela do Atendimento lia a cada 60 s todas as conversas com o histórico inteiro só para achar os vínculos.
     const roles = await context.supabase.from('user_roles').select('role').eq('user_id', context.userId);
     if (roles.error || !roles.data.some(r => r.role === 'admin' || r.role === 'advogada_senior')) return {} as Record<string, string>;
+    const conta = await contaDoEscritorio(context.supabase, context.userId);
+    const casos = await context.supabase.from('casos').select('id,vinculo:dados->agenteAna->vinculoProjuris').eq('owner_id', conta);
+    if (casos.error) throw new Error('Não foi possível consultar os vínculos das conversas.');
+    const { vinculosConfirmados } = await import('./projuris/cadastro');
+    const vinculos = vinculosConfirmados((casos.data as unknown as { id: string; vinculo: unknown }[]).map(r => ({ id: r.id, dados: { agenteAna: { vinculoProjuris: r.vinculo } } })));
+    if (!vinculos.length) return {} as Record<string, string>;
+    const { lerBase } = await import('./projuris/base.server');
     const { base } = await lerBase(context.supabase, conta);
     return Object.fromEntries(vinculos.flatMap(v => { const nome = base?.nomes[String(v.codigo)]; return nome ? [[v.id, nome]] : []; })) as Record<string, string>;
   });

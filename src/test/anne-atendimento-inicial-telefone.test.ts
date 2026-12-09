@@ -72,7 +72,7 @@ describe('caso real: número de Portugal pedindo consulta gratuita', () => {
   it('recebe a mensagem institucional com 2 horários reais (antes: passagem para a equipe)', async () => {
     const h = setup(PORTUGAL, OUTRAS);
     await h.receber(TEXTO_CASO);
-    expect(mocks.indice).toHaveBeenCalledWith(PORTUGAL);
+    expect(mocks.indice).toHaveBeenCalledWith(PORTUGAL, undefined, expect.objectContaining({ prazoLeituraMs: 20000 }));
     expect(mocks.gerar).not.toHaveBeenCalled();
     const oferecidos = h.saved.agenteAna?.horariosTeste ?? [];
     expect(oferecidos).toHaveLength(2);

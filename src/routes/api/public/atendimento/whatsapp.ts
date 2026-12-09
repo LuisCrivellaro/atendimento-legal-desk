@@ -16,6 +16,8 @@ import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { analisavel } from '@/lib/atendimento/arquivos-drive';
 import { nomeDeExibicao } from '@/lib/nome-arquivo';
+import { emColeta } from '@/lib/atendimento/coleta';
+import { analiseDepoisDaResposta, medidorEtapas, protegerTurno, turnoNoModoAnterior } from '@/lib/atendimento/turno-tempo';
 
 function seguroIgual(a: string, b: string) {
   const ba = Buffer.from(a), bb = Buffer.from(b);
@@ -144,7 +146,8 @@ async function registrarRecibo(admin: Admin, lidos: { ok: true; c: { conversa_id
 export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
   server: {
     handlers: {
-      POST: async ({ request }) => {
+      // A31: a chamada inteira fica protegida pelo `waitUntil` (até 30 s depois de o UltraMsg desistir de esperar).
+      POST: ({ request }) => protegerTurno(request, async () => {
         const secret = process.env['ULTRAMSG_WEBHOOK_SECRET'];
         if (!secret) return new Response('Não configurado', { status: 503 });
         if (!seguroIgual(new URL(request.url).searchParams.get('s') ?? '', secret)) return new Response('Unauthorized', { status: 401 });
@@ -172,6 +175,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         if (!manual && !ack && (event_type !== 'message_received' || data.fromMe)) return Response.json({ ok: true, ignorado: true });
 
         const t0 = Date.now();
+        const medidor = medidorEtapas();
         // A04: confere as duas rotinas agendadas depois da resposta (no máximo uma vez a cada 5 min). É o que avisa a
         // equipe quando o job de 1 min e o monitor de 5 min param juntos.
         void import('@/lib/monitoramento/aviso-rotinas.server').then(m => m.conferirRotinasPeloWebhook(request)).catch(() => undefined);
@@ -367,7 +371,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         if (tipo === 'audio' && data.media) {
           // Áudio: original guardado na chegada (o link do provedor pode expirar), só para a equipe ouvir; nunca à Anne.
           const { guardarAudioRecebido } = await import('@/lib/atendimento/audio-recebido.server');
-          const salvo = await guardarAudioRecebido(supabaseAdmin, data.media, caso.data as { id: string; owner_id: string });
+          const salvo = await medidor.medir('arquivo', () => guardarAudioRecebido(supabaseAdmin, data.media!, caso.data as { id: string; owner_id: string }));
           if (salvo) { nova.path = salvo.path; if (salvo.duracaoSeg !== undefined) nova.duracaoSeg = salvo.duracaoSeg; }
           await auditar('anexoRecebido', salvo ? 'Áudio WhatsApp guardado para a equipe ouvir' : 'Áudio WhatsApp não pôde ser baixado', salvo ? 'sucesso' : 'erro');
         }
@@ -377,7 +381,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const figurinha = data.type === 'sticker';
         if ((tipo === 'imagem' || tipo === 'arquivo' || tipo === 'video') && data.media) {
           const { guardarArquivoRecebido, textoErroArquivo } = await import('@/lib/atendimento/midia-recebida.server');
-          const salvo = await guardarArquivoRecebido(supabaseAdmin, data.media, data.filename, tipo, caso.data as { id: string; owner_id: string });
+          const salvo = await medidor.medir('arquivo', () => guardarArquivoRecebido(supabaseAdmin, data.media!, data.filename, tipo, caso.data as { id: string; owner_id: string }));
           if ('erro' in salvo) {
             nova.erroArquivo = textoErroArquivo(salvo);
             if (salvo.final) nova.erroArquivoFinal = true;
@@ -395,7 +399,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         if (nova.path && tipo !== 'audio' && !nova.figurinha) {
           try {
             const { sincronizarArquivosDrive } = await import('@/lib/atendimento/arquivos-drive.server');
-            const r = await sincronizarArquivosDrive(supabaseAdmin, caso.data.id, { prazoMs: 15000, prepararPdfs: false });
+            const r = await medidor.medir('drive', () => sincronizarArquivosDrive(supabaseAdmin, caso.data!.id, { prazoMs: 15000, prepararPdfs: false }));
             if (r.situacao === 'ok') await auditar('anexoDrive', r.falharam ? 'Cópia ao Google Drive falhou; nova tentativa automática' : `Anexo copiado ao Google Drive${r.recriada ? ' (pasta do cliente recriada: a anterior estava na lixeira)' : ''}`, r.falharam ? 'erro' : 'sucesso');
             else if (r.situacao === 'drive_indisponivel') await auditar('anexoDrive', 'Google Drive indisponível; nova tentativa automática', 'erro');
           } catch (e) {
@@ -410,26 +414,39 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         }
         try {
           const { registrarEmailConversa } = await import('@/lib/atendimento/email.server');
-          await registrarEmailConversa(supabaseAdmin, caso.data.id, caso.data.owner_id, nova.id);
+          await medidor.medir('email', () => registrarEmailConversa(supabaseAdmin, caso.data!.id, caso.data!.owner_id, nova.id));
         } catch {
           await auditar('emailRecebido', 'Falha ao cadastrar e-mail ou marcar checklist; repetir processamento necessário', 'erro');
           return Response.json({ error: 'Falha ao registrar e-mail' }, { status: 500 });
         }
         // Identificação por IA só para PDF e imagem comum de até 10 MB; DOCX, vídeo e HEIC ficam para a equipe conferir.
-        if (nova.path && mimeGuardado && !nova.figurinha && analisavel(mimeGuardado, bytesGuardados)) {
+        const casoId = caso.data.id, ownerCaso = caso.data.owner_id;
+        const analisar = nova.path && mimeGuardado && !nova.figurinha && analisavel(mimeGuardado, bytesGuardados) ? async () => {
           try {
             const { analisarAnexoDoCaso } = await import('@/lib/documentos.server');
-            const result = await analisarAnexoDoCaso(supabaseAdmin, caso.data.id, caso.data.owner_id, nova.id);
+            const result = await analisarAnexoDoCaso(supabaseAdmin, casoId, ownerCaso, nova.id);
             await auditar('analisarDocumento', result.ok ? 'Anexo identificado; dados extraídos guardados no atendimento' : result.erro, result.ok ? 'sucesso' : 'erro');
           } catch {
-            await atualizarConversa(supabaseAdmin, caso.data.id, c => ({ ...c, mensagens: c.mensagens.map(m => m.id === nova.id ? { ...m, erroAnalise: 'Não foi possível analisar o original. Confira em Documentos.' } : m) }));
+            await atualizarConversa(supabaseAdmin, casoId, c => ({ ...c, mensagens: c.mensagens.map(m => m.id === nova.id ? { ...m, erroAnalise: 'Não foi possível analisar o original. Confira em Documentos.' } : m) }));
             await auditar('analisarDocumento', 'Original preservado; análise pendente', 'erro');
           }
+        } : undefined;
+        // A31: antes da coleta e com o checklist vazio, nada do que a Anne lê depende da análise, que fica para depois
+        // da resposta. Na coleta a Anne lista o que falta pelo checklist que a análise marca: a ordem é a de sempre.
+        let ordemAnalise: 'antes' | 'depois' | undefined;
+        if (analisar) {
+          const modoAnterior = turnoNoModoAnterior();
+          const coleta = emColeta(caso.data.dados as unknown as Conversa);
+          const itensChecklist = modoAnterior || coleta ? null : await supabaseAdmin.from('checklist_itens').select('id', { count: 'exact', head: true }).eq('caso_id', casoId).then(r => (r.error ? null : r.count ?? null), () => null);
+          ordemAnalise = analiseDepoisDaResposta({ emColeta: coleta, itensChecklist, modoAnterior }) ? 'depois' : 'antes';
+          if (ordemAnalise === 'antes') await medidor.medir('analise', analisar);
         }
-        if (!excesso) await anneDoTurno(nova.id, false);
-        console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'concluida', tipo, gravacaoMs: tGravada - t0, posGravacaoMs: Date.now() - tGravada }));
+        if (!excesso) await medidor.medir('anne', () => anneDoTurno(nova.id, false));
+        if (analisar && ordemAnalise === 'depois') await medidor.medir('analise', analisar);
+        // Tempo de cada etapa (sem texto nem telefone), para medir o turno em produção.
+        console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'concluida', tipo, gravacaoMs: tGravada - t0, posGravacaoMs: Date.now() - tGravada, etapasMs: medidor.etapas(), modo: turnoNoModoAnterior() ? 'anterior' : 'protegido', ...(ordemAnalise ? { analise: ordemAnalise } : {}) }));
         return Response.json({ ok: true });
-      },
+      }),
     },
   },
 });

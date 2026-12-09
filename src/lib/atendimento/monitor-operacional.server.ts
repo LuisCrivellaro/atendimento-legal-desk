@@ -7,6 +7,7 @@ import { aplicarNovoHorario, aplicarVinculo, planejarSincronizacao, type Convers
 import { avisarRegistroPendente, aguardaRegistro, retomarPorAgenda, suspenderPorAgenda } from './situacao-consulta';
 import { dataOficial, horarioOficial } from './biblioteca/selecao';
 import { ID_MONITOR, INTERVALO_MONITOR_MIN, resumoSeguro, type EstadoMonitor, type ResultadoEtapa } from './monitor-estado';
+import { turnoNoModoAnterior } from './turno-tempo';
 
 export { ID_MONITOR, type EstadoMonitor, type ResultadoEtapa } from './monitor-estado';
 
@@ -124,7 +125,7 @@ export async function avisarRegistrosPendentes(db: Db, agora = new Date()) {
   return { avisos };
 }
 
-type Etapa = { nome: string; quando?: (agora: Date, anterior: EstadoMonitor | undefined) => string | undefined; executar: () => Promise<Record<string, unknown>>; limiteMs?: number };
+type Etapa = { nome: string; quando?: (agora: Date, anterior: EstadoMonitor | undefined) => string | undefined; executar: (limiteMs: number) => Promise<Record<string, unknown>>; limiteMs?: number };
 
 /** Trava do ciclo (linha própria em `ana_monitoramento`): dois disparos simultâneos nunca executam juntos. */
 export const ID_TRAVA_MONITOR = 'monitor-operacional-trava';
@@ -219,6 +220,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     { nome: 'relatorio-diario', quando: () => (h >= 8 && h < 10 ? undefined : 'relatório só entre 8h e 10h'), executar: async () => (await import('./relatorio-diario.server')).enviarRelatorioDiario(db) as unknown as Promise<Record<string, unknown>> },
     // Fila do advogado (sem enviar nada): verificação incremental das conversas alteradas e, com o tempo que sobrar,
     // a passagem completa continua de onde parou (nova só 6 h depois da última terminada).
+    // A31: índice dos telefones do ProJuris montado aos poucos e gravado para o turno da Anne (sem ler o ProJuris
+    // inteiro dentro da mensagem). Com a versão gravada nova, é só uma leitura pequena no banco.
+    { nome: 'indice-telefones', quando: () => (turnoNoModoAnterior() ? 'modo anterior do turno da Anne ligado' : undefined), limiteMs: 20000, executar: async limite => (await import('../projuris/indice-persistido.server')).manterIndiceTelefones(db, agora, { limiteMs: limite }) as unknown as Promise<Record<string, unknown>> },
     { nome: 'reconciliar-advogado', limiteMs: 12000, executar: async () => (await import('./reconciliacao-advogado.server')).manterReconciliacao(db, agora, { limiteMs: 10000 }) as unknown as Promise<Record<string, unknown>> },
   ];
   const resultados: Record<string, ResultadoEtapa> = {};
@@ -263,7 +267,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
       await gravarParcial();
     }
     try {
-      const resumo = resumoSeguro(await comLimite(e.executar(), Math.min(e.limiteMs ?? LIMITE_ETAPA_MS, restante)));
+      // A etapa recebe o próprio limite (A31): a que trabalha por partes só começa o que cabe nele.
+      const limite = Math.min(e.limiteMs ?? LIMITE_ETAPA_MS, restante);
+      const resumo = resumoSeguro(await comLimite(e.executar(limite), limite));
       resultados[e.nome] = { ok: true, executadoEm: agora.toISOString(), duracaoMs: relogio() - inicio, resumo };
     } catch (error) {
       resultados[e.nome] = { ok: false, executadoEm: agora.toISOString(), duracaoMs: relogio() - inicio, erro: (error as Error)?.message?.slice(0, 200) ?? 'falha' };

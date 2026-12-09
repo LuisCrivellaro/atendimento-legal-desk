@@ -505,6 +505,39 @@ Esperando: lançar etapas no ProJuris é gravação, e a D02 ficou em "só leitu
 autorizar: `POST /andamento` (processo, descrição, data, tipo, privado e `codigoExterno` para não repetir) ou
 `POST /tarefa`.
 
+### A31. Turno da Anne dentro do tempo
+Feito em quatro partes, sem o corte do histórico (a A08 foi reprovada):
+- Medição: o registro `webhook_whatsapp` com `fase: concluida` passa a trazer o tempo de cada etapa (`etapasMs`:
+  arquivo, drive, email, analise, anne), sem texto nem telefone. O registro `projuris_indice` diz de onde veio o índice
+  de telefones do turno (`memoria`, `gravado` ou `leitura`) e quanto levou.
+- Proteção da chamada: o trabalho do webhook também fica registrado no `waitUntil` do Workers. Se o UltraMsg desistir
+  de esperar, o turno ainda tem até 30 s para terminar; antes era cortado na hora e só o monitor retomava, 90 s
+  depois. Responder ao UltraMsg antes de processar ficou de fora: o trabalho teria só os 30 s do `waitUntil`, menos
+  do que já tem hoje enquanto a chamada está aberta.
+- Análise de documento depois da resposta, só antes da coleta e com o checklist vazio. Na coleta a Anne diz quais
+  documentos faltam pelo checklist que a análise marca, e o modelo recebe o checklist; lá a ordem continua a mesma.
+- Índice dos telefones do ProJuris gravado no banco: o monitor de 5 min monta o índice aos poucos (etapa
+  "Índice dos telefones do ProJuris para a Anne identificar clientes") e o turno lê a versão gravada, em vez de ler
+  todas as pessoas do ProJuris dentro da mensagem. Sem versão gravada de até 2 h, o turno lê ao vivo, como antes, mas
+  com prazo de 20 s; passou disso, vale a reserva de sempre (a cópia de Clientes, com a regra da Dra. de 20/11/2026
+  para contato novo). A identificação da consulta processual não usa a versão gravada.
+- Tela do Atendimento: a lista de nomes do ProJuris, relida a cada 60 s, lia todas as conversas com o histórico
+  inteiro só para achar os vínculos; agora lê só o vínculo de cada conversa, e só para quem pode ver os nomes. As
+  conversas em si já eram lidas aos poucos desde 02/12 (tempo real e varredura do que mudou).
+
+Chave para voltar ao modo anterior sem publicar código: crie o segredo `ANNE_TURNO_MODO_ANTERIOR` com o valor `1`
+no Lovable. Ele desliga a proteção da chamada, a nova ordem da análise, a etapa do índice no monitor e o uso da versão
+gravada (a leitura ao vivo volta a não ter prazo). A medição continua. Apague o segredo para voltar à A31.
+
+Depois de publicar, num dia útil:
+1. No monitor das automações (janela Automações do Atendimento, lista das etapas), a etapa do índice deve passar por
+   "montando" e chegar a "gravado" em alguns ciclos. Falha seguida dela indica página do ProJuris lenta; o turno continua com a leitura ao vivo.
+2. Nos registros do Lovable, procure `projuris_indice`: depois da primeira versão gravada, a fonte deve ser
+   `gravado` ou `memoria`, quase nunca `leitura`.
+3. Procure `webhook_whatsapp` com `fase: concluida` e compare `etapasMs.anne` com `posGravacaoMs`. Mensagem com
+   `fase: gravada` sem a `concluida` correspondente é chamada cortada; isso deve ficar raro.
+4. O aceite da auditoria (nenhuma mensagem sem resposta por corte em 7 dias) só se confere com esses registros.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

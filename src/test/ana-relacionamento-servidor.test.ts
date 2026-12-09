@@ -42,7 +42,8 @@ function setup(extra: Partial<Conversa> = {}) {
 describe('fluxo central de reconhecimento com integrações substituídas', () => {
   it.each(['video', 'imagem', 'documento'] as const)('ativo envia %s sem agenda e material permanece na conversa', async tipo => {
     const h = setup(); await h.receber(tipo, '', 'prova');
-    expect(mocks.indice).toHaveBeenCalledWith('5511990000001'); expect(mocks.ativos).toHaveBeenCalledWith(101);
+    // A31: o turno passa o banco (versão gravada do índice) e o prazo da leitura ao vivo.
+    expect(mocks.indice).toHaveBeenCalledWith('5511990000001', undefined, expect.objectContaining({ prazoLeituraMs: 20000 })); expect(mocks.ativos).toHaveBeenCalledWith(101);
     expect(mocks.agenda).not.toHaveBeenCalled(); expect(mocks.enviar).toHaveBeenCalledOnce();
     expect(h.saved.agenteAna?.resultado?.intencao).toBe('documento'); expect(h.saved.mensagens[0]?.arquivo).toBe('prova');
     expect(mocks.gerar.mock.calls[0]?.[1].relacionamento.consultaInicial).toBe(false);
