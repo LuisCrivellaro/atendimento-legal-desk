@@ -60,7 +60,7 @@ export async function legalAI(kind: 'petition' | 'audit' | 'training', context: 
   let c: any = {}; try { c = JSON.parse(context); } catch { /* ignora */ }
   const nome = c.cliente ?? 'Cliente';
   const primeiro = String(nome).split(' ')[0];
-  const base = { memorial: '', pendencias: [] as string[], revisao: [] as any[], novosFatos: [] as string[] };
+  const base = { memorial: '', pendencias: [] as string[], revisao: [] as any[], novosFatos: [] as string[], teses: [] as any[], provas: [] as any[] };
   if (kind === 'training') {
     const t = String(c.tarefa ?? '');
     const falt: string[] = c.faltantes ?? [];
@@ -73,9 +73,13 @@ export async function legalAI(kind: 'petition' | 'audit' | 'training', context: 
     return { ...base, texto: respostaCliente(primeiro, c.etapa, falt, c.mensagens ?? []) };
   }
   if (kind === 'petition') {
-    return { ...base, texto: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA ___ VARA COMPETENTE\n\n${String(nome).toUpperCase()}, qualificação completa a conferir nos documentos, vem, por seus advogados, propor a presente\n\nAÇÃO (${area})\n\npelos fatos e fundamentos a seguir.\n\nI – DOS FATOS\n\n[Fatos extraídos do atendimento e dos documentos — revisar.]\n\nII – DO DIREITO\n\n[Fundamentação — citações sem fonte verificada ficam como pendência.]\n\nIII – DOS PEDIDOS\n\na) [pedido principal];\nb) a condenação nas verbas de sucumbência.\n\nDá-se à causa o valor de R$ [a calcular].\n\nNestes termos, pede deferimento.\n\n${AVISO}`, pendencias: ['Conferir qualificação completa', 'Calcular valor da causa'] };
+    // A27: na demonstração, as teses e provas da base da área voltam marcadas para conferência.
+    const daBase = c.baseDaArea ?? {};
+    const teses = (daBase.teses ?? []).map((t: any) => ({ titulo: t.titulo, origem: 'base', fatos: 'A conferir nos documentos (demonstração).', provas: 'A conferir.', fundamento: t.fundamento || 'A conferir.', pedido: 'A conferir.' }));
+    const provas = (daBase.provas ?? []).map((p: string) => ({ prova: p, tese: '', situacao: 'conferir' }));
+    return { ...base, teses, provas, texto: `EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A) DE DIREITO DA ___ VARA COMPETENTE\n\n${String(nome).toUpperCase()}, qualificação completa a conferir nos documentos, vem, por seus advogados, propor a presente\n\nAÇÃO (${area})\n\npelos fatos e fundamentos a seguir.\n\nI – DOS FATOS\n\n[Fatos extraídos do atendimento e dos documentos — revisar.]\n\nII – DO DIREITO\n\n[Fundamentação — citações sem fonte verificada ficam como pendência.]\n\nIII – DOS PEDIDOS\n\na) [pedido principal];\nb) a condenação nas verbas de sucumbência.\n\nDá-se à causa o valor de R$ [a calcular].\n\nNestes termos, pede deferimento.\n\n${AVISO}`, pendencias: ['Conferir qualificação completa', 'Calcular valor da causa'] };
   }
   return { ...base, texto: `Relatório de auditoria — ${nome}\n\nA análise foi feita apenas sobre os dados disponíveis na demonstração; nenhum anexo foi conferido. ${AVISO}`,
-    revisao: REVIEW_CATEGORIES.map((item, i) => ({ item, status: i % 4 === 0 ? 'PENDENTE' : 'SIM', constatacao: i % 4 === 0 ? 'Não foi possível conferir na demonstração.' : 'Item conferido de forma simulada.', providencia: i % 4 === 0 ? 'Revisão humana necessária.' : '', localizacao: i % 4 === 0 ? '' : 'Minuta, item correspondente' })),
+    revisao: [...REVIEW_CATEGORIES, ...(c.conferenciaDaArea ?? [])].map((item: string, i: number) => ({ item, status: i % 4 === 0 ? 'PENDENTE' : 'SIM', constatacao: i % 4 === 0 ? 'Não foi possível conferir na demonstração.' : 'Item conferido de forma simulada.', providencia: i % 4 === 0 ? 'Revisão humana necessária.' : '', localizacao: i % 4 === 0 ? '' : 'Minuta, item correspondente' })),
     pendencias: ['Revisão humana dos itens marcados como PENDENTE'], novosFatos: [] };
 }

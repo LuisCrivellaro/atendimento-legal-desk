@@ -26,6 +26,7 @@ import { PipelineSync } from './pipeline-sync';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PetitionPreview } from './petition-preview';
+import { TesesEProvasCaso } from './teses-caso';
 import { ListaRequisitos, TempoDecorrido, type Requisito } from './blocos';
 import { cn } from '@/lib/utils';
 
@@ -254,7 +255,7 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
       const r = await ai({ data: { casoId: c.id, kind: 'petition' } });
       setPeticao(r.texto);
       setMemorial(r.memorial);
-      await o.patch(c.id, { peticao: r.texto, memorial: r.memorial, pendencias: r.pendencias, fase: 'Em redação' });
+      await o.patch(c.id, { peticao: r.texto, memorial: r.memorial, pendencias: r.pendencias, teses: r.teses, provasIndicadas: r.provas, fase: 'Em redação' });
       setTab('peticao');
       avisarNaoLidos(r.naoLidos);
     });
@@ -432,6 +433,11 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                   </span>
                 ) : null}
                 {work.pendencias?.length ? <span className="sr-only"> ({work.pendencias.length} pendências)</span> : null}
+              </TabsTrigger>
+              <TabsTrigger value="teses">
+                Teses e provas
+                {work.teses?.length ? <span aria-hidden className="ml-1.5 text-2xs tabular-nums text-muted-foreground">{work.teses.length}</span> : null}
+                {work.teses?.length ? <span className="sr-only"> ({work.teses.length} {work.teses.length === 1 ? 'tese indicada' : 'teses indicadas'})</span> : null}
               </TabsTrigger>
               <TabsTrigger value="calculos">Memorial de cálculos</TabsTrigger>
             </TabsList>
@@ -744,6 +750,10 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                   </TabsContent>
                 </Tabs>
               </section>
+            </TabsContent>
+
+            <TabsContent value="teses" className="mt-0">
+              <TesesEProvasCaso o={o} work={work} />
             </TabsContent>
 
             <TabsContent value="calculos" className="mt-0">

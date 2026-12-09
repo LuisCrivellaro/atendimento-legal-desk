@@ -45,6 +45,8 @@ interface Cenario {
   erroAprovacaoMaterial?: string;
   /** A11: dona do caso (a conta do escritório); por padrão, a própria pessoa. */
   dono?: string;
+  /** A27: base de teses, provas e conferência por área gravada na área de trabalho. */
+  baseJuridica?: unknown;
 }
 
 /** Banco falso: só as consultas que `approveLegal` e `runLegalAI` fazem. */
@@ -53,7 +55,7 @@ function banco(c: Cenario) {
   const consulta = (tabela: string) => {
     const filtros: Record<string, unknown> = {};
     const resultado = () => {
-      if (tabela === 'office_workspace') return { error: null, data: { dados: { casos: c.caso ? { [CASO]: c.caso } : {}, training: { instrucoes: '', exemplos: [] } } } };
+      if (tabela === 'office_workspace') return { error: null, data: { dados: { casos: c.caso ? { [CASO]: c.caso } : {}, training: { instrucoes: '', exemplos: [] }, ...(c.baseJuridica ? { baseJuridica: c.baseJuridica } : {}) } } };
       if (tabela === 'casos') return { error: null, data: { id: CASO, owner_id: c.dono ?? USUARIO, nome: 'Cliente Fictício', dados: {} } };
       if (tabela === 'user_roles') return { error: null, data: (c.papeis ?? []).map(role => ({ role })) };
       if (tabela === 'legal_approvals') {
@@ -101,6 +103,34 @@ const rodar = (c: Cenario, kind: 'petition' | 'audit' | 'training') => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.legalAI.mockResolvedValue({ ok: true });
+});
+
+describe('runLegalAI: base jurídica da área (A27)', () => {
+  const baseJuridica = {
+    areas: { 'Civil / alimentos': { teses: [{ id: 't1', titulo: 'Tese de teste', quando: 'Quando houver holerite', fundamento: 'Norma de teste' }], provas: ['Holerites'], conferencia: ['Provas: Holerite do pai'] } },
+    emVigor: { 'Civil / alimentos': 'v1' },
+    versoes: [],
+  };
+  it('minuta recebe as teses e as provas aprovadas da área do caso, sem a conferência', async () => {
+    const { r } = rodar({ caso: { ...pronto, area: 'Civil / alimentos' }, baseJuridica }, 'petition');
+    await expect(r).resolves.toMatchObject({ conferenciaArea: [] });
+    const contexto = JSON.parse((mocks.legalAI.mock.calls[0] as [string, string])[1]);
+    expect(contexto.baseDaArea).toEqual({ teses: baseJuridica.areas['Civil / alimentos'].teses, provas: ['Holerites'] });
+    expect(contexto.conferenciaDaArea).toBeUndefined();
+  });
+  it('auditoria recebe e devolve os itens de conferência da área', async () => {
+    const { r } = rodar({ caso: { ...pronto, area: 'Civil / alimentos' }, baseJuridica }, 'audit');
+    await expect(r).resolves.toMatchObject({ conferenciaArea: ['Provas: Holerite do pai'] });
+    const contexto = JSON.parse((mocks.legalAI.mock.calls[0] as [string, string])[1]);
+    expect(contexto.conferenciaDaArea).toEqual(['Provas: Holerite do pai']);
+    expect(contexto.baseDaArea).toBeUndefined();
+  });
+  it('caso de outra área não recebe a base de Civil / alimentos', async () => {
+    const { r } = rodar({ caso: { ...pronto, area: 'Trabalhista' }, baseJuridica }, 'petition');
+    await r;
+    const contexto = JSON.parse((mocks.legalAI.mock.calls[0] as [string, string])[1]);
+    expect(contexto.baseDaArea).toEqual({ teses: [], provas: [] });
+  });
 });
 
 describe('approveLegal: checklist e minuta', () => {
@@ -186,7 +216,7 @@ describe('runLegalAI: portão jurídico antes da IA', () => {
   });
   it('teste do Treinamento não passa pelo portão nem lê arquivos do caso', async () => {
     const { b, r } = rodar({ caso: pronto, status: { checklist: false, draft: false } }, 'training');
-    await expect(r).resolves.toEqual({ ok: true, naoLidos: [] });
+    await expect(r).resolves.toEqual({ ok: true, naoLidos: [], conferenciaArea: [] });
     expect(b.chamadas.rpc).not.toContain('material_status');
     expect(mocks.legalAI.mock.calls[0]?.[4]).toEqual([]);
   });

@@ -17,14 +17,14 @@ import { decidirVersao, ErroTreinamento, LIMITES_TREINAMENTO, registrarVersao, t
  */
 type Db = SupabaseClient<Database>;
 
-const ehGestor = (papeis: readonly Papel[]) => papeis.includes('advogada_senior') || papeis.includes('admin');
+export const ehGestor = (papeis: readonly Papel[]) => papeis.includes('advogada_senior') || papeis.includes('admin');
 
-async function nomeDe(db: Db, userId: string) {
+export async function nomeDe(db: Db, userId: string) {
   const r = await db.from('profiles').select('nome').eq('id', userId).maybeSingle();
   return String(r.data?.nome ?? '').trim().slice(0, 80) || 'Equipe';
 }
 
-async function auditar(db: Db, ator: string, acao: string, resumo: string) {
+export async function auditar(db: Db, ator: string, acao: string, resumo: string) {
   const r = await db.rpc('registrar_audit_log', { p_ator: ator, p_perfil: 'equipe', p_acao: acao, p_resumo: resumo.slice(0, 300), p_status: 'sucesso' });
   if (r.error) console.error('Auditoria do treinamento não registrada', r.error);
 }
@@ -34,21 +34,24 @@ function lerTreinamento(dados: unknown): Treinamento {
   return { ...defaultState.training, ...t, versoes: Array.isArray(t.versoes) ? t.versoes : [] };
 }
 
-async function gravar(db: Db, owner: string, alterar: (t: Treinamento) => Treinamento) {
+/** Grava uma chave só do servidor na área de trabalho do escritório, com CAS pelo `updated_at` (5 tentativas). */
+export async function gravarChave<T>(db: Db, owner: string, chave: string, ler: (dados: unknown) => T, alterar: (atual: T) => T): Promise<T> {
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const row = await db.from('office_workspace').select('dados,updated_at').eq('owner_id', owner).maybeSingle();
-    if (row.error) throw new Error('Treinamento indisponível agora.');
-    const training = alterar(lerTreinamento(row.data?.dados));
-    const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), training };
+    if (row.error) throw new Error('Área de trabalho indisponível agora.');
+    const valor = alterar(ler(row.data?.dados));
+    const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), [chave]: valor };
     const json = JSON.parse(JSON.stringify(dados)) as Json;
     const r = row.data
       ? await db.from('office_workspace').update({ dados: json, updated_at: new Date().toISOString() }).eq('owner_id', owner).eq('updated_at', row.data.updated_at).select('owner_id')
       : await db.from('office_workspace').insert({ owner_id: owner, dados: json }).select('owner_id');
-    if (r.error) throw new Error('Não foi possível salvar o treinamento.');
-    if (r.data?.length) return training;
+    if (r.error) throw new Error('Não foi possível salvar a alteração.');
+    if (r.data?.length) return valor;
   }
   throw new Error('Área de trabalho alterada ao mesmo tempo. Tente de novo.');
 }
+
+const gravar = (db: Db, owner: string, alterar: (t: Treinamento) => Treinamento) => gravarChave(db, owner, 'training', lerTreinamento, alterar);
 
 /** Erro de regra vira resposta para a tela (com o código); erro de banco continua sendo erro. */
 async function comRegra<T>(fn: () => Promise<T>): Promise<{ ok: true; valor: T } | { ok: false; erro: string; codigo: ErroTreinamento['codigo'] }> {

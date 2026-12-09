@@ -19,6 +19,8 @@ import { dataHoraCurta, forbiddenTopics } from '@/lib/atendimento';
 import { situacaoInstrucao } from '@/lib/atendimento/instrucoes-operacionais';
 import { lerInstrucoesOperacionaisAnne } from '@/lib/atendimento/instrucoes-operacionais.functions';
 import { InstrucoesOperacionais } from './instrucoes-operacionais';
+import { BaseJuridicaPainel } from './base-juridica-painel';
+import { lerBase, pendentesBase } from '@/lib/base-juridica';
 import { Route as AuthRoute } from '@/routes/_authenticated/route';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -26,9 +28,9 @@ import { supabase } from '@/integrations/supabase/client';
 // cada aba é um conjunto de blocos com cabeçalho de 48px (`Bloco`), sem caixa dentro de caixa.
 // A28 (09/12/2026): as orientações mudam só pelo servidor, com autor; quem não é sênior/admin propõe e a versão vale
 // depois da aprovação. O teste usa a Anne de verdade (mesmo modelo e mesmas regras) sem salvar nem publicar o rascunho.
-export function TrainingPage(){return <OfficePage title="Treinamento de IA" descricao="Orientações da Anne para o escritório · versões com autor e aprovação">{(o)=><Training o={o}/>}</OfficePage>;}
+export function TrainingPage(){return <OfficePage title="Treinamento de IA" descricao="Orientações da Anne e base jurídica por área · versões com autor e aprovação">{(o)=><Training o={o}/>}</OfficePage>;}
 
-type Aba = 'orientacoes' | 'avisos' | 'testes' | 'historico' | 'sistema';
+type Aba = 'orientacoes' | 'avisos' | 'testes' | 'historico' | 'teses' | 'sistema';
 const mesmaLista = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -70,6 +72,7 @@ function Training({ o }: { o: Office }) {
   const avisosAtivos = (avisos.data?.lista ?? []).filter(i => situacaoInstrucao(i) === 'ativa').length;
   const versoes = training.versoes;
   const abertas = pendentes(training);
+  const basePendentes = pendentesBase(lerBase(o.state?.baseJuridica)).length;
   const emVigor = versaoEmVigor(training);
   // Rascunho diferente do que está em vigor (é o que a Anne lê).
   const alterado = instructions !== training.instrucoes || !mesmaLista(forbidden, training.proibidos);
@@ -185,16 +188,17 @@ function Training({ o }: { o: Office }) {
             <TabsTrigger value="avisos" className="gap-1.5">Avisos operacionais{avisosAtivos > 0 && <span className={badgeVariants()}>{avisosAtivos}<span className="sr-only">{avisosAtivos === 1 ? ' ativo' : ' ativos'}</span></span>}</TabsTrigger>
             <TabsTrigger value="testes">Teste com a Anne</TabsTrigger>
             <TabsTrigger value="historico" className="gap-1.5">Versões{abertas.length > 0 ? <span className={badgeVariants({ variant: 'warning' })}>{abertas.length}<span className="sr-only">{abertas.length === 1 ? ' aguardando aprovação' : ' aguardando aprovação'}</span></span> : <span className="text-2xs tabular-nums text-muted-foreground">{versoes.length}<span className="sr-only">{versoes.length === 1 ? ' versão' : ' versões'}</span></span>}</TabsTrigger>
+            <TabsTrigger value="teses" className="gap-1.5">Teses e provas{basePendentes > 0 && <span className={badgeVariants({ variant: 'warning' })}>{basePendentes}<span className="sr-only"> aguardando aprovação</span></span>}</TabsTrigger>
             <TabsTrigger value="sistema">Regras do sistema</TabsTrigger>
           </TabsList>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {aba !== 'teses' && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span aria-live="polite">{estadoSalvamento}</span>
           {alterado && <Input aria-label="O que mudou (opcional)" value={nota} onChange={e => setNota(e.target.value)} maxLength={300} placeholder="O que mudou (opcional)" className="h-9 w-56" />}
           <Button variant={alterado ? 'default' : 'outline'} disabled={ocupado || !alterado || !instructions.trim()} onClick={() => void salvarRascunho()}>{gestor ? <Save /> : <Send />}{gestor ? 'Salvar versão' : 'Propor versão'}</Button>
-        </div>
+        </div>}
       </div>
-      {abertas.length > 0 && (
+      {abertas.length > 0 && aba !== 'teses' && (
         <p role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-pending-border bg-pending px-3 py-2 text-sm text-pending-foreground">
           <Clock aria-hidden className="size-4 shrink-0" />
           {plural(abertas.length, 'versão aguardando aprovação', 'versões aguardando aprovação')}. A Anne continua com a versão em vigor até a decisão.
@@ -321,6 +325,9 @@ function Training({ o }: { o: Office }) {
         </Bloco>
       </TabsContent>
 
+      <TabsContent value="teses" forceMount className="mt-0 data-[state=inactive]:hidden">
+        <BaseJuridicaPainel o={o} gestor={gestor} />
+      </TabsContent>
       <TabsContent value="sistema" className="mt-0">
         <PromptsDoSistema ativo={aba === 'sistema'} />
       </TabsContent>

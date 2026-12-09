@@ -371,6 +371,23 @@ Anne" antes de aprovar. Numa conversa de teste, depois da aprovação, passe o m
 deve ser o da versão aprovada. Limite conhecido: quem tem login da equipe ainda consegue gravar a área de trabalho
 direto pela API, sem passar pela tela; fechar isso pede uma regra no banco (mesma situação da A02 e da A11).
 
+### A27. Base jurídica por área (só a estrutura)
+Nada a configurar no painel e nenhum SQL novo. A base começa vazia em todas as áreas; o conteúdo é da Dra.:
+- em Treinamento de IA → Teses e provas, escolher a área, escrever as teses (título, quando se aplica, fundamento já
+  conferido), a lista de provas e os itens de conferência, e salvar a versão da área;
+- em Civil / alimentos, "Trazer do prompt atual" copia a lista de provas e a auditoria final do prompt que já existe,
+  para revisar antes de salvar;
+- quem não é sênior nem administração propõe, e a versão só vale depois da aprovação.
+A partir daí, a minuta de um caso daquela área traz as teses e as provas indicadas (aba Teses e provas da Produção) e a
+auditoria traz a conferência da área (abaixo das 16 categorias, sem travar a validação).
+Para conferir: salve uma tese numa área, gere a minuta de um caso de teste dessa área e veja a tese marcada "Da base";
+rode a auditoria e veja os itens da área preenchidos. Para a Dra. decidir: se os itens da área devem travar a
+validação, como as 16 categorias.
+
+### A37. JusBrasil
+Bloqueada pelo contrato com o JusBrasil, como combinado em 09/12/2026. Nada foi feito; volta quando houver contrato e
+credencial.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

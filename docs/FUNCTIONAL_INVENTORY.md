@@ -513,6 +513,17 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Resposta da Anne | ✅ guarda o modelo e o código da versão do Treinamento; aparece ao passar o mouse sobre "ANNE" na conversa |
 | Charter de prompts | ✅ rascunho v0.1 em `docs/PROMPT_CHARTER.md`, só com regras que já valem, para a Dra. aprovar |
 
+## Base jurídica por área (A27, plano de 08/12/2026)
+
+| Item | Depois |
+|---|---|
+| Treinamento de IA → Teses e provas | ✅ novo: por área (Previdenciário, Trabalhista, Civil / alimentos), teses (título, quando se aplica, fundamento conferido), provas e itens de conferência. Gravado só pelo servidor, com versão, autor e aprovação, no mesmo molde das orientações da Anne |
+| Ponto de partida | ✅ só Civil / alimentos: "Trazer do prompt atual" copia as provas (seção 17) e a auditoria final (seção 29) do prompt que já existe, como rascunho. Nenhuma tese vem pronta |
+| Produção → Teses e provas | ✅ nova aba: teses indicadas pela IA na última minuta ("Da base" ou "Sugestão da IA"), com fatos, provas, fundamento e pedido, e as provas com a situação (no caso, pedir ao cliente, conferir) |
+| Auditoria → Checklist individual | ✅ as 16 categorias continuam iguais e continuam sendo a trava da validação; abaixo, "Conferência da área" com os itens da base da área, preenchidos pela IA e editáveis, sem travar |
+| Relatório PDF da auditoria | ✅ inclui os itens da conferência da área |
+| Prompt da IA jurídica | ✅ recebe a base aprovada da área do caso; o prompt de Civil / alimentos (civil.txt) continua o mesmo |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import { OfficePage, Bloco, CabecalhoBloco, action, AvisoNaoSalvo, avisarNaoLidos, type Office } from './shared';
 import { useAvisoSemSalvar } from '@/hooks/use-aviso-sem-salvar';
 import { ListaRequisitos, TempoDecorrido, type Requisito } from './blocos';
-import { newReview, readiness, reviewReady, MAX_FINAL_BYTES, type ReviewStatus } from '@/lib/office';
+import { newReview, readiness, reviewReady, MAX_FINAL_BYTES, type ReviewItem, type ReviewStatus } from '@/lib/office';
 import { runLegalAI, approveLegal } from '@/lib/office.functions';
 import { registrarRevisaoCaso } from '@/lib/revisao.functions';
 import { ROTULO_SITUACAO, situacaoRevisao } from '@/lib/revisao-caso';
@@ -22,6 +22,7 @@ import { chavePendencia } from '@/lib/pedido-documentos';
 import { textosColeta } from '@/lib/respostas-prontas';
 import type { Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
+import { conteudoEmVigor, lerBase } from '@/lib/base-juridica';
 
 /*
  * Auditoria (redesenho de 03/12/2026). Estrutura das páginas do Studio Admin (Arham Khan,
@@ -43,12 +44,72 @@ const corStatus: Record<string, string> = {
 // Campos do checklist: começam com uma linha e crescem com o texto (até ~7 linhas, depois rolam), para os 16 itens
 // caberem na tela sem perder nenhum campo nem rótulo.
 const campoCheck = 'mt-1 min-h-9 max-h-44 resize-y py-1.5 font-normal text-foreground field-sizing-content';
+/** Um item da revisão (16 categorias fixas ou conferência da área, A27): status, constatação, providência e fonte. */
+function ItemConferencia({ item, numero, rotulo, onChange }: { item: ReviewItem; numero: number; rotulo: string; onChange: (patch: Partial<ReviewItem>) => void }) {
+  return (
+    <article className="grid gap-3 px-4 py-3 @4xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] @4xl:gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-2 @4xl:flex-col @4xl:justify-start">
+        <h3 className="flex min-w-0 gap-1.5 text-sm font-medium leading-snug">
+          <span className="shrink-0 tabular-nums text-muted-foreground">{numero}.</span> <span>{item.item}</span>
+        </h3>
+        <Select value={item.status} onValueChange={(v) => onChange({ status: v as ReviewStatus })}>
+          <SelectTrigger className={`h-8 w-36 font-medium ${corStatus[item.status] ?? ''}`} aria-label={`Status ${rotulo}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {['SIM', 'NÃO', 'N/A', 'PENDENTE'].map((v) => (
+              <SelectItem key={v} value={v}>
+                {v}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-3 @2xl:grid-cols-3">
+        <label className="text-xs font-medium text-muted-foreground">
+          Constatação
+          <Textarea
+            rows={1}
+            aria-label={`Constatação ${rotulo}`}
+            value={item.constatacao}
+            onChange={(e) => onChange({ constatacao: e.target.value })}
+            className={campoCheck}
+          />
+        </label>
+        <label className="text-xs font-medium text-muted-foreground">
+          Providência
+          <Textarea
+            rows={1}
+            aria-label={`Providência ${rotulo}`}
+            value={item.providencia}
+            onChange={(e) => onChange({ providencia: e.target.value })}
+            className={campoCheck}
+          />
+        </label>
+        <label className="text-xs font-medium text-muted-foreground">
+          Localização / fonte
+          <Input
+            aria-label={`Localização ${rotulo}`}
+            value={item.localizacao}
+            onChange={(e) => onChange({ localizacao: e.target.value })}
+            className="mt-1 font-normal text-foreground"
+            placeholder="Ex.: 3 Upload, doc. 04, p. 2"
+          />
+        </label>
+      </div>
+    </article>
+  );
+}
+
 export function AuditPage() {
   return <OfficePage title="Auditoria" fio>{(o, c) => <Audit o={o} c={c} />}</OfficePage>;
 }
 function Audit({ o, c }: { o: Office; c: Conversa }) {
   const work = o.state?.casos[c.id] ?? {};
   const [items, setItems] = useState(work.revisao ?? newReview());
+  // A27: conferência da área do caso (base jurídica aprovada). Entra na revisão e no PDF, sem travar a validação.
+  const areaInicial = work.revisaoArea ?? conteudoEmVigor(lerBase(o.state?.baseJuridica), work.area ?? 'Previdenciário').conferencia.map((item) => ({ item, status: 'PENDENTE' as const, constatacao: '', providencia: '', localizacao: '' }));
+  const [itensArea, setItensArea] = useState<ReviewItem[]>(areaInicial);
   const [notes, setNotes] = useState(work.relatorio ?? '');
   const [pending, setPending] = useState(work.pendencias ?? []);
   const [newPending, setNewPending] = useState('');
@@ -74,17 +135,19 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
   const fila = casosNaSituacao(o.state?.casos, o.cases, ['aguardando']);
   const revisoes = work.revisoes ?? [];
   const state = { ...work, revisao: items, pendencias: pending };
-  const save = () => o.patch(c.id, { revisao: items, relatorio: notes, pendencias: pending });
+  const save = () => o.patch(c.id, { revisao: items, revisaoArea: itensArea, relatorio: notes, pendencias: pending });
   const run = async () => {
     setBusy(true);
     await action('Revisar com IA', async () => {
       await save();
       const r = await ai({ data: { casoId: c.id, kind: 'audit' } });
       const complete = newReview().map((base) => r.revisao.find((i) => i.item === base.item) ?? base);
+      const area = r.conferenciaArea.map((item) => r.revisao.find((i) => i.item === item) ?? { item, status: 'PENDENTE' as const, constatacao: '', providencia: '', localizacao: '' });
       setItems(complete);
+      setItensArea(area);
       setNotes(r.texto);
       setPending(r.pendencias);
-      await o.patch(c.id, { revisao: complete, relatorio: r.texto, pendencias: r.pendencias, novosFatos: r.novosFatos });
+      await o.patch(c.id, { revisao: complete, revisaoArea: area, relatorio: r.texto, pendencias: r.pendencias, novosFatos: r.novosFatos });
       await o.avancarEtapa(c.id, 'auditoria-ia');
       avisarNaoLidos(r.naoLidos);
     });
@@ -93,7 +156,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
   const aprov = o.approvals[c.id];
   const pronta = reviewReady(state);
   // Revisão preenchida e ainda não salva (itens, relatório ou pendências diferentes do que está gravado).
-  const sujo = JSON.stringify(items) !== JSON.stringify(work.revisao ?? newReview()) || notes !== (work.relatorio ?? '') || JSON.stringify(pending) !== JSON.stringify(work.pendencias ?? []);
+  const sujo = JSON.stringify(items) !== JSON.stringify(work.revisao ?? newReview()) || JSON.stringify(itensArea) !== JSON.stringify(areaInicial) || notes !== (work.relatorio ?? '') || JSON.stringify(pending) !== JSON.stringify(work.pendencias ?? []);
   useAvisoSemSalvar(sujo);
   // Contagem por resposta, para o status geral ficar legível sem rolar os 16 itens.
   const contagem = (['SIM', 'NÃO', 'N/A', 'PENDENTE'] as const).map((s) => [s, items.filter((i) => i.status === s).length] as const);
@@ -277,7 +340,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
             <section aria-labelledby={idChecklist} className="superficie @container min-w-0 overflow-hidden">
               <CabecalhoBloco id={idChecklist} icone={ListChecks} titulo="Checklist individual" descricao={`${conferidos} de ${items.length} itens conferidos`}>
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
-                  <Switch checked={!!soPendentes} onCheckedChange={(v) => setSoPendentes(v ? items.filter((i) => i.status === 'PENDENTE').map((i) => i.item) : null)} />
+                  <Switch checked={!!soPendentes} onCheckedChange={(v) => setSoPendentes(v ? [...items, ...itensArea].filter((i) => i.status === 'PENDENTE').map((i) => i.item) : null)} />
                   Só pendentes
                 </label>
               </CabecalhoBloco>
@@ -287,62 +350,28 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                 <div className="divide-y">
                   {items.map((item, index) =>
                     soPendentes && !soPendentes.includes(item.item) ? null : (
-                      <article key={item.item} className="grid gap-3 px-4 py-3 @4xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] @4xl:gap-4">
-                        <div className="flex flex-wrap items-start justify-between gap-2 @4xl:flex-col @4xl:justify-start">
-                          <h3 className="flex min-w-0 gap-1.5 text-sm font-medium leading-snug">
-                            <span className="shrink-0 tabular-nums text-muted-foreground">{index + 1}.</span> <span>{item.item}</span>
-                          </h3>
-                          <Select value={item.status} onValueChange={(v) => setItems(items.map((r, i) => (i === index ? { ...r, status: v as ReviewStatus } : r)))}>
-                            <SelectTrigger className={`h-8 w-36 font-medium ${corStatus[item.status] ?? ''}`} aria-label={`Status ${index + 1}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {['SIM', 'NÃO', 'N/A', 'PENDENTE'].map((v) => (
-                                <SelectItem key={v} value={v}>
-                                  {v}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="grid gap-3 @2xl:grid-cols-3">
-                          <label className="text-xs font-medium text-muted-foreground">
-                            Constatação
-                            <Textarea
-                              rows={1}
-                              aria-label={`Constatação ${index + 1}`}
-                              value={item.constatacao}
-                              onChange={(e) => setItems(items.map((r, i) => (i === index ? { ...r, constatacao: e.target.value } : r)))}
-                              className={campoCheck}
-                            />
-                          </label>
-                          <label className="text-xs font-medium text-muted-foreground">
-                            Providência
-                            <Textarea
-                              rows={1}
-                              aria-label={`Providência ${index + 1}`}
-                              value={item.providencia}
-                              onChange={(e) => setItems(items.map((r, i) => (i === index ? { ...r, providencia: e.target.value } : r)))}
-                              className={campoCheck}
-                            />
-                          </label>
-                          <label className="text-xs font-medium text-muted-foreground">
-                            Localização / fonte
-                            <Input
-                              aria-label={`Localização ${index + 1}`}
-                              value={item.localizacao}
-                              onChange={(e) => setItems(items.map((r, i) => (i === index ? { ...r, localizacao: e.target.value } : r)))}
-                              className="mt-1 font-normal text-foreground"
-                              placeholder="Ex.: 3 Upload, doc. 04, p. 2"
-                            />
-                          </label>
-                        </div>
-                      </article>
+                      <ItemConferencia key={item.item} item={item} numero={index + 1} rotulo={`${index + 1}`} onChange={(patch) => setItems(items.map((r, i) => (i === index ? { ...r, ...patch } : r)))} />
                     ),
                   )}
                 </div>
               )}
             </section>
+            {itensArea.length > 0 && (
+              <Bloco
+                className="@container mt-4"
+                titulo={`Conferência da área · ${work.area ?? 'Previdenciário'}`}
+                icone={ClipboardCheck}
+                descricao={`${itensArea.filter((i) => i.status !== 'PENDENTE').length} de ${itensArea.length} itens conferidos · da base jurídica da área, não trava a validação`}
+              >
+                <div className="divide-y">
+                  {itensArea.map((item, index) =>
+                    soPendentes && !soPendentes.includes(item.item) ? null : (
+                      <ItemConferencia key={item.item} item={item} numero={index + 1} rotulo={`da área ${index + 1}`} onChange={(patch) => setItensArea(itensArea.map((r, i) => (i === index ? { ...r, ...patch } : r)))} />
+                    ),
+                  )}
+                </div>
+              </Bloco>
+            )}
           </TabsContent>
 
           <TabsContent value="relatorio" className="mt-0">
@@ -359,7 +388,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                         action('Exportar revisão', async () => {
                           const { exportTextPDF } = await import('@/lib/legal/export');
                           await exportTextPDF(
-                            `${c.nome}\n${readiness(state)}\n\n${items.map((i) => `${i.item}: ${i.status}\n${i.constatacao}\nProvidência: ${i.providencia}\nFonte: ${i.localizacao}`).join('\n\n')}\n\n${notes}\n\nPendências:\n${pending.join('\n')}`,
+                            `${c.nome}\n${readiness(state)}\n\n${[...items, ...itensArea].map((i) => `${i.item}: ${i.status}\n${i.constatacao}\nProvidência: ${i.providencia}\nFonte: ${i.localizacao}`).join('\n\n')}\n\n${notes}\n\nPendências:\n${pending.join('\n')}`,
                             'REVISAO FINAL CHECKLIST.pdf',
                           );
                         })

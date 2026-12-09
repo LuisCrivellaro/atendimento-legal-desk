@@ -65,12 +65,16 @@ Fonte: instruções fixas de `src/lib/legal/ai.server.ts` e os prompts de `src/l
   pelo banco (`approve_material`, `material_status`).
 - Tem cota diária (80 chamadas sem configuração) e tempo máximo de 240 segundos por chamada (A25).
 - Os prompts de área hoje cobrem Civil / alimentos (`civil.txt`); as demais áreas usam as orientações gerais
-  (`organizacao.txt`). A base de teses por área (A27) espera o material da Dra.
+  (`organizacao.txt`).
+- A base de teses, provas e conferência por área (Treinamento de IA → Teses e provas, A27) começa vazia e é escrita
+  pela Dra. A IA usa a versão aprovada da área do caso: tese da base só quando os fatos e as provas sustentam; outra
+  tese entra como sugestão. Os itens de conferência da área não travam a validação.
 
 ## 5. Quem muda o quê
 
 | O que | Quem muda | Quando vale | Onde fica o histórico |
 |---|---|---|---|
+| Base jurídica por área (teses, provas, conferência) | Equipe dos casos propõe; advogada sênior ou administração aprova | Depois da aprovação | Treinamento de IA → Teses e provas → Versões (A27) |
 | Orientações do Treinamento (instruções, "Não pode dizer", exemplos revisados) | Equipe dos casos propõe; advogada sênior ou administração aprova (o que ela salva já entra aprovado) | Depois da aprovação | Treinamento de IA → Versões, com autor, decisão e data (A28) |
 | Avisos operacionais da Anne | Advogada sênior ou administração | Na hora, dentro do prazo do aviso | Treinamento de IA → Avisos operacionais |
 | Biblioteca oficial de mensagens | Advogada sênior ou administração | Depois de salvar a versão | Versões da biblioteca |
