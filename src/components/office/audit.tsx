@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { useServerFn } from '@tanstack/react-start';
 import { useQueryClient } from '@tanstack/react-query';
-import { Sparkles, Save, Download, ShieldCheck, Loader2, Plus, X, CheckCircle2, AlertTriangle, XCircle, ListChecks, ClipboardCheck, FileText, Lightbulb, CircleAlert, CornerUpLeft, FileQuestion, History } from 'lucide-react';
+import { Sparkles, Save, Download, ShieldCheck, Loader2, Plus, X, CheckCircle2, AlertTriangle, XCircle, ListChecks, ClipboardCheck, FileText, Lightbulb, CircleAlert, CornerUpLeft, FileQuestion, History, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,9 @@ import { runLegalAI, approveLegal } from '@/lib/office.functions';
 import { registrarRevisaoCaso } from '@/lib/revisao.functions';
 import { ROTULO_SITUACAO, situacaoRevisao } from '@/lib/revisao-caso';
 import { DialogoRevisao, FilaRevisao, HistoricoRevisao, casosNaSituacao, useVersaoAtual } from './revisao-juridica';
+import { MarcaPedido, PedidoCliente } from './pedido-cliente';
+import { chavePendencia } from '@/lib/pedido-documentos';
+import { textosColeta } from '@/lib/respostas-prontas';
 import type { Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 
@@ -63,6 +66,8 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
   // Menu e Painel contam a fila na hora (sem esperar a atualização de 1 minuto).
   const atualizarPainel = () => void qc.invalidateQueries({ queryKey: ['dashboard'] });
   const [dialogo, setDialogo] = useState<'devolvida' | 'documentos' | null>(null);
+  // A17: pedir ao cliente os documentos pendentes do checklist e as pendências da revisão que ele pode resolver.
+  const [pedido, setPedido] = useState(false);
   const situacao = situacaoRevisao(work);
   const emAuditoria = work.fase === 'Em auditoria';
   const versaoAtual = useVersaoAtual(o.state?.casos[c.id]);
@@ -385,7 +390,17 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
           </TabsContent>
 
           <TabsContent value="pendencias" className="mt-0">
-            <Bloco titulo="Pendências para resolução" icone={CircleAlert} descricao="As pendências entram na revisão ao clicar em Salvar revisão.">
+            <Bloco
+              titulo="Pendências para resolução"
+              icone={CircleAlert}
+              descricao="As pendências entram na revisão ao clicar em Salvar revisão."
+              acoes={
+                <Button size="sm" variant="outline" disabled={o.busy || busy} onClick={() => setPedido(true)}>
+                  <Send />
+                  Pedir ao cliente
+                </Button>
+              }
+            >
               <div className="flex gap-2 border-b p-4">
                 <Input
                   value={newPending}
@@ -407,7 +422,8 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                 <ul className="divide-y">
                   {pending.map((p, i) => (
                     <li key={i} className="flex items-center justify-between gap-3 py-1.5 pl-4 pr-2 text-sm">
-                      <p className="min-w-0 break-words">{p}</p>
+                      <p className="min-w-0 flex-1 break-words">{p}</p>
+                      <MarcaPedido conversa={c} chave={chavePendencia(p)} />
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -439,6 +455,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
         </Tabs>
       </div>
       <DialogoRevisao modo={dialogo} onFechar={() => setDialogo(null)} onConfirmar={devolver} />
+      <PedidoCliente aberto={pedido} onFechar={() => setPedido(false)} conversa={c} modelo={textosColeta(o.state?.respostasProntas).lembreteFaltantes} pendencias={pending} />
     </div>
   );
 }

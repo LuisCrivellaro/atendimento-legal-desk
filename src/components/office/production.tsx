@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { Link, useBlocker } from '@tanstack/react-router';
 import { confirmar } from '@/components/confirmar';
 import { useServerFn } from '@tanstack/react-start';
-import { Sparkles, Save, Download, Upload, FileText, ShieldCheck, Loader2, CheckCircle2, Clock, AlertTriangle, Check, ArrowRight, ListChecks, FolderOpen, ScrollText, Calculator, BookMarked, Signpost } from 'lucide-react';
+import { Sparkles, Save, Download, Upload, FileText, ShieldCheck, Loader2, CheckCircle2, Clock, AlertTriangle, Check, ArrowRight, ListChecks, FolderOpen, ScrollText, Calculator, BookMarked, Signpost, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,6 +17,9 @@ import { runLegalAI, approveLegal } from '@/lib/office.functions';
 import { registrarRevisaoCaso } from '@/lib/revisao.functions';
 import { devolucaoAberta } from '@/lib/revisao-caso';
 import { AvisoDevolucao, FilaRevisao, casosNaSituacao } from './revisao-juridica';
+import { MarcaPedido, PedidoCliente } from './pedido-cliente';
+import { chaveDocumento } from '@/lib/pedido-documentos';
+import { textosColeta } from '@/lib/respostas-prontas';
 import { salvarCaso } from '@/lib/casos';
 import { PIPELINE, type Conversa } from '@/lib/mock-data';
 import { PipelineSync } from './pipeline-sync';
@@ -179,6 +182,8 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
   // A16: devolução da auditoria em aberto, casos devolvidos e reenvio registrado no histórico da revisão.
   const revisar = useServerFn(registrarRevisaoCaso);
   const devolucao = devolucaoAberta(work);
+  // A17: pedir ao cliente os documentos pendentes do checklist.
+  const [pedido, setPedido] = useState(false);
   const devolvidos = casosNaSituacao(o.state?.casos, o.cases, ['devolvida', 'documentos']);
   const status = o.approvals[c.id];
   const dirty = peticao !== (work.peticao ?? '') || memorial !== (work.memorial ?? '') || fatos !== (work.fatos ?? c.consulta?.resumo ?? '') || fontes !== (work.fontes ?? '');
@@ -323,8 +328,8 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
     {
       id: 'auditoria',
       rotulo: 'Enviar à auditoria',
-      feito: etapa >= 4,
-      detalhe: etapa >= 4 ? `Caso na etapa ${PIPELINE[etapa]}` : undefined,
+      feito: etapa >= 4 && !devolucao,
+      detalhe: devolucao ? 'Devolvido pela auditoria: corrigir e enviar de novo' : etapa >= 4 ? `Caso na etapa ${PIPELINE[etapa]}` : undefined,
       pendente: (
         <>
           <ListaRequisitos
@@ -437,9 +442,21 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                   titulo="Checklist de provas"
                   icone={ListChecks}
                   acoes={
-                    <span className="text-2xs tabular-nums text-muted-foreground">
-                      {c.documentos.filter((d) => d.recebido).length} de {c.documentos.length} recebidos
-                    </span>
+                    <>
+                      <span className="text-2xs tabular-nums text-muted-foreground">
+                        {c.documentos.filter((d) => d.recebido).length} de {c.documentos.length} recebidos
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={o.busy || c.documentos.every((d) => d.recebido)}
+                        title={c.documentos.every((d) => d.recebido) ? 'Nenhum documento pendente no checklist.' : undefined}
+                        onClick={() => setPedido(true)}
+                      >
+                        <Send />
+                        Pedir ao cliente
+                      </Button>
+                    </>
                   }
                 >
                   {c.documentos.length ? (
@@ -456,7 +473,8 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                               })
                             }
                           />
-                          {d.nome}
+                          <span className="min-w-0 flex-1">{d.nome}</span>
+                          {!d.recebido && <MarcaPedido conversa={c} chave={chaveDocumento(d)} />}
                         </label>
                       ))}
                     </div>
@@ -765,6 +783,8 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
           {devolvidos.length > 0 && <FilaRevisao itens={devolvidos} atual={c.id} para="/producao" />}
         </div>
       </div>
+
+      <PedidoCliente aberto={pedido} onFechar={() => setPedido(false)} conversa={c} modelo={textosColeta(o.state?.respostasProntas).lembreteFaltantes} />
 
       <Dialog
         open={!!preview}

@@ -80,7 +80,7 @@ export interface Conversa {
   timeline: { data: string; evento: string }[];
   lidoAte?: string | undefined; modoIA?: import('./atendimento').AIMode | undefined; iaRetida?: string | undefined; horariosOfertados?: string[];
   consultaAgendada?: string | undefined; retornoAgendado?: string | undefined; retornoDuracao?: number | undefined; contratoLink?: string | undefined; contratoEnviadoEm?: string | undefined;
-  ultimoPedidoDocumentos?: string | undefined; videoLink?: string | undefined; automacoesExecutadas?: string[]; tituloCaso?: string | undefined;
+  ultimoPedidoDocumentos?: string | undefined; /** A17: data do último pedido ao cliente por item (id do checklist ou `pendencia:<texto>`), só com envio aceito. */ documentosPedidos?: Record<string, string> | undefined; videoLink?: string | undefined; automacoesExecutadas?: string[]; tituloCaso?: string | undefined;
 }
 
 const docsBase = (r: boolean[]): DocItem[] =>

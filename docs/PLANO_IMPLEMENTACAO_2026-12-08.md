@@ -312,6 +312,15 @@ Nada a configurar no painel e nenhum SQL novo (usa o da A11). Para conferir com 
 "Pedir documentos" põe os documentos no checklist do caso como pendentes; como o checklist muda, a aprovação dele
 precisa ser refeita depois que os documentos chegarem. O pedido ao cliente é a A17.
 
+### A17. Pedir documentos ao cliente
+Nada a configurar no painel e nenhum SQL novo. O botão "Pedir ao cliente" fica no checklist de provas da Produção e
+nas pendências da Auditoria. O texto vem do modelo "Lembrete de faltantes (proposto)" de Mensagens prontas, o mesmo dos
+lembretes automáticos da coleta, que continua esperando a aprovação da Dra. (D07); por isso a tela diz que o texto é
+proposto e pede a conferência de quem envia. Quando a Dra. aprovar ou mudar o texto, basta ajustar esse modelo. O
+pedido sai como mensagem da equipe: a conversa passa para a equipe e a Anne fica pausada, como em todo envio da equipe.
+Para conferir: num caso de teste com número de teste, peça dois documentos; a mensagem aparece na conversa do
+Atendimento e os dois itens ficam com "pedido em" e a data. Com o canal desligado, nada é marcado.
+
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os
 casos de todas as contas, então esses casos aparecem misturados aos reais. Com o SQL da A01 aplicado, conta nova não

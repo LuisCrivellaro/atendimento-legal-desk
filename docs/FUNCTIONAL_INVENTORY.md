@@ -483,6 +483,15 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Aviso | ✅ novo: aviso na tela quando um caso chega à auditoria (para quem revisa, ou só para quem foi designado em Aprovações) e quando um caso é devolvido (para a equipe); quem fez o passo não é avisado |
 | Produção: "Enviar à auditoria" | ✅ continua com as mesmas travas; agora grava o envio no histórico; aviso no alto quando a auditoria devolveu o caso |
 
+## Pedir documentos ao cliente (A17, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+| Item | Depois |
+|---|---|
+| Produção: checklist de provas (marcar recebido, aprovar checklist) | ✅ continua igual; novo botão "Pedir ao cliente" e "pedido em dd/mm" ao lado do documento pendente já pedido |
+| Auditoria: pendências (acrescentar, resolver, desfazer) | ✅ continua igual; novo botão "Pedir ao cliente" e "pedido em dd/mm" ao lado da pendência já pedida |
+| Pedido ao cliente | ✅ novo: lista marcável (documentos pendentes marcados; pendências da revisão desmarcadas), texto montado do "Lembrete de faltantes (proposto)" de Mensagens prontas, editável, com conferência obrigatória; sai pelo envio da equipe, fica na conversa e marca cada item com a data só com o envio aceito pelo canal |
+| Pedidos de documentos do Atendimento ("Pedir documentos", "Documentos faltantes") | ✅ continuam iguais |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google
