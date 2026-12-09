@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
-import { Save, Landmark, Link2, ShieldCheck, Lock, CheckCircle2, AlertTriangle, XCircle, FileText, FlaskConical, FileStack, History, Stamp, Info } from 'lucide-react';
+import { Save, Landmark, ShieldCheck, Lock, CheckCircle2, AlertTriangle, XCircle, FileText, FlaskConical, FileStack, History, Stamp, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,7 @@ import { simulacaoPermitida } from '@/lib/atendimento/trava-simulacao';
 import type { Conversa } from '@/lib/mock-data';
 import { dataHoraCurta, rotuloDia } from '@/lib/atendimento';
 import { cn } from '@/lib/utils';
+import { ConferenciaProcessoProjuris } from './conferencia-projuris';
 
 /*
  * Protocolo (redesenho de 03/12/2026). Estrutura das páginas do Studio Admin (Arham Khan,
@@ -260,15 +261,11 @@ function Protocol({ o, c }: { o: Office; c: Conversa }) {
                   <ShieldCheck />
                   Confirmação da sênior
                 </Button>
-                {simular && <Button variant="outline" disabled={!form.cnj || busy || !approved} onClick={() => execute('Simular vínculo ProJuris', () => n8n.vincularProcessoProjuris({ casoId: c.id, cnj: form.cnj }))}>
-                  <Link2 />
-                  Simular vínculo
-                </Button>}
+                {/* A24 (09/12/2026, D02 = só leitura): no lugar do "Simular vínculo", que não fazia nada, a conferência na cópia do ProJuris. */}
+                <ConferenciaProcessoProjuris c={c} cnj={form.cnj} bloqueado={busy || o.busy} />
                 {faltaRegistro && <span className="text-xs text-muted-foreground">Falta preencher: {faltaRegistro}</span>}
               </div>
-              {simular
-                ? <NotaSimulacao>Vínculo simulado: nada é gravado no ProJuris · A confirmação não realiza protocolo no tribunal · O vínculo simulado só roda com o canal do Atendimento desligado</NotaSimulacao>
-                : <NotaProtocolo>A confirmação da sênior não protocola nada no tribunal e não grava no ProJuris: o processo é cadastrado no ProJuris pela equipe.</NotaProtocolo>}
+              <NotaProtocolo>A confirmação da sênior não protocola nada no tribunal e não grava no ProJuris: o processo é cadastrado no ProJuris pela equipe. "Conferir no ProJuris" só lê a cópia do ProJuris e liga o caso ao processo encontrado.</NotaProtocolo>
             </div>
           </Bloco>
         </div>

@@ -408,7 +408,7 @@ com o motivo à vista.
 
 | Item | Depois |
 |---|---|
-| Protocolo: "Simular autuação" e "Simular vínculo" | ⚠️ aparecem só com o canal do Atendimento desligado, a mesma condição em que já podiam rodar (com o canal real davam "Integração não conectada"); com o canal real, uma nota diz como é feito de verdade (portal do tribunal; cadastro no ProJuris pela equipe). "Salvar dados" e "Confirmação da sênior" não mudaram |
+| Protocolo: "Simular autuação" e "Simular vínculo" | ⚠️ (09/12/2026: o "Simular vínculo" foi trocado pela conferência real da A24) aparecem só com o canal do Atendimento desligado, a mesma condição em que já podiam rodar (com o canal real davam "Integração não conectada"); com o canal real, uma nota diz como é feito de verdade (portal do tribunal; cadastro no ProJuris pela equipe). "Salvar dados" e "Confirmação da sênior" não mudaram |
 | Painel do cliente → Consulta: tocador da gravação | ⚠️ saiu: o botão não tocava nada e a barra ficava parada em um terço (a gravação fica no Plaud). A duração continua, em texto |
 | Painel do cliente → Automações | ✅ mesma lista; "demonstração" virou "previsto para", com uma linha dizendo que é previsão e quem envia de verdade |
 | Painel do cliente → ProJuris | ✅ mesmos dados; o texto diz que são registros guardados no MANAGER ADV, sem "demonstração" |
@@ -523,6 +523,15 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Auditoria → Checklist individual | ✅ as 16 categorias continuam iguais e continuam sendo a trava da validação; abaixo, "Conferência da área" com os itens da base da área, preenchidos pela IA e editáveis, sem travar |
 | Relatório PDF da auditoria | ✅ inclui os itens da conferência da área |
 | Prompt da IA jurídica | ✅ recebe a base aprovada da área do caso; o prompt de Civil / alimentos (civil.txt) continua o mesmo |
+
+## ProJuris só com leitura (A23 e A24, D02 de 09/12/2026)
+
+| Item | Depois |
+|---|---|
+| Atendimento → aba ProJuris | ✅ nova "Conferência pelo CPF" (sênior, júnior, administração; sem vínculo confirmado): busca ao vivo no ProJuris, só leitura, e mostra já cadastrado, não encontrado (com os dados da conversa para copiar), mais de um ou a conferir. Cópia, vínculo e registros locais iguais |
+| Atendimento → Trato feito | ✅ mesmo fluxo (mensagem 05, pasta, documentos base); depois dele, a conferência pelo CPF roda em segundo plano e avisa o resultado. Sem CPF ou sem papel, nada roda |
+| Protocolo → Registro do protocolo externo | ✅ "Simular vínculo" (não fazia nada) trocado por "Conferir no ProJuris": confere o CNJ na cópia do ProJuris e liga o caso ao processo achado. "Confirmação da sênior" e "Simular autuação" iguais |
+| Gravação no ProJuris | ⏸ nada é gravado (pessoa, processo, etapas): D02 em "só leitura" |
 
 ## LGPD: aviso de gravação e exportação (A07, parte do sistema, plano de 08/12/2026)
 

@@ -38,7 +38,9 @@ describe('interface honesta', () => {
   it('as ações simuladas do Protocolo só aparecem com o canal desligado', () => {
     const protocolo = ler('components/office/protocol.tsx');
     expect(protocolo).toContain('const simular = canal.isSuccess && simulacaoPermitida(canal.data.config.canal_ativo);');
-    expect(protocolo).toMatch(/\{simular && <Button variant="outline"[^\n]*Simular vínculo ProJuris/);
+    // A24 (09/12/2026, D02 = só leitura): o "Simular vínculo" saiu; no lugar, a conferência real na cópia do ProJuris.
+    expect(protocolo).not.toContain('Simular vínculo ProJuris');
+    expect(protocolo).toContain('<ConferenciaProcessoProjuris c={c} cnj={form.cnj}');
     expect(protocolo).toMatch(/\{simular && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">\s*<Button\s*disabled=\{!approved \|\| !pronta/);
   });
 

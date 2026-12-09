@@ -83,3 +83,80 @@ export const vincularProjurisConversa = createServerFn({ method: 'POST' })
     await auditarProcesso(supabaseAdmin, sugestao.origem === 'cpf' ? 'vinculo_cpf_confirmado_painel' : 'vinculo_telefone_confirmado_painel').catch(() => undefined);
     return { codigoPessoa: sugestao.codigo, nome: sugestao.nome };
   });
+
+// ── A23 e A24 (09/12/2026, D02 = só leitura): conferências no ProJuris que não gravam nada lá ─────────────────────
+
+const ERRO_LEITURA: Record<string, string> = {
+  configuracao: 'O ProJuris não está configurado neste ambiente.',
+  autenticacao: 'O ProJuris recusou o acesso da integração. Avise a Dra.',
+  sem_permissao: 'O usuário da integração não tem permissão para esta consulta no ProJuris. Avise a Dra.',
+  limite: 'O ProJuris pediu para esperar. Tente de novo em alguns minutos.',
+  indisponivel: 'O ProJuris não respondeu. Tente de novo.',
+  tempo: 'O ProJuris demorou demais para responder. Tente de novo.',
+  resposta: 'O ProJuris respondeu num formato inesperado. Confira lá.',
+};
+
+/**
+ * A23: o cliente desta conversa já está cadastrado no ProJuris? Busca ao vivo pelo CPF (só leitura, a mesma da
+ * consulta processual), grava o resultado na conversa (CPF mascarado) e na linha do tempo. Roda no Trato feito e pelo
+ * botão da aba ProJuris. Nada é cadastrado no ProJuris: a equipe cadastra lá à mão.
+ */
+export const conferirCadastroProjuris = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ casoId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const caso = await casoVisivel(context, data.casoId);
+    if (!(await papelLeitor(context))) return { situacao: 'sem_permissao' as const };
+    const { cpfValido, mascararCpf } = await import('@/lib/projuris/vinculo');
+    const cpf = cpfValido(caso.conversa.cpf);
+    if (!cpf) return { situacao: 'sem_cpf' as const };
+    const { criarConsultasProjuris } = await import('@/lib/projuris/consultas.server');
+    const { projuris } = await import('@/lib/projuris/cliente.server');
+    const { ErroProjuris } = await import('@/lib/projuris/erros');
+    // Prazo curto: a pessoa espera na tela. Duas tentativas de 12 s, só leitura.
+    const chamar = ((id, c = {}) => projuris.chamar(id, { ...c, timeoutMs: 12_000, tentativas: 2 })) as typeof projuris.chamar;
+    let candidatos;
+    try {
+      candidatos = await criarConsultasProjuris({ chamar }).pessoasPorCpf(cpf);
+    } catch (e) {
+      return { situacao: 'falha' as const, motivo: e instanceof ErroProjuris ? ERRO_LEITURA[e.tipo] ?? ERRO_LEITURA['indisponivel']! : ERRO_LEITURA['indisponivel']! };
+    }
+    const { conferirCpf, textoConferenciaCadastro } = await import('@/lib/projuris/conferencia');
+    const { nomeDe, auditar } = await import('@/lib/treinamento.functions');
+    const r = conferirCpf(cpf, candidatos);
+    const porNome = await nomeDe(context.supabase, context.userId);
+    const em = new Date().toISOString();
+    const conferencia = { em, porNome, situacao: r.situacao, cpfMascarado: mascararCpf(cpf), ...(r.pessoa ? { codigo: r.pessoa.codigo, nome: r.pessoa.nome } : {}) };
+    const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
+    await atualizarConversa(context.supabase, data.casoId, c => ({ ...c, cadastroProjuris: conferencia, timeline: [...(c.timeline ?? []), { data: em, evento: `Conferência no ProJuris pelo CPF: ${textoConferenciaCadastro(conferencia)}` }] }) as Conversa);
+    await auditar(context.supabase, porNome, 'projuris.cadastro_conferido', `Cadastro conferido no ProJuris pelo CPF (caso ${data.casoId}): ${r.situacao}${r.pessoa ? `, código ${r.pessoa.codigo}` : ''}`);
+    return { situacao: 'ok' as const, conferencia };
+  });
+
+/**
+ * A24: o número do processo do Protocolo está na cópia do ProJuris? Achado um único processo, o caso fica ligado a ele
+ * (conversa e linha do tempo). Só leitura da cópia, com o login de quem pede; nada é gravado no ProJuris.
+ */
+export const conferirProcessoProjuris = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ casoId: z.string().uuid(), cnj: z.string().trim().max(40) }))
+  .handler(async ({ data, context }) => {
+    const caso = await casoVisivel(context, data.casoId);
+    if (!(await papelLeitor(context))) throw new Error('A conferência no ProJuris é da advogada sênior, do advogado júnior ou da administração.');
+    const { cnjValido, processosPorCnj, clienteNoProcesso, textoProcessoConferido } = await import('@/lib/projuris/conferencia');
+    if (!cnjValido(data.cnj)) throw new Error('Informe o CNJ no formato 0000000-00.0000.0.00.0000.');
+    const { lerBase } = await import('@/lib/projuris/base.server');
+    const { base } = await lerBase(context.supabase, caso.owner);
+    if (!base) return { situacao: 'sem_copia' as const };
+    const achados = processosPorCnj(base, data.cnj);
+    if (achados.length !== 1) return { situacao: achados.length ? 'varios' as const : 'nao_encontrado' as const, copiaEm: base.em };
+    const p = achados[0]!;
+    const { nomeDe, auditar } = await import('@/lib/treinamento.functions');
+    const porNome = await nomeDe(context.supabase, context.userId);
+    const em = new Date().toISOString();
+    const processo = { em, porNome, codigoProcesso: p.codigo, numero: p.numero ?? data.cnj.trim(), copiaEm: base.em, cliente: clienteNoProcesso(p, caso.conversa.agenteAna?.vinculoProjuris) };
+    const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
+    await atualizarConversa(context.supabase, data.casoId, c => ({ ...c, processoProjuris: processo, timeline: [...(c.timeline ?? []), { data: em, evento: textoProcessoConferido(processo) }] }) as Conversa);
+    await auditar(context.supabase, porNome, 'projuris.processo_conferido', `Processo conferido na cópia do ProJuris (caso ${data.casoId}): código ${p.codigo}`);
+    return { situacao: 'ok' as const, processo };
+  });

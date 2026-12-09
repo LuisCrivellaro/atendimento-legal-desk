@@ -15,6 +15,7 @@ import { lerProjurisDaConversa, vincularProjurisConversa } from '@/lib/projuris-
 import type { PainelProjuris, ProcessoPainel, SugestaoVinculo } from '@/lib/projuris/painel-conversa';
 import type { EventoProcessual } from '@/lib/atendimento/eventos-processuais';
 import { TextoExpansivel } from './blocos';
+import { ConferenciaCadastroProjuris } from './conferencia-projuris';
 
 // Aba "ProJuris" do painel do cliente. Desde 08/12/2026 (A18) mostra primeiro o que a cópia do ProJuris guardada no
 // MANAGER ADV tem para esta conversa (cadastro vinculado, processos, últimos andamentos e a hora de cada leitura) e as
@@ -47,6 +48,8 @@ export function AttendanceProjuris({ c, work, loading, error, refresh }: {
         {refreshError && <p role="alert" className="text-destructive">Não foi possível atualizar tudo. Tente novamente.</p>}
       </section>
       <CopiaProjuris casoId={c.id} consulta={copia} />
+      {/* A23: conferência ao vivo pelo CPF para quem lê a cópia, enquanto não há vínculo confirmado. */}
+      {copia.data && copia.data.situacao !== 'sem_permissao' && !(copia.data.situacao === 'ok' && copia.data.vinculo?.status === 'confirmado') && <ConferenciaCadastroProjuris c={c} />}
       <EventosRegistrados eventos={c.agenteAna?.eventosProcessuais ?? []} numeros={copia.data?.situacao === 'ok' ? Object.fromEntries(copia.data.processos.flatMap(p => p.numero ? [[p.codigo, p.numero]] : [])) : {}} />
       <section className="space-y-1.5 px-4 pt-4">
         <h3 className="section-title">Registros do MANAGER ADV</h3>
