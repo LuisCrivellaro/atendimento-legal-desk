@@ -33,7 +33,7 @@ pedido explícito da Dra. para isso. A A11 muda a regra "casos privados por prop
 | 2 Atendimento sem silêncio | A05, A06, A04, A19, A20, depois A09 | código pronto, aguardando revisão: A05 feita (só código), A06 feita (só código), A04 feita (segredo a criar no painel), A19 feita (só código; o nome da pasta espera a D11), A20 feita (só código; o texto depois do contrato espera a D07), A09 com o roteiro pronto (roda depois da publicação) |
 | 3 Fluxo jurídico | A14 + A15, A25, A12, A18, A30, A21 | código pronto, aguardando revisão: A14 + A15 feitas (SQL a aplicar no painel), A25 feita (segredo opcional no painel), A12, A21, A18 e A30 feitas (só código; os textos de lembrete da A21 esperam a D07) |
 | 4 Equipe junta | A11, A16, A17, A22, A45 | código pronto, aguardando revisão: A11 feita (SQL a aplicar no painel, depois de acertar os papéis), A16, A17, A22 e A45 feitas (só código; o texto do pedido da A17 espera a D07; as definições da A45 esperam a Dra.) |
-| 5 Governança e LGPD | A07, A28, A27, A37 | a fazer (a A07 começa com a Dra.) |
+| 5 Governança e LGPD | A07, A28, A27, A37 | código pronto, aguardando revisão: A28 feita (só código; o Charter é rascunho para a Dra.), A27 feita (só a estrutura; a base começa vazia), A07 feita na parte do sistema (aviso de gravação e exportação; a exclusão espera a regra da Dra.), A37 bloqueada pelo contrato com o JusBrasil |
 | 6 Gravação no ProJuris | A41, A23, A24, A35 | depende da D02 |
 | 7 Desempenho e manutenção | A31, A42, A48 | a fazer |
 
@@ -113,6 +113,29 @@ Escolhas feitas na etapa 4, para a revisão:
 - A45: as definições (7 dias para "parado", janela de 30 dias, o que conta por pessoa) são proposta. Os casos atuais
   aparecem "sem data" até o próximo avanço de etapa, porque a data antiga não existe. As contagens por pessoa aparecem só
   para sênior e administração.
+
+Fim da etapa 5 (A28 9c618d9, A27 b9f2e3c, A07 b546ab7; A37 sem código): 2.403 testes passaram, sem falha esperada.
+Checagem de tipos e build ok. Conferidos na demonstração local: Treinamento de IA com a versão salva pela sênior, a
+proposta do júnior com o aviso de aprovação e a aprovação nas Versões, e "Regras do sistema" com os 6 prompts (A28);
+Teses e provas com "Trazer do prompt atual" em Civil / alimentos, a minuta com a tese "Da base" e as provas, e a
+Auditoria com a conferência da área sem travar a validação (A27); a ficha do cliente com "Exportar dados (LGPD)", o
+arquivo baixado e a linha do aviso de gravação na aba Consulta, nos dois estados (A07). "Teste com a Anne" não roda na
+demonstração (não há chave do Claude).
+
+Escolhas feitas na etapa 5, para a revisão:
+- A28: a Dra. e a administração salvam e a versão vale na hora; o resto da equipe propõe. Uma proposta feita sobre uma
+  versão que já mudou não pode ser aprovada (é preciso abrir de novo). A lista "pode dizer" do Charter não foi criada
+  na tela; está como decisão no Charter. Quem tem login da equipe ainda grava a área de trabalho direto pela API
+  (mesma situação da A02 e da A11).
+- A28 (Charter): `docs/PROMPT_CHARTER.md` é rascunho v0.1, escrito só com as regras que já valem. Ficam para a Dra.:
+  aprovar a v1.0, a lista do que a Anne pode dizer, a análise automática de documentos e quem mais aprova.
+- A27: a base começa vazia; nada de tese pronta. O único ponto de partida é Civil / alimentos, copiado do prompt que já
+  existe. Os itens da área não travam a validação (as 16 categorias continuam sendo a trava); travar é decisão da Dra.
+  O comportamento com o modelo real ainda não foi visto.
+- A07: o aviso só é registrado com o recibo do WhatsApp; com o canal desligado a aba Consulta continua dizendo "não
+  registrado". A exportação é um JSON com tudo o que o MANAGER ADV guarda, com a lista de arquivos (sem o conteúdo
+  deles). A exclusão e a chave da análise automática de documentos não foram feitas: esperam a Dra.
+- A37: nada feito; volta com o contrato e a credencial do JusBrasil.
 
 ## Roteiro do painel do Lovable
 
