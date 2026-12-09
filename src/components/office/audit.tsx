@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { useServerFn } from '@tanstack/react-start';
-import { Sparkles, Save, Download, ShieldCheck, Loader2, Plus, X, CheckCircle2, AlertTriangle, XCircle, ListChecks, ClipboardCheck, FileText, Lightbulb, CircleAlert } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Sparkles, Save, Download, ShieldCheck, Loader2, Plus, X, CheckCircle2, AlertTriangle, XCircle, ListChecks, ClipboardCheck, FileText, Lightbulb, CircleAlert, CornerUpLeft, FileQuestion, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,9 @@ import { useAvisoSemSalvar } from '@/hooks/use-aviso-sem-salvar';
 import { ListaRequisitos, TempoDecorrido, type Requisito } from './blocos';
 import { newReview, readiness, reviewReady, MAX_FINAL_BYTES, type ReviewStatus } from '@/lib/office';
 import { runLegalAI, approveLegal } from '@/lib/office.functions';
+import { registrarRevisaoCaso } from '@/lib/revisao.functions';
+import { ROTULO_SITUACAO, situacaoRevisao } from '@/lib/revisao-caso';
+import { DialogoRevisao, FilaRevisao, HistoricoRevisao, casosNaSituacao, useVersaoAtual } from './revisao-juridica';
 import type { Conversa } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 
@@ -53,6 +57,17 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
   const conferidos = items.filter((i) => i.status !== 'PENDENTE').length;
   const ai = useServerFn(runLegalAI);
   const approve = useServerFn(approveLegal);
+  // A16: devolver à Produção, pedir documentos, histórico e fila de revisão.
+  const revisar = useServerFn(registrarRevisaoCaso);
+  const qc = useQueryClient();
+  // Menu e Painel contam a fila na hora (sem esperar a atualização de 1 minuto).
+  const atualizarPainel = () => void qc.invalidateQueries({ queryKey: ['dashboard'] });
+  const [dialogo, setDialogo] = useState<'devolvida' | 'documentos' | null>(null);
+  const situacao = situacaoRevisao(work);
+  const emAuditoria = work.fase === 'Em auditoria';
+  const versaoAtual = useVersaoAtual(o.state?.casos[c.id]);
+  const fila = casosNaSituacao(o.state?.casos, o.cases, ['aguardando']);
+  const revisoes = work.revisoes ?? [];
   const state = { ...work, revisao: items, pendencias: pending };
   const save = () => o.patch(c.id, { revisao: items, relatorio: notes, pendencias: pending });
   const run = async () => {
@@ -94,6 +109,19 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
   ];
   const faltam = requisitos.filter((r) => !r.ok).length;
   const selo = readiness(state);
+  const devolver = async ({ instrucoes, documentos }: { instrucoes: string; documentos: string[] }) => {
+    const modo = dialogo;
+    if (!modo) return false;
+    const r = await action(modo === 'documentos' ? 'Pedir documentos' : 'Devolver à Produção', async () => {
+      await save();
+      const feito = await revisar({ data: { casoId: c.id, acao: modo, instrucoes, documentos } });
+      await o.retry();
+      atualizarPainel();
+      return feito;
+    });
+    return Boolean(r);
+  };
+  const motivoDevolver = !aprov?.canApprove ? 'Devolver e pedir documentos são do Advogado Júnior ou da Advogada Sênior.' : !emAuditoria ? 'Disponível quando a Produção envia o caso à auditoria.' : undefined;
   const adicionarPendencia = () => {
     setPending([...pending, newPending.trim()]);
     setNewPending('');
@@ -119,6 +147,10 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-700" />
               )}
               <span>{selo}</span>
+            </p>
+            <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+              <span>Revisão</span>
+              <span className={cn('font-semibold', situacao === 'aguardando' ? 'text-foreground' : situacao === 'validada' ? 'text-success-soft-foreground' : situacao === 'sem-revisao' ? '' : 'text-warning-700')}>{ROTULO_SITUACAO[situacao]}</span>
             </p>
             <div>
               <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
@@ -165,6 +197,7 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
             {(!work.peticao || !aprov?.draft || !aprov?.checklist) && <p className="text-xs text-muted-foreground">A Auditoria IA também depende da minuta escrita e do checklist e da minuta aprovados.</p>}
           </div>
         </Bloco>
+        <FilaRevisao itens={fila} atual={c.id} para="/auditoria" />
       </div>
 
       <div className="min-w-0 2xl:col-start-1 2xl:row-start-1">
@@ -180,6 +213,11 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                   {pending.length}
                 </span>
                 <span className="sr-only"> ({pending.length})</span>
+              </TabsTrigger>
+              <TabsTrigger value="historico">
+                Histórico
+                <span aria-hidden className="ml-1.5 text-2xs tabular-nums text-muted-foreground">{revisoes.length}</span>
+                <span className="sr-only"> ({revisoes.length})</span>
               </TabsTrigger>
             </TabsList>
             <div className="flex flex-wrap items-center gap-2">
@@ -207,14 +245,25 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
                 onClick={() =>
                   action('Validar auditoria humana', async () => {
                     await save();
-                    await approve({ data: { casoId: c.id, kind: 'audit' } });
+                    const r = await approve({ data: { casoId: c.id, kind: 'audit' } });
+                    await o.retry();
                     await o.patch(c.id, { fase: 'Revisão concluída' });
                     await o.avancarEtapa(c.id, 'auditoria-validada');
+                    atualizarPainel();
+                    if (r && 'historico' in r && r.historico === false) toast.warning('Validação salva, mas o histórico da revisão não foi atualizado.');
                   })
                 }
               >
                 <ShieldCheck />
                 Validação humana
+              </Button>
+              <Button variant="outline" disabled={o.busy || busy || !!motivoDevolver} title={motivoDevolver} onClick={() => setDialogo('documentos')}>
+                <FileQuestion />
+                Pedir documentos
+              </Button>
+              <Button variant="outline" disabled={o.busy || busy || !!motivoDevolver} title={motivoDevolver} onClick={() => setDialogo('devolvida')}>
+                <CornerUpLeft />
+                Devolver
               </Button>
             </div>
           </div>
@@ -381,8 +430,15 @@ function Audit({ o, c }: { o: Office; c: Conversa }) {
               )}
             </Bloco>
           </TabsContent>
+
+          <TabsContent value="historico" className="mt-0">
+            <Bloco titulo="Histórico da revisão" icone={History} descricao="Envios, devoluções, pedidos de documentos e validações, com quem fez e a versão do material.">
+              <HistoricoRevisao revisoes={revisoes} versaoAtual={versaoAtual} />
+            </Bloco>
+          </TabsContent>
         </Tabs>
       </div>
+      <DialogoRevisao modo={dialogo} onFechar={() => setDialogo(null)} onConfirmar={devolver} />
     </div>
   );
 }

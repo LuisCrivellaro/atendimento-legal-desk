@@ -34,8 +34,8 @@ import { cn } from "@/lib/utils";
 const CONTADOR: Record<string, (n: number) => string> = {
   "/": (n) => (n === 1 ? "1 prazo fatal vencido ou em até 7 dias" : `${n} prazos fatais vencidos ou em até 7 dias`),
   "/atendimento": (n) => (n === 1 ? "1 conversa aguardando resposta" : `${n} conversas aguardando resposta`),
-  "/producao": (n) => (n === 1 ? "1 caso em coleta ou produção" : `${n} casos em coleta ou produção`),
-  "/auditoria": (n) => (n === 1 ? "1 caso em auditoria" : `${n} casos em auditoria`),
+  "/producao": (n) => (n === 1 ? "1 caso em coleta, produção ou devolvido pela auditoria" : `${n} casos em coleta, produção ou devolvidos pela auditoria`),
+  "/auditoria": (n) => (n === 1 ? "1 caso aguardando revisão" : `${n} casos aguardando revisão`),
   "/protocolo": (n) => (n === 1 ? "1 caso aguardando autuação ou protocolo" : `${n} casos aguardando autuação ou protocolo`),
   "/andamentos": (n) => (n === 1 ? "1 movimentação nova" : `${n} movimentações novas`),
 };

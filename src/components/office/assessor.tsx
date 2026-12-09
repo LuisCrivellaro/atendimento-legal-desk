@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Activity, AlarmClock, AlertTriangle, ArrowRight, BadgeCheck, BellRing, CalendarClock, CalendarDays, Eye, FileText, Gavel,
+  Activity, AlarmClock, AlertTriangle, ArrowRight, BadgeCheck, BellRing, CalendarClock, CalendarDays, ClipboardCheck, CornerUpLeft, Eye, FileText, Gavel,
   Landmark, LayoutGrid, MessageCircle, RefreshCw, ScrollText, ShieldCheck, Sun, Undo2, type LucideIcon,
 } from 'lucide-react';
 import { buildAssessor, daysUntil, diaEvento, rotuloEvento, type AssessorCase, type TipoTarefa } from '@/lib/assessor';
@@ -28,8 +28,10 @@ const TIPOS: Record<TipoTarefa, { rotulo: string; icone: LucideIcon }> = {
   consulta: { rotulo: 'Consulta hoje', icone: CalendarDays },
   conversas: { rotulo: 'Atendimento', icone: MessageCircle },
   protocolos: { rotulo: 'Protocolo', icone: Landmark },
+  revisao: { rotulo: 'Revisão pendente', icone: ClipboardCheck },
+  devolvido: { rotulo: 'Devolvido pela auditoria', icone: CornerUpLeft },
 };
-const DESTINO: Record<string, string> = { '/andamentos': 'Andamentos', '/atendimento': 'Atendimento', '/protocolo': 'Protocolo', '/auditoria': 'Auditoria', '/aprovacoes': 'Aprovações' };
+const DESTINO: Record<string, string> = { '/andamentos': 'Andamentos', '/atendimento': 'Atendimento', '/protocolo': 'Protocolo', '/auditoria': 'Auditoria', '/aprovacoes': 'Aprovações', '/producao': 'Produção' };
 // Quantas tarefas comuns aparecem antes de "Ver todas"; as urgentes aparecem sempre todas.
 const VISIVEIS = 6;
 const AGENDA_LIMITE = 12;

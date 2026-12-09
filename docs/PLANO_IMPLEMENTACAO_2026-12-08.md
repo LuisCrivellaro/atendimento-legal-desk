@@ -295,11 +295,22 @@ Nada a configurar no painel. Depois da publicação, o monitor de 5 minutos lê 
 minutos (só leitura, no máximo 20 segundos) e guarda uma cópia. A leitura não roda logo depois de um ciclo em que outras
 etapas ficaram para depois, para não atrasar o resto do monitor. O Painel mostra o bloco "Agenda do ProJuris" com essa
 cópia e a hora da leitura; passando de 75 minutos, avisa que a leitura está atrasada. A primeira leitura aparece até
-30 minutos depois da publicação. Na tela Automações, no
-monitor das automações, a linha "Prazos e compromissos do ProJuris para o Assessor" mostra quantos itens foram lidos.
+30 minutos depois da publicação. Na tela Automações, no monitor das automações, a linha "Prazos e compromissos do ProJuris para o Assessor" mostra quantos itens foram lidos.
 Para conferir: compare três ou quatro itens com a agenda do próprio ProJuris (data, hora e tipo). Os campos do
 processo ainda não foram conferidos numa resposta real; se o número do processo não aparecer, a tarefa continua na
 lista, só sem ele. Se as outras etapas do monitor começarem a ficar adiadas, avise: o intervalo pode subir.
+
+### A16. Revisão do júnior
+Nada a configurar no painel e nenhum SQL novo (usa o da A11). Para conferir com um caso de teste:
+1. Na Produção, com checklist e minuta aprovados, use "Enviar à auditoria". Quem revisa recebe um aviso na tela (só a
+   pessoa designada na fila de Aprovações, se houver) e o caso aparece em "Fila de revisão" na Auditoria e como
+   "Revisão pendente" no Painel.
+2. Na Auditoria, com o login do júnior, use "Devolver" e escreva as instruções. O caso volta para a Produção, com o
+   aviso no alto e as instruções.
+3. Na Produção, corrija, refaça as aprovações que a tela pedir e envie de novo.
+4. Na Auditoria, valide. A aba "Histórico" mostra devolução, reenvio e validação, com quem fez cada passo.
+"Pedir documentos" põe os documentos no checklist do caso como pendentes; como o checklist muda, a aprovação dele
+precisa ser refeita depois que os documentos chegarem. O pedido ao cliente é a A17.
 
 ### A13. Casos de demonstração
 Até a A01, cada conta criada recebia 5 casos fictícios. O Painel e a lista de Clientes da advogada sênior juntam os

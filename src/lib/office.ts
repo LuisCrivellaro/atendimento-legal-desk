@@ -4,7 +4,7 @@ export type ReviewStatus = 'SIM' | 'NÃO' | 'N/A' | 'PENDENTE';
 export interface ReviewItem { item: string; status: ReviewStatus; constatacao: string; providencia: string; localizacao: string }
 export interface CaseFile { id: string; nome: string; path: string; mime: string; bytes: number; hash: string; analise?: ResultadoAnalise; destino?: string | undefined; classe?: string; revisado: boolean; contrato: boolean }
 export interface Movement { id: string; cnj: string; data: string; texto: string; prazo?: string; concluido: boolean; aviso?: boolean; tipo?: 'audiência'|'perícia'|undefined; eventoData?: string|undefined; nova?: boolean; fatal?: boolean; criadoEm?: string }
-export interface OfficeCase { area?: Area; fase?: 'A preparar' | 'Em redação' | 'Em auditoria' | 'Revisão concluída'; fatos?: string; fontes?: string; peticao?: string; memorial?: string; versoes?: {data:string;peticao:string;memorial:string}[]; pendencias?: string[]; arquivos?: CaseFile[]; revisao?: ReviewItem[]; relatorio?: string; novosFatos?: string[]; tribunal?: string; vara?: string; classe?: string; cnj?: string; recibo?: string; protocoloData?: string; movements?: Movement[]; historico?: { data: string; evento: string }[] }
+export interface OfficeCase { area?: Area; fase?: 'A preparar' | 'Em redação' | 'Em auditoria' | 'Revisão concluída'; fatos?: string; fontes?: string; peticao?: string; memorial?: string; versoes?: {data:string;peticao:string;memorial:string}[]; pendencias?: string[]; arquivos?: CaseFile[]; revisao?: ReviewItem[]; relatorio?: string; novosFatos?: string[]; tribunal?: string; vara?: string; classe?: string; cnj?: string; recibo?: string; protocoloData?: string; movements?: Movement[]; historico?: { data: string; evento: string }[]; /** A16: passos da revisão do júnior, gravados só pelo servidor. */ revisoes?: import('./revisao-caso').RevisaoCaso[] }
 export interface TrainingVersion { id: string; data: string; instrucoes: string; proibidos: string[] }
 export interface OfficeState { casos: Record<string, OfficeCase>; training: { instrucoes: string; proibidos: string[]; exemplos: { pergunta: string; resposta: string }[]; versoes: TrainingVersion[] }; demo: boolean; automations?: import('./atendimento').AutomationSettings; n8nBaseUrl?: string; respostasProntas?: import('./respostas-prontas').SavedReplies; anaPausa?: import('./atendimento/pausa-ia').PausaIA; entradaWhatsApp?: {ativa:boolean;atualizadoEm?:string} }
 export const defaultState: OfficeState = { casos: {}, demo: true, training: { instrucoes: 'Responda com clareza e acolhimento. Não prometa resultados. Encaminhe questões jurídicas à advogada responsável.', proibidos: ['garantia de resultado', 'prazo de pagamento', 'valor da causa', 'honorários', 'ganhar'], exemplos: [], versoes: [] } };
@@ -19,11 +19,12 @@ export function readiness(c: OfficeCase) { if (c.pendencias?.length || c.revisao
  * Versão do material que a auditoria humana aprova e que a confirmação do protocolo confere. Ficam de fora o andamento
  * do caso (fase, histórico, andamentos, versões antigas da minuta) e os dados do protocolo externo (tribunal, vara,
  * classe, CNJ, recibo e data), que só entram depois da auditoria. Antes eles entravam na conta, e a confirmação da sênior
- * nunca achava a auditoria aprovada (A14, 08/12/2026).
+ * nunca achava a auditoria aprovada (A14, 08/12/2026). O histórico da revisão do júnior (`revisoes`, A16) também fica de
+ * fora, porque a validação acrescenta um passo a ele depois de gravada.
  */
-export async function revisionHash(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, versoes: _v, tribunal: _t, vara: _va, classe: _c, cnj: _n, recibo: _r, protocoloData: _p, ...material } = c; return sha256(JSON.stringify(material)); }
+export async function revisionHash(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, revisoes: _rv, versoes: _v, tribunal: _t, vara: _va, classe: _c, cnj: _n, recibo: _r, protocoloData: _p, ...material } = c; return sha256(JSON.stringify(material)); }
 /** Conta usada até a A14. A confirmação do protocolo ainda aceita a auditoria aprovada com ela, para não pedir de novo. */
-export async function revisionHashLegado(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, ...material } = c; return sha256(JSON.stringify(material)); }
+export async function revisionHashLegado(c: OfficeCase) { const { movements: _m, historico: _h, fase: _f, revisoes: _rv, ...material } = c; return sha256(JSON.stringify(material)); }
 async function sha256(texto: string) { const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)); return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join(''); }
 
 /**

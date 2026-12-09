@@ -132,7 +132,7 @@ describe('approveLegal: auditoria humana', () => {
   });
   it('júnior valida a versão pronta e a aprovação guarda a revisão atual', async () => {
     const { r } = aprovar({ papeis: ['advogado_junior'], caso: pronto }, 'audit');
-    await expect(r).resolves.toEqual({ ok: true });
+    await expect(r).resolves.toMatchObject({ ok: true });
     expect(mocks.adminInsert).toHaveBeenCalledWith(expect.objectContaining({ kind: 'audit', caso_id: CASO, approved_by: USUARIO, revision: await revisionHash(pronto) }));
   });
 });
@@ -216,7 +216,7 @@ describe('A11: aprovação presa ao caso da conta do escritório', () => {
   const doEscritorio: OfficeCase = { ...pronto, arquivos: [{ ...arquivo, path: `${CONTA}/${CASO}/documento.pdf` }] };
   it('júnior aprova a auditoria de um caso do escritório: dona = conta, quem aprovou = o júnior', async () => {
     const { r } = aprovar({ papeis: ['advogado_junior'], caso: doEscritorio, dono: CONTA }, 'audit');
-    await expect(r).resolves.toEqual({ ok: true });
+    await expect(r).resolves.toMatchObject({ ok: true });
     expect(mocks.adminInsert).toHaveBeenCalledWith(expect.objectContaining({ owner_id: CONTA, approved_by: USUARIO, kind: 'audit', caso_id: CASO }));
   });
   it('a confirmação do protocolo procura a auditoria na dona do caso', async () => {

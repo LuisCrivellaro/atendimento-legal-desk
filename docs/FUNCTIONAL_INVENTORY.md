@@ -471,6 +471,18 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Resumo do dia, fila de trabalho, quadro, lista, prazos, carteira, lateral (hoje, agenda, atividade, etapas) | ✅ todos continuam iguais; os prazos fatais continuam sendo só os marcados no MANAGER ADV |
 | Agenda do ProJuris | ✅ novo bloco: prazos, audiências, perícias, compromissos e tarefas em aberto no ProJuris (7 dias atrás a 45 à frente), com a hora da leitura, filtro por tipo e "Atrasados"; leitura antiga, sem leitura e falha aparecem como tal; não aparece para quem é só atendente |
 
+## Revisão do júnior (A16, plano de 08/12/2026, `PLANO_IMPLEMENTACAO_2026-12-08.md`)
+
+| Item | Depois |
+|---|---|
+| Auditoria: checklist individual, relatório e fatos novos, pendências, Auditoria IA, Salvar revisão, Validação humana | ✅ todos continuam; a validação também entra no histórico, com quem validou |
+| Devolver à Produção | ✅ novo: júnior ou sênior, com instruções obrigatórias, só com o caso "Em auditoria"; o caso volta para "Em redação" (a etapa não volta) |
+| Pedir documentos | ✅ novo: os documentos entram no checklist do caso como pendentes (sem duplicar) e o caso volta para a Produção; nada é enviado ao cliente por aqui |
+| Histórico da revisão | ✅ nova aba na Auditoria: envios, devoluções, pedidos e validações, com quem fez, quando, as instruções e se o material mudou depois |
+| Fila de revisão | ✅ novo bloco na Auditoria; tarefas "Revisão pendente" e "Devolvido pela auditoria" no Painel; contadores do menu da Auditoria (aguardando revisão) e da Produção (inclui devolvidos) |
+| Aviso | ✅ novo: aviso na tela quando um caso chega à auditoria (para quem revisa, ou só para quem foi designado em Aprovações) e quando um caso é devolvido (para a equipe); quem fez o passo não é avisado |
+| Produção: "Enviar à auditoria" | ✅ continua com as mesmas travas; agora grava o envio no histórico; aviso no alto quando a auditoria devolveu o caso |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

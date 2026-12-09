@@ -14,6 +14,9 @@ import { finalAllowed, safeName, MAX_FINAL_BYTES, type Area, type CaseFile } fro
 import { saveFile, readFile, fileBase64, downloadBlob } from '@/lib/office-store';
 import { analisarDocumento } from '@/lib/documentos.functions';
 import { runLegalAI, approveLegal } from '@/lib/office.functions';
+import { registrarRevisaoCaso } from '@/lib/revisao.functions';
+import { devolucaoAberta } from '@/lib/revisao-caso';
+import { AvisoDevolucao, FilaRevisao, casosNaSituacao } from './revisao-juridica';
 import { salvarCaso } from '@/lib/casos';
 import { PIPELINE, type Conversa } from '@/lib/mock-data';
 import { PipelineSync } from './pipeline-sync';
@@ -173,6 +176,10 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
   const analyze = useServerFn(analisarDocumento);
   const files = work.arquivos ?? [];
   const approve = useServerFn(approveLegal);
+  // A16: devolução da auditoria em aberto, casos devolvidos e reenvio registrado no histórico da revisão.
+  const revisar = useServerFn(registrarRevisaoCaso);
+  const devolucao = devolucaoAberta(work);
+  const devolvidos = casosNaSituacao(o.state?.casos, o.cases, ['devolvida', 'documentos']);
   const status = o.approvals[c.id];
   const dirty = peticao !== (work.peticao ?? '') || memorial !== (work.memorial ?? '') || fatos !== (work.fatos ?? c.consulta?.resumo ?? '') || fontes !== (work.fontes ?? '');
   const idStart = useId();
@@ -347,6 +354,11 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
           await qc.invalidateQueries({ queryKey: ['casos'] });
         }}
       />
+      {devolucao && (
+        <div className="mt-4">
+          <AvisoDevolucao revisao={devolucao} />
+        </div>
+      )}
       {/* Linha de trabalho do caso: área e fase à esquerda; salvar e a ação principal à direita, com o motivo quando ela está travada. */}
       <div className="mb-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -675,8 +687,10 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
                     disabled={!peticao || o.busy || dirty || !status?.checklist || !status.draft}
                     onClick={() =>
                       action('Encaminhar à auditoria', async () => {
-                        await o.patch(c.id, { fase: 'Em auditoria' });
+                        await revisar({ data: { casoId: c.id, acao: 'enviada' } });
+                        await o.retry();
                         await o.avancarEtapa(c.id, 'enviado-auditoria');
+                        void qc.invalidateQueries({ queryKey: ['dashboard'] });
                       })
                     }
                   >
@@ -744,9 +758,12 @@ function Production({ o, c }: { o: Office; c: Conversa }) {
         </div>
 
         {/* Próximo passo: o que já foi feito, o passo atual e o que falta para ele (mesmas condições dos botões). */}
-        <Bloco titulo="Próximo passo" icone={Signpost} descricao="Do checklist ao envio à auditoria" className="xl:mt-[3.25rem]">
-          <EtapasVerticais rotulo="Passos da produção do caso" passos={passos} />
-        </Bloco>
+        <div className="grid min-w-0 gap-4 xl:mt-[3.25rem]">
+          <Bloco titulo="Próximo passo" icone={Signpost} descricao="Do checklist ao envio à auditoria">
+            <EtapasVerticais rotulo="Passos da produção do caso" passos={passos} />
+          </Bloco>
+          {devolvidos.length > 0 && <FilaRevisao itens={devolvidos} atual={c.id} para="/producao" />}
+        </div>
       </div>
 
       <Dialog

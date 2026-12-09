@@ -75,7 +75,7 @@ function Layout() {
   // Só observa o cache das conversas (nunca busca aqui): quando o Atendimento já carregou, o contador do menu usa
   // exatamente a mesma lista e a mesma regra da aba "Aguardando".
   const {data:casos}=useQuery({...consultaCasos,enabled:false});
-  useOfficeNotifications(dashboard.data?.cases);
+  useOfficeNotifications(dashboard.data?.cases,{eu:user.id,podeRevisar:!!dashboard.data?.podeRevisar});
   const assessor=buildAssessor(dashboard.data?.cases??[],localDay()).badges;
   const badges=casos?{...assessor,'/atendimento':replyQueue(casos).length}:assessor;
   useEffect(()=>{if(perfil)setAuditUser({id:user.id,nome:perfil.nome,perfil:perfil.roles.join(", ")});},[perfil,user.id]);
