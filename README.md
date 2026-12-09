@@ -63,7 +63,7 @@ A Ana é uma assistente virtual, não advogada. Ela atende 24h, tira dúvidas ge
 - Lembrete do dia às 08:00 (SIM/NÃO), sem mudança.
 - **Confirmação 40 minutos antes** (texto oficial da Dra., saudação Bom dia/Boa tarde/Boa noite pelo horário de São Paulo): rotina do servidor a cada 5 minutos, envia uma vez quando faltam entre 40 e 50 minutos, só com recibo da reserva e contato liberado. Janela perdida, conversa com a equipe ou Anne pausada geram aviso para a equipe, sem envio. "Ok" registra presença; "não", "vou atrasar" ou "preciso remarcar" nunca cancelam: a Anne pergunta com data e hora e a equipe é avisada com prioridade. Detalhes em [`docs/rotinas-agendadas.md`](docs/rotinas-agendadas.md).
 
-As regras completas estão em [`src/lib/ana-claude/regras.ts`](src/lib/ana-claude/regras.ts) e em [`docs/ana-horarios-cancelamento.md`](docs/ana-horarios-cancelamento.md).
+As regras completas estão em [`src/lib/atendimento/ana-rules.ts`](src/lib/atendimento/ana-rules.ts) e em [`docs/ana-horarios-cancelamento.md`](docs/ana-horarios-cancelamento.md).
 
 ## Integrações
 
@@ -150,7 +150,7 @@ Para segredos:
 ### Leia antes de alterar qualquer coisa
 
 - [`AGENTS.md`](AGENTS.md): decisões técnicas e o motivo de cada uma.
-- [`src/lib/ana-claude/regras.ts`](src/lib/ana-claude/regras.ts): regras de negócio, agenda, documentos e Visual Law.
+- [`src/lib/atendimento/ana-rules.ts`](src/lib/atendimento/ana-rules.ts): regras da Anne aplicadas pelo servidor.
 - [`docs/CONTINUAR-NO-CLAUDE.md`](docs/CONTINUAR-NO-CLAUDE.md): estado atual, conectores e limites de hospedagem.
 - [`roadmap.md`](roadmap.md): histórico das entregas e pendências.
 

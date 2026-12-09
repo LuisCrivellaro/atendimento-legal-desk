@@ -23,7 +23,7 @@ Os anexos originais enviados em conversas anteriores não são todos reconstruí
 - Ana utiliza **API Anthropic diretamente** pelo adaptador `claudeComoSample`; cobrança na conta de API Anthropic, não créditos Lovable para a inferência da Ana. Uma assinatura de chat Claude não substitui saldo/créditos de API Anthropic.
 - A análise documental/jurídica do restante do escritório continua no Lovable AI Gateway; não trocar essa parte automaticamente e não dizer que toda IA foi migrada para Anthropic.
 - Modelo padrão no código do adaptador: `claude-haiku-5-5`; `ANA_MODELO` pode sobrescrever. Isso é a configuração observada no código, não garantia de disponibilidade de modelo em outra conta/ambiente. Preservar; eventual erro deve ser investigado, sem fallback silencioso ou troca de modelo não autorizada.
-- Identidade ativa: `src/lib/atendimento/ana-prompt.txt`. Restrições: `ana-restrictions.txt`. Treinamento do proprietário é acrescentado no servidor. O `prompt.ts` do pacote `src/lib/ana-claude/` não é a identidade ativa neste fluxo.
+- Identidade ativa: `src/lib/atendimento/ana-prompt.txt`. Restrições: `ana-restrictions.txt`. Treinamento do proprietário é acrescentado no servidor. Do pacote `src/lib/ana-claude/` só ficou `claude.server.ts` (a chamada ao Claude); o motor paralelo e o `prompt.ts` duplicado saíram em 09/12/2026 (A42).
 - Claude devolve o JSON validado por `anaSchema`; **não executa livremente operações externas**. `ana.server.ts` decide, revalida, executa e persiste.
 - Telegram é o canal temporário; UltraMsg da doutora permanece pausado, mantendo as credenciais e a configuração. Um único canal deve estar ativo.
 - Última execução nesta entrega: **338 testes aprovados / 44 arquivos**; compilação automática sem erros. Atendimento e Teste WhatsApp abertos com login, sem erros de página. Não foram criados eventos nem enviadas mensagens externas nesta validação.
@@ -90,7 +90,7 @@ O `.env.example` do ZIP só contém campos vazios. Segredos de servidor nunca us
 | URL pública | `PUBLIC_APP_URL` | Base de webhook do destino, HTTPS público; não trocar sem autorização |
 | Futuro | `ZAPSIGN_API_TOKEN`, `MERCADOPAGO_ACCESS_TOKEN` | Deixar vazios enquanto inativos |
 
-Outros adaptadores paralelos têm campos próprios, como `ANA_CONVITE_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` e `GOOGLE_CALENDAR_ID`. Não são necessários para a agenda ativa via conector. Não ativar o motor paralelo só porque ele veio no pacote.
+O motor paralelo que lia `ANA_CONVITE_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` e `GOOGLE_CALENDAR_ID` saiu em 09/12/2026 (A42). Esses segredos não são lidos por nenhum código e podem ser apagados no Lovable; a agenda ativa usa o conector.
 
 ## 6. Continuar na Lovable ou mudar hospedagem
 

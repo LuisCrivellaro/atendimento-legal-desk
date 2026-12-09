@@ -1,6 +1,10 @@
-// Claude pela API da Anthropic, no formato que o motor da Ana espera (o mesmo que a página do claude.ai fornecia).
+// Claude pela API da Anthropic, no formato de chamada que a Anne usa (o mesmo que a página do claude.ai fornecia).
 // Só no servidor: a chave ANTHROPIC_API_KEY nunca vai para o navegador.
-import type { SampleFn } from './motor';
+// A42 (09/12/2026): é o único arquivo que ficou do pacote `ana-claude`; o motor paralelo (sem chamador), o prompt
+// duplicado e o adaptador do Google Agenda por OAuth próprio saíram.
+
+/** Chamada de texto e de JSON ao modelo. */
+export type SampleFn = ((input: unknown, opts?: unknown) => Promise<{ text: string }>) & { json: (input: unknown, opts?: unknown) => Promise<unknown>; limits: () => Promise<{ tools?: { maxCount: number } }> };
 
 export interface ConfigClaude {
   apiKey: string;

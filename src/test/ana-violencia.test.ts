@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { aplicarRegrasAna as regrasProducao, violenciaDomesticaAna as vdProducao, riscoImediatoAna as riscoProducao } from '@/lib/ana-claude/regras';
-import { aplicarRegrasAna as regrasSimulador, violenciaDomesticaAna as vdSimulador } from '@/lib/atendimento/ana-rules';
+// A42 (09/12/2026): o motor paralelo `ana-claude` (sem chamador) saiu. As regras conferidas aqui são as da Anne em
+// produção (`atendimento/ana-rules`), as mesmas que o servidor aplica.
+import { aplicarRegrasAna as regrasProducao, violenciaDomesticaAna as vdProducao, riscoImediatoAna as riscoProducao, limparForaEscopoAna } from '@/lib/atendimento/ana-rules';
 
 const base = { acao: 'enviar' as const, mensagem: 'Como posso ajudar?', motivo_aprovacao: '', intencao: 'novo_caso' as const, urgente: false, encaminhar_humano: false, dados_coletados: { nome: '', cpf: '', assunto: '', email: '' }, proximo_passo: '' };
 
@@ -11,7 +12,7 @@ const cenarios = [
   'Já sofri violência doméstica e preciso de uma advogada.',
 ];
 
-describe('violência doméstica — produção (ana-claude)', () => {
+describe('violência doméstica — regras da Anne (atendimento/ana-rules)', () => {
   for (const texto of cenarios) {
     it(`acolhe e prioriza: "${texto.slice(0, 40)}..."`, () => {
       const r = regrasProducao(base, 'Automática', texto, []);
@@ -56,10 +57,10 @@ describe('violência doméstica — produção (ana-claude)', () => {
   });
 });
 
-describe('violência doméstica — simulador (atendimento/ana-rules)', () => {
+describe('violência doméstica — risco imediato também acolhe e prioriza', () => {
   for (const texto of [...cenarios, 'Estou sendo ameaçada neste momento.']) {
     it(`acolhe e prioriza: "${texto.slice(0, 40)}..."`, () => {
-      const r = regrasSimulador(base, 'Automática', texto, []);
+      const r = regrasProducao(base, 'Automática', texto, []);
       expect(r.urgente).toBe(true);
       expect(r.acao).toBe('enviar');
       expect(r.mensagem).not.toContain('190');
@@ -67,13 +68,8 @@ describe('violência doméstica — simulador (atendimento/ana-rules)', () => {
       expect(r.proximo_passo).toContain('URGENTE');
     });
   }
-  it('detecção espelha a produção', () => {
-    expect(vdSimulador('meu companheiro me agride')).toBe(true);
-    expect(vdSimulador('quero agendar uma consulta')).toBe(false);
-  });
 });
 
-import { limparForaEscopoAna } from '@/lib/ana-claude/regras';
 describe('escopo exclusivo de agendamento', () => {
   it('remove perguntas investigativas e regras internas da agenda', () => {
     const m = limparForaEscopoAna('Entendi. Isso está acontecendo agora ou já aconteceu?\nAs consultas para clientes já cadastrados acontecem só às sextas, à tarde.\nTenho estes horários: 1) seg, 10h');
