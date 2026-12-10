@@ -368,8 +368,9 @@ no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
 - Resposta da Anne não torna um número "contato conhecido". Ciclo entre robôs abre um disjuntor por conversa
   (`ANNE_CICLO_*`, 24 h) que só pedido claro de pessoa solta.
 - Horário no texto só é pedido de horário com intenção de agendar (`pedidoDeHorarioValido`); "amanhã" não é "manhã".
-- Status em 10/12/2026: testado localmente (suíte completa, tipos, build), **sem commit e não publicado**; não testado
-  com o WhatsApp nem o ProJuris reais; três decisões da Dra. no fim do registro.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos, build) e enviado à `main` do GitHub no commit
+  d054b3d (publicação; commit da conta da equipe, junto com os nomes dos contatos); não testado com o WhatsApp nem o
+  ProJuris reais; três decisões da Dra. no fim do registro.
 
 ## Nomes dos contatos do WhatsApp (10/12/2026)
 
@@ -387,8 +388,9 @@ diante:
   Agente → "Sincronizar contatos do WhatsApp" (sênior/admin), com resumo.
 - Texto ao cliente usa `nomeParaCliente`: só a parte de nome de pessoa do nome salvo (`nomePessoaDaAgenda`), nunca
   código, anotação nem perfil; sem nome confiável, texto neutro. Nome jurídico (`casos.nome`, ProJuris, Drive) não muda.
-- Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração), **sem commit e não
-  publicado**; não testado com o WhatsApp nem o UltraMsg reais; seis decisões da Dra. no fim do registro.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração) e enviado à `main` do GitHub
+  no commit d054b3d (publicação; commit da conta da equipe); não testado com o WhatsApp nem o UltraMsg reais; seis
+  decisões da Dra. no fim do registro.
 
 ## Consulta marcada não decide a intenção (10/12/2026)
 

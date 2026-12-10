@@ -13,8 +13,8 @@ O certo era não responder nada, não ler a agenda, não começar fluxo nenhum e
 (auditoria, camada de classificação, proteção contra robôs, propaganda e ciclos, silêncio real, validação de horário,
 testes, registros e regras do prompt) está resumido nas seções abaixo.
 
-Status: testado localmente (suíte completa, tipos, lint dos arquivos alterados e build). **Sem commit e não
-publicado.** Não testado com o WhatsApp, o UltraMsg nem o ProJuris reais.
+Status: testado localmente (suíte completa, tipos, lint dos arquivos alterados e build) e enviado à `main` do
+GitHub no commit d054b3d (publicação). Não testado com o WhatsApp, o UltraMsg nem o ProJuris reais.
 
 ## Causa raiz
 

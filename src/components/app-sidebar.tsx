@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Building2, ChevronsUpDown, Keyboard, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { Bot, Building2, ChevronsUpDown, Keyboard, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { navegacaoVisivel } from "@/components/navegacao";
 import logoManagerAdv from "@/assets/brand/manager-adv-logo.png";
 import {
@@ -128,8 +128,9 @@ export function AppSidebar({
             MANAGER ADV
           </span>
         </Link>
-        {/* Escritório (sx-office): só identificação; o sistema atende um escritório e não tem troca. */}
-        <div className="sx-office mt-[18px] group-data-[collapsible=icon]:hidden">
+        {/* Escritório (sx-office): só identificação; o sistema atende um escritório e não tem troca. O "!" é necessário:
+            as classes sx- ficam fora das camadas do Tailwind e o display delas vencia o hidden do menu recolhido. */}
+        <div className="sx-office mt-[18px] group-data-[collapsible=icon]:!hidden">
           <span aria-hidden className="grid size-8 flex-none place-items-center rounded-lg bg-sidebar-avatar text-sidebar-avatar-foreground">
             <Building2 className="size-4" />
           </span>
@@ -207,6 +208,8 @@ export function AppSidebar({
  * Estado da Anne no menu (sx-assistant do Váltrio). Lido do monitor de 5 minutos (`useSaudeAna`, a mesma leitura do
  * painel de Integrações); só aparece para quem já vê esse painel (sênior/admin). Sem leitura, não mostra nada: o estado
  * nunca é presumido. O texto diz só o que o monitor gravou (estado geral, última mensagem enviada e pendências).
+ * No menu recolhido (56px) o cartão vira um botão de ícone com o ponto de estado e o mesmo texto na dica; antes o cartão
+ * continuava aberto ali e o texto quebrava letra a letra.
  */
 function CartaoAnne({ aoNavegar }: { aoNavegar: () => void }) {
   const q = useSaudeAna({ staleTime: 60000 });
@@ -214,31 +217,54 @@ function CartaoAnne({ aoNavegar }: { aoNavegar: () => void }) {
   if (!s) return null;
   const estado = ESTADO_SAUDE[s.geral];
   const classe = s.geral === "ok" ? "" : s.geral === "atencao" ? "is-atencao" : "is-falha is-parado";
+  const pendentes = s.pendentes > 0 ? ` · ${s.pendentes} ${s.pendentes === 1 ? "pendente" : "pendentes"}` : "";
+  const resumo = `Anne · ${estado.rotulo}. Última mensagem enviada às ${hora(s.ultimaEnviada)}${pendentes}.`;
   return (
-    <Link
-      to="/integracoes"
-      hash="monitor-anne"
-      onClick={aoNavegar}
-      data-enter=""
-      style={{ "--d": 620 } as CSSProperties}
-      className="sx-assistant outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
-      aria-label={`Anne: monitoramento ${estado.rotulo}. Abrir o monitoramento em Integrações`}
-    >
-      <span className="flex items-center gap-2 text-2xs font-medium text-turquoise-200">
-        <span aria-hidden className={cn("sx-live-dot", classe)} />
-        Anne · {estado.rotulo}
-      </span>
-      <span className="mt-1.5 block text-2xs leading-[1.45] text-white/75">
-        Última mensagem enviada às <span className="tabular-nums">{hora(s.ultimaEnviada)}</span>
-        {s.pendentes > 0 ? (
-          <>
-            {" "}
-            · <span className="tabular-nums">{s.pendentes}</span> {s.pendentes === 1 ? "pendente" : "pendentes"}
-          </>
-        ) : null}
-        .
-      </span>
-    </Link>
+    <>
+      {/* pl-1: o rodapé tem 8px de margem no recolhido; com mais 4px o ícone fica na coluna dos itens do menu (12px). */}
+      <SidebarMenu className="hidden group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:pl-1">
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild tooltip={resumo} className="pointer-coarse:h-11">
+            <Link
+              to="/integracoes"
+              hash="monitor-anne"
+              onClick={aoNavegar}
+              aria-label={`${resumo} Abrir o monitoramento em Integrações`}
+            >
+              <Bot aria-hidden />
+              {/* Envoltório: a sx-live-dot fica fora das camadas do Tailwind e fixa position: relative. */}
+              <span aria-hidden className="pointer-events-none absolute right-1 top-1 flex">
+                <span className={cn("sx-live-dot", classe)} />
+              </span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <Link
+        to="/integracoes"
+        hash="monitor-anne"
+        onClick={aoNavegar}
+        data-enter=""
+        style={{ "--d": 620 } as CSSProperties}
+        className="sx-assistant outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:!hidden"
+        aria-label={`Anne: monitoramento ${estado.rotulo}. Abrir o monitoramento em Integrações`}
+      >
+        <span className="flex items-center gap-2 text-2xs font-medium text-turquoise-200">
+          <span aria-hidden className={cn("sx-live-dot", classe)} />
+          Anne · {estado.rotulo}
+        </span>
+        <span className="mt-1.5 block text-2xs leading-[1.45] text-white/75">
+          Última mensagem enviada às <span className="tabular-nums">{hora(s.ultimaEnviada)}</span>
+          {s.pendentes > 0 ? (
+            <>
+              {" "}
+              · <span className="tabular-nums">{s.pendentes}</span> {s.pendentes === 1 ? "pendente" : "pendentes"}
+            </>
+          ) : null}
+          .
+        </span>
+      </Link>
+    </>
   );
 }
 
@@ -310,7 +336,7 @@ function MenuPessoa({ perfil, onSair, aoNavegar }: { perfil?: PerfilMenu | undef
           </DropdownMenuContent>
         </DropdownMenu>
         {/* Sair direto, como no rodapé do Váltrio (a mesma ação do item "Sair" do menu da conta). */}
-        <button type="button" onClick={onSair} aria-label="Sair" title="Sair" className="sx-icon-btn group-data-[collapsible=icon]:hidden">
+        <button type="button" onClick={onSair} aria-label="Sair" title="Sair" className="sx-icon-btn group-data-[collapsible=icon]:!hidden">
           <LogOut aria-hidden className="size-4" />
         </button>
       </SidebarMenuItem>
