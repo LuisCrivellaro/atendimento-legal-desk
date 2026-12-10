@@ -422,6 +422,18 @@ diante:
 - Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração), commit na `main` local a
   pedido da Dra., **não enviado ao GitHub e não publicado**; não testado com o WhatsApp real.
 
+## Trato feito pergunta antes de enviar (10/12/2026)
+
+Pedido da Dra.: o "Trato feito" não envia direto a mensagem dos documentos base; pergunta antes e só envia com a
+aprovação. Registro em `docs/TRATO_FEITO_CONFIRMACAO_2026-12-10.md`; regra técnica no fim de
+`src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- O botão só abre a confirmação com o texto exato da mensagem oficial 05 (`confirmar-trato-feito.tsx`). Nada é criado,
+  gravado ou enviado antes de "Enviar e registrar"; "Voltar" deixa o caso como estava.
+- Sai só o texto aprovado: se o nome do cadastro ou a biblioteca mudarem no meio, nada é enviado. O resto do fluxo não
+  mudou.
+- Status em 10/12/2026: testado localmente (suíte, tipos, build e demonstração), commit na `main` local a pedido da
+  Dra., **não enviado ao GitHub e não publicado**.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
