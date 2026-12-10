@@ -14,6 +14,9 @@ export const anaSchema = z.object({
   urgente: z.boolean(), encaminhar_humano: z.boolean(),
   dados_coletados: z.object({ nome:z.string(), cpf:z.string(), assunto:z.string(), email:z.string() }),
   proximo_passo: z.string(),
+  // Leitura do modelo sobre quem escreveu (10/12/2026, triagem-mensagem.ts). Opcional: sem ela, nada muda. Fora de
+  // "atendimento", nada é enviado; contato conhecido ou com pedido próprio vai para a equipe conferir.
+  classificacao_mensagem: z.enum(['atendimento','notificacao_automatica','codigo_verificacao','outro_robo','resposta_automatica','propaganda','oferta_comercial','spam']).optional(),
 });
 export type AnaResult = z.infer<typeof anaSchema>;
 export interface AnaState {
@@ -28,6 +31,11 @@ export interface AnaState {
   /** Pergunta de processo guardada enquanto o cadastro é localizado pelo CPF. */
   perguntaProcessoPendente?: string | undefined;
   consultaProcessoEmCurso?: { mensagemId: string; desde: string } | undefined;
+  /**
+   * Disjuntor de conversa entre robôs (10/12/2026, `triagem-mensagem.ts`): aberto quando o contato responde como
+   * máquina às respostas da Anne. Até `ate`, só um pedido claro de atendimento escrito por pessoa volta a ser respondido.
+   */
+  cicloRobo?: { desde: string; ate: string; motivo: string; mensagemId: string } | undefined;
   /** Consulta processual automática (30/11/2026): trava, lista de escolha, última movimentação informada, rastro. */
   consultaProcessual?: import('./consulta-processual/estado').EstadoConsultaProcessual | undefined;
   tipoCliente?: TipoCliente | undefined; telefone?: string | undefined;

@@ -140,7 +140,10 @@ export const lerMonitorOperacionalAnne = createServerFn({ method: 'GET' })
     ]);
     const { programadasDaConta } = await import('../monitor-programadas');
     const config = lerConfigSecretaria((ws.data?.dados as { secretaria?: unknown } | null)?.secretaria);
-    const lista = ((casos.data ?? []) as unknown as { id: string; nome: string; dados: Conversa }[]);
+    // Nome do contato como no Atendimento (10/12/2026): salvo na agenda do WhatsApp do escritório ou o número.
+    const { exibidorDaAgenda } = await import('../nomes-contatos');
+    const exibir = exibidorDaAgenda((ws.data?.dados as { agendaWhatsApp?: import('../nomes-contatos').AgendaWhatsApp } | null)?.agendaWhatsApp);
+    const lista = ((casos.data ?? []) as unknown as { id: string; nome: string; dados: Conversa }[]).map(r => ({ ...r, nome: exibir({ ...r.dados, nome: r.nome }) }));
     const gestor = await ehGestor(context.supabase, context.userId);
     const estado = (monitor.data?.estado ?? null) as unknown as import('../monitor-estado').EstadoMonitor | null;
     // A04: só o final de cada número que recebe o aviso de rotina parada (nunca o número inteiro).

@@ -31,7 +31,8 @@ import { decidirAlteracaoConsulta, decidirCancelamentoAna, operacaoExpirada } fr
 import { solicitarEmailPendente } from '@/lib/atendimento/email-rules';
 import { confirmacao40Respondivel, decidirConfirmacao40, registrarRespostaConfirmacao40, respostaConfirmacao40, textoAvisoConfirmacao } from '@/lib/atendimento/confirmacao-consulta';
 import { registrarAviso } from '@/lib/atendimento/avisos-equipe';
-import { classificarMensagemComercial, contextoFiltroComercial, registrarFiltroComercial } from '@/lib/atendimento/filtro-comercial';
+import { ROTULO_CLASSE } from '@/lib/atendimento/filtro-comercial';
+import { liberarCicloRobo, pedidoDeHorarioValido, registrarTriagem, triarMensagem, type DecisaoTriagem } from '@/lib/atendimento/triagem-mensagem';
 import { renderizarOficial } from '@/lib/atendimento/biblioteca/renderizar';
 import { marcaModelo, nomeVerificado, pedidoRedeSocial, politicaConsultaDia, textoAgendamentoConfirmado } from '@/lib/atendimento/biblioteca/selecao';
 import { emColeta, perguntaAvaliacaoDocumento, respostaDocumentoColeta } from '@/lib/atendimento/coleta';
@@ -289,6 +290,17 @@ export class SimuladorAna {
     const texto = turnoCliente.ids.length > 1 ? turnoCliente.texto : m.texto;
     const textosTurno = turnoCliente.textos.length ? turnoCliente.textos : [m.texto];
     if (turnoCliente.ids.length > 1) log(`Turno agrupado: ${turnoCliente.ids.length} mensagens seguidas do cliente.`);
+    // Mesma triagem da produção (triagem-mensagem.ts), antes de qualquer fluxo: automática, robô, propaganda ou spam
+    // ficam sem resposta, sem agenda e sem ProJuris; contato conhecido ou encaminhada vão para a equipe conferir.
+    const triagem: DecisaoTriagem = triarMensagem({ conversa: c, mensagemId: messageId, canal, texto, mensagens: turnoCliente.mensagens.length ? turnoCliente.mensagens : [m] });
+    if (triagem.acao !== 'atender') {
+      this.atualizar(cur => registrarTriagem(cur, messageId, turnoCliente.ids, triagem));
+      const rotulo = triagem.classificacao === 'atendimento' ? 'Mensagem' : ROTULO_CLASSE[triagem.classificacao];
+      turno.semResposta = triagem.acao === 'ignorar' ? `${rotulo}: a Anne não responde; fica no histórico (${triagem.motivo})` : `${rotulo}: sem resposta; a equipe confere (${triagem.motivo})`;
+      log(`Triagem: ${triagem.acao} · ${triagem.classificacao} · ${triagem.origem} · ${triagem.pontos} pontos`);
+      return;
+    }
+    if (triagem.liberarCiclo) this.atualizar(cur => liberarCicloRobo(cur));
     this.atualizar(cur => ({ ...cur, mensagens: cur.mensagens.map(x => x.id === messageId ? { ...x, iaProcessada: true } : turnoCliente.ids.includes(x.id) && !x.iaProcessada ? { ...x, iaProcessada: true, agrupadaCom: messageId } : x) }));
     // Pedido de processo pendente: insistência sem texto ("??") recebe "em conferência" antes da regra de mensagem curta.
     const pendente = this.central.pendenteDe(this.conversaId);
@@ -297,14 +309,7 @@ export class SimuladorAna {
     if (semRespostaTurno && !(confirmacao40Respondivel(c, 'telegram') && respostaConfirmacao40(m.texto))) { turno.semResposta = 'Mensagem curta de confirmação ("ok", "obrigado"...): a Ana não responde.'; return; }
     // Mesma regra da produção: saudação repetida na mesma sessão recebe uma resposta só.
     if (saudacaoRepetidaAna(c, messageId, canal)) { turno.semResposta = 'Saudação repetida: a Anne já respondeu à anterior (uma resposta só).'; return; }
-    // Mesmo filtro comercial da produção (filtro-comercial.ts), antes de qualquer chamada ao modelo.
-    const filtro = classificarMensagemComercial(texto, contextoFiltroComercial(c, messageId));
-    if (filtro.resultado !== 'atender') {
-      this.atualizar(cur => registrarFiltroComercial(cur, messageId, filtro));
-      turno.semResposta = filtro.resultado === 'comercial' ? `Comunicação comercial (${filtro.sinaisComerciais.join(', ')}): a Anne não responde; fica no histórico.` : `Parece comercial (${filtro.sinaisComerciais.join(', ')}): sem resposta; a equipe confere.`;
-      log(`Filtro comercial: ${filtro.resultado} · ${filtro.pontos} pontos`);
-      return;
-    }
+    // O filtro comercial que ficava aqui passou para a triagem acima (10/12/2026), como na produção.
     // Pedido do Instagram/LinkedIn (modelos oficiais 10.1/10.2), igual à produção: link oficial, sem modelo.
     const social = mode === 'Automática' ? pedidoRedeSocial(m.texto) : undefined;
     const oficialSocial = social ? renderizarOficial(social, {}) : undefined;
@@ -417,7 +422,10 @@ export class SimuladorAna {
       const repetida = (c.agenteAna?.listasHorarios ?? 0) > 0 || historicoHorarios.length > 0;
       const pedidosOutras = (c.agenteAna?.pedidosOutrasOpcoes ?? 0) + (outras && !temPreferenciaAna(texto) ? 1 : 0);
       const aceitouPendente = !!c.agenteAna?.horarioPendente && !!c.agenteAna.horarioPendenteDesde && Date.now() - Date.parse(c.agenteAna.horarioPendenteDesde) < 30 * 60000 && /^(?:sim|pode|pode marcar|sim pode|sim por favor|confirmo|confirmar)[.!\s]*$/i.test(m.texto.trim());
-      const especifico = !bloqueada && !primeiroContato ? (turnoCliente.ids.length > 1 ? pedidoTurno?.iso : pedidoHorarioEspecifico(m.texto)) : undefined;
+      // Horário citado só vale como pedido com intenção de agendar (10/12/2026), como na produção.
+      const agendaEmCurso = aguardaNome || ofertaUnica.length > 0 || !!alteracao || c.agenteAna?.alteracaoConsulta === 'remarcar' || outras || conviteAceito || pedidoConsultaAna(texto);
+      const horarioCitadoValido = !triagem.conteudoAutomatico && pedidoDeHorarioValido(turnoCliente.ids.length > 1 ? pedidoTurno?.texto ?? '' : m.texto, { contextoAgenda: agendaEmCurso });
+      const especifico = !bloqueada && !primeiroContato && horarioCitadoValido ? (turnoCliente.ids.length > 1 ? pedidoTurno?.iso : pedidoHorarioEspecifico(m.texto)) : undefined;
       const consultaEspecifica = !!especifico && (/\?|\b(?:tem|livre|disponivel|disponível)\b/i.test(turnoCliente.ids.length > 1 ? pedidoTurno?.texto ?? '' : m.texto) || !oferecidos.some(s => Date.parse(s) === Date.parse(especifico)));
       const selecionado = pendenteNome ? pendenteSalvo : !bloqueada && !consultaEspecifica ? (aceitouPendente ? c.agenteAna?.horarioPendente : escolhaTurno ?? (turnoCliente.ids.length <= 1 ? chosenSlot([...(c.agenteAna?.horariosTeste ?? []), ...(c.horariosOfertados ?? [])], m.texto) : undefined)) : undefined;
       if (!bloqueada && (especifico || selecionado || aceitouPendente)) raw.intencao = 'agendamento';

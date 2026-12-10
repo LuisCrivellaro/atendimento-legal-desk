@@ -2,7 +2,8 @@
 // etiqueta "Atendimento inicial". Tudo no MANAGER ADV (o UltraMsg não renomeia contatos nem aplica etiquetas).
 import { describe, expect, it, vi } from 'vitest';
 import { alternarAtendimentoInicial, aplicarAtendimentoInicialAnne, registrarNomeInformado, temAtendimentoInicial } from '@/lib/atendimento/contato-anne';
-import { nomeContatoExibido } from '@/lib/atendimento/nomes-contatos';
+import { nomeExibicaoContato } from '@/lib/atendimento/nomes-contatos';
+import { nomeParaCliente } from '@/lib/atendimento/nome-cliente';
 import { validarNome } from '@/lib/atendimento/ana-rules';
 import { mesclarCampos } from '@/lib/casos';
 import type { Conversa } from '@/lib/mock-data';
@@ -29,13 +30,14 @@ describe('nome informado pelo cliente', () => {
     expect(registrarNomeInformado(c, 'Maria Souza', 'msg-2', AGORA)).toBe(c);
     expect(registrarNomeInformado(c, 'Maria Souza Lima', 'msg-2', AGORA).nomeInformado?.nome).toBe('Maria Souza Lima');
   });
-  it('na lista, vem depois da agenda do celular e do ProJuris e antes do perfil do WhatsApp', () => {
+  it('não decide o nome da lista (10/12/2026): salvo no WhatsApp do escritório = nome salvo; senão, o número', () => {
     const c = { ...base, nomeInformado: { nome: 'Maria Souza Lima', em: AGORA.toISOString(), mensagem: 'm' } };
-    expect(nomeContatoExibido(c, { telefone: c.telefone, perfil: 'Mari 💕' })).toBe('Maria Souza Lima');
-    expect(nomeContatoExibido(c)).toBe('Maria Souza Lima');
-    expect(nomeContatoExibido(c, { telefone: c.telefone, agenda: 'Maria (salvo no celular)' })).toBe('Maria (salvo no celular)');
-    expect(nomeContatoExibido(c, undefined, 'RT - 00100 - MARIA SOUZA')).toBe('RT - 00100 - MARIA SOUZA');
-    expect(nomeContatoExibido({ ...base }, { telefone: base.telefone, perfil: 'Mari 💕' })).toBe('Mari 💕');
+    expect(nomeExibicaoContato(c, { telefone: c.telefone, perfil: 'Mari 💕' })).toBe('+55 11 98888-7777');
+    expect(nomeExibicaoContato(c)).toBe('+55 11 98888-7777');
+    expect(nomeExibicaoContato(c, { telefone: c.telefone, agenda: 'Maria (salvo no celular)', salvo: true })).toBe('Maria (salvo no celular)');
+    expect(nomeExibicaoContato({ ...base }, { telefone: base.telefone, perfil: 'Mari 💕' })).toBe('+55 11 98888-7777');
+    // O nome informado continua valendo para falar com o cliente (respostas prontas, saudações).
+    expect(nomeParaCliente(c)).toBe('Maria Souza Lima');
   });
 });
 

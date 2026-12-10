@@ -14,7 +14,7 @@ import { PERGUNTA_ENCERRAMENTO, chaveEvento, dataHoraDoEvento, deveEnviarEncerra
 import { hashTexto, mensagemRevisora, proximoCodigo, type PedidoProcesso } from './consulta-processo';
 import type { AndamentoPJ } from '../projuris/processos';
 import { cancelamentoDoMovimento, redesignacaoDoMovimento, registrarEventoCancelado, registrarEventoRascunho, ruidoDoMovimento, tipoDaPericia, trechoDaRedesignacao } from './eventos-processuais';
-import { nomeRegistrado } from './nome-cliente';
+import { nomeDoCaso, nomeRegistrado } from './nome-cliente';
 
 type Db = SupabaseClient<Database>;
 
@@ -134,7 +134,7 @@ export async function criarAvisosEventos(db: Db, owner: string, codigoProcesso: 
       const chave = chaveEvento(e);
       if (c.agenteAna?.avisosEventos?.includes(chave)) continue;
       const codigo = proximoCodigo(await reservarCodigo(db, owner));
-      const nome = nomeRegistrado(c) || vinculo.nome || c.nome;
+      const nome = nomeRegistrado(c) || vinculo.nome || nomeDoCaso(c);
       const texto = rascunhoAvisoEvento(e, nome, modelos);
       const pedido: PedidoProcesso = {
         codigo, conversaId: caso.id, contato: { nome, telefone: c.agenteAna?.telefone ?? c.telefone }, identificadoPor: 'vínculo confirmado no ProJuris',

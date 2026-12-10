@@ -6,7 +6,7 @@ import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Database } from '@/integrations/supabase/types';
 import type { Conversa } from '../../mock-data';
 import type { OfficeState } from '../../office';
-import { nomeRegistrado } from '../nome-cliente';
+import { nomeDoCaso, nomeRegistrado } from '../nome-cliente';
 
 /**
  * Painel das automações críticas (Integrações): relatório do Fernando e confirmação 40 min antes.
@@ -106,7 +106,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
           annePausada: canal.data?.agente_ativo === false,
         }, agora);
         const situacao = d.tipo === 'aguardar' ? 'prevista' : d.tipo === 'enviar' ? 'saindo agora' : d.tipo === 'ignorar' ? d.motivo : d.tipo === 'cancelar' ? `não sai: ${d.motivo}` : d.motivo === 'anne_pausada' ? 'não sai: Anne pausada' : `não sai: ${d.motivo.replace(/_/g, ' ')}`;
-        return { conversaId: r.id, nome: primeiroNome(r.nome || nomeRegistrado(r.dados)), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
+        return { conversaId: r.id, nome: primeiroNome(nomeRegistrado(r.dados) || nomeDoCaso({ ...r.dados, nome: r.nome })), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
       }).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
     }
     const cfgPrincipal = lerConfigSecretaria(((workspaces.find(w => w.owner_id === conta)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);

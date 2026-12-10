@@ -15,10 +15,12 @@ describe('regras da entrada do WhatsApp do escritório', () => {
     expect(destinoIgnoradoWhatsApp('status@broadcast')).toBe(true);
     expect(destinoIgnoradoWhatsApp('5511999600306@c.us')).toBe(false);
   });
-  it('nova conversa usa o nome do perfil só como rótulo e começa na etapa inicial', () => {
+  it('nova conversa nasce com o número, guarda o perfil só como dado auxiliar e começa na etapa inicial', () => {
     const n = novaConversaWhatsApp('12345678-aaaa-bbbb-cccc-000000000000', '5511999600306', 'Maria\u0007', new Date('2026-10-27T21:00:00Z'));
-    expect(n.nome).toBe('Maria');
-    expect(n.dados).toMatchObject({ modoIA: 'Automática', telefone: '5511999600306', etapa: 'inicial', etapaPipeline: 0, mensagens: [], origem: 'whatsapp' });
+    // 10/12/2026: o nome de perfil nunca é o nome do caso nem o nome de exibição.
+    expect(n.nome).toBe('WhatsApp +55 11 99960-0306');
+    expect(n.dados).toMatchObject({ modoIA: 'Automática', telefone: '5511999600306', nomePerfilWhatsApp: 'Maria', etapa: 'inicial', etapaPipeline: 0, mensagens: [], origem: 'whatsapp' });
+    expect(novaConversaWhatsApp('12345678-x', '33612345678', 'Princesinha 💕').nome).toBe('WhatsApp +33 6 12 34 56 78');
     expect(novaConversaWhatsApp('12345678-x', '11999990001', '').nome).toMatch(/^WhatsApp /);
   });
   it('reconhece mensagens do sistema, inclusive com a lista numerada do UltraMsg, e não confunde resposta curta', () => {

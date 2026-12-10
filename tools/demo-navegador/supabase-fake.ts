@@ -6,7 +6,8 @@ export const USER = '11111111-1111-4111-8111-111111111111';
 const LAWYER2 = '22222222-2222-4222-8222-222222222222';
 const caseId = (i: number) => `aaaaaaaa-0000-4000-8000-00000000000${i}`;
 // v3 (07/12/2026): áudios fictícios na semente (mensagens de voz do Atendimento).
-const KEY = 'manager-adv-demo-db-v3';
+// v4 (10/12/2026): agenda fictícia do WhatsApp do escritório (nomes salvos e um contato não salvo).
+const KEY = 'manager-adv-demo-db-v4';
 const SESSION_KEY = 'manager-adv-demo-session-v1';
 type Row = Record<string, any>;
 
@@ -95,6 +96,21 @@ function seedDb(): Record<string, Row[]> {
       training: { instrucoes: 'Responda com clareza e acolhimento. Não prometa resultados. Encaminhe questões jurídicas à advogada responsável.', proibidos: ['garantia de resultado', 'prazo de pagamento', 'valor da causa', 'honorários', 'ganhar'], exemplos: [], versoes: [] },
     },
   });
+  // Agenda fictícia do WhatsApp do escritório (10/12/2026): quatro contatos salvos (com código e anotação da equipe) e
+  // um não salvo, que aparece pelo número. Os perfis são só referência e nunca viram o nome mostrado.
+  const agendaDemo: [number, string | null, string][] = [
+    [0, 'Mariana Albuquerque – Previdenciário', 'Mari 🌸'], [1, '0217 – Rogério Batista', 'Rogério B.'],
+    [2, 'Helena Cardoso Prado', 'Lena'], [3, null, 'Paulinho ⚽'], [4, 'Juliana – Cliente', 'Ju'],
+  ];
+  const contatosDemo: Row = {};
+  for (const [i, salvo, perfil] of agendaDemo) {
+    const telefone = String(db.casos[i]!.dados.telefone ?? '').replace(/\D/g, '').replace(/^(?!55)/, '55');
+    contatosDemo[`55${telefone.slice(2, 4)}${telefone.slice(-8)}`] = { telefone, chatId: `${telefone}@c.us`, perfil, conferidoEm: now, ...(salvo ? { agenda: salvo, salvo: true } : { salvo: false }) };
+  }
+  db.office_workspace[0]!.dados.agendaWhatsApp = {
+    contatos: contatosDemo, sincronizadoEm: now, ambiguos: 0,
+    ultimaSincronizacao: { em: now, origem: 'automatica', status: 'ok', sincronizados: 5, salvos: 4, naoSalvos: 1, semConfirmacao: 0, novos: 0, renomeados: 0, removidos: 0, removidosRetidos: 0, ambiguos: 0, erros: [] },
+  };
   // Helena já tem checklist e minuta aprovadas (caso em andamento).
   db.legal_approvals.push({ caso_id: caseId(2), kind: 'checklist', revision: '*' }, { caso_id: caseId(2), kind: 'draft', revision: '*' });
   return db;

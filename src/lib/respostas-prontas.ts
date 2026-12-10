@@ -5,6 +5,7 @@ import { normalized } from './atendimento';
 import { MODELO_CONFIRMACAO_CONSULTA } from './atendimento/confirmacao-consulta';
 import { TEXTOS_COLETA, type ChaveTextoColeta } from './atendimento/coleta';
 import { PERGUNTA_ENCERRAMENTO } from './atendimento/acompanhamento';
+import { nomeParaCliente, primeiroNome } from './atendimento/nome-cliente';
 
 export const REPLY_CATEGORIES = ['Boas-vindas', 'Documentos', 'Agendamento', 'Processo', 'Geral'] as const;
 export type ReplyCategory = (typeof REPLY_CATEGORIES)[number];
@@ -82,20 +83,27 @@ export function mergeReplies(saved?: Partial<SavedReplies>): QuickReply[] {
   return [...base, ...extra].map((r, i) => ({ r, i })).sort((a, b) => order(a.r.categoria) - order(b.r.categoria) || a.i - b.i).map((x) => x.r);
 }
 
-/** Troca as variáveis conhecidas pelos dados do cliente. Campos livres (ex.: {data}) ficam para a atendente preencher. */
-export function fillReply(texto: string, c: Pick<Conversa, 'nome' | 'atendimento' | 'documentos'>): string {
+/**
+ * Troca as variáveis conhecidas pelos dados do cliente. Campos livres (ex.: {data}) ficam para a atendente preencher.
+ * {nome} e {nome_completo} (10/12/2026) vêm só de fonte confiável (`nomeParaCliente`, ou `nomeCliente` já calculado
+ * pela tela com a agenda): nunca o nome de perfil do WhatsApp gravado como nome do caso, nem os códigos e observações
+ * do nome salvo na agenda ("439 – Tinia Regina" vira "Tinia"). Sem nome confiável, a frase sai sem nome.
+ */
+export function fillReply(texto: string, c: Pick<Conversa, 'nome' | 'atendimento' | 'documentos'> & Partial<Pick<Conversa, 'nomePerfilWhatsApp' | 'nomeInformado' | 'agenteAna'>> & { origem?: string | undefined }, nomeCliente?: string): string {
   const faltantes = c.documentos.filter((d) => !d.recebido).map((d) => d.nome);
+  const completo = (nomeCliente ?? nomeParaCliente(c)).trim();
   const values: Record<string, string> = {
-    nome: c.nome.split(' ')[0] ?? c.nome,
-    nome_completo: c.nome,
+    nome: primeiroNome(completo),
+    nome_completo: completo,
     documentos_faltantes: faltantes.length ? faltantes.join(', ') : 'nenhum documento pendente',
     atendimento: c.atendimento,
   };
   const primeiro = values['nome']?.trim() ?? '';
-  // Sem nome conhecido: tira {nome} e a vírgula ao redor, sem deixar a frase quebrada.
-  const base = primeiro && !/^novo contato$/i.test(c.nome.trim())
+  // Sem nome conhecido: tira {nome} (e {nome_completo}) e a vírgula ao redor, sem deixar a frase quebrada.
+  const base = primeiro
     ? texto
     : texto
+        .replace(/\{nome_completo\}/gi, '{nome}')
         .replace(/\{nome\}, (\p{Ll})/gu, (_a, l: string) => l.toUpperCase())
         .replace(/ ?, \{nome\}([.!?,])/g, '$1')
         .replace(/\{nome\}([.!?]) ?/g, '')

@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Pencil, Trash2, AlertCircle } from 'lucide-react';
+import { ChevronDown, Pencil, Trash2, AlertCircle, UserRound } from 'lucide-react';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import { mensagemDaEquipe, motivoNaoApagaParaTodos, motivoNaoEdita, temMenuMensagem } from '@/lib/atendimento/apagar-mensagem';
 import { cn } from '@/lib/utils';
@@ -9,7 +9,7 @@ import type { CaseFile } from '@/lib/office';
 import type { Conversa, Mensagem, StatusMensagem } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
 import { RotuloOrigem } from './anne-secretaria';
-import { TEXTO_FILTRO } from '@/lib/atendimento/filtro-comercial';
+import { textoFiltroComercial } from '@/lib/atendimento/filtro-comercial';
 import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
 import { duracaoAudio, duracaoDaMensagem, ehAudio } from '@/lib/atendimento/audio';
 import { PlayerAudio, type FonteAudio } from './audio-player';
@@ -23,12 +23,15 @@ import { codigoVersao } from '@/lib/treinamento';
 // Tons definidos no design system (src/styles.css, --avatar-1 a --avatar-8).
 const CORES = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--avatar-${n})`);
 const corDoNome = (nome: string) => CORES[[...nome].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % CORES.length]!;
-const iniciais = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+// Só palavras que começam com letra: "439 – Tinia Regina" vira "TR"; um número (contato não salvo) não tem iniciais.
+const iniciais = (n: string) => n.split(/\s+/).filter(p => /^\p{L}/u.test(p)).slice(0, 2).map(p => [...p][0] ?? '').join('').toLocaleUpperCase('pt-BR');
 
 export function ClienteAvatar({ nome, foto, className }: { nome: string; foto?: string | undefined; className?: string }) {
   const [falhou, setFalhou] = useState('');
   if (foto && falhou !== foto) return <img src={foto} alt="" onError={() => setFalhou(foto)} referrerPolicy="no-referrer" className={cn('size-8 shrink-0 rounded-full object-cover', className)} />;
-  return <span aria-hidden="true" style={{ backgroundColor: corDoNome(nome) }} className={cn('flex size-8 shrink-0 select-none items-center justify-center rounded-full text-2xs font-semibold text-avatar-ink', className)}>{iniciais(nome)}</span>;
+  const letras = iniciais(nome);
+  // Contato não salvo aparece pelo número (10/12/2026): avatar genérico, como no WhatsApp.
+  return <span aria-hidden="true" style={{ backgroundColor: corDoNome(nome) }} className={cn('flex size-8 shrink-0 select-none items-center justify-center rounded-full text-2xs font-semibold text-avatar-ink', className)}>{letras || <UserRound className="size-[55%]" />}</span>;
 }
 
 /** Tiques do WhatsApp: relógio (simulada), um tique cinza (enviada), dois cinza (entregue), dois azuis (vista). */
@@ -106,10 +109,10 @@ function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Me
 const JANELA_MENSAGENS = 80;
 
 /** `janela`: quantas mensagens desenhar ao abrir (padrão 80; as medições usam Infinity para reproduzir o comportamento antigo). */
-type PropsMensagens = { c: Conversa; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;/** Busca de novo no WhatsApp um arquivo do cliente que não foi guardado. */onGuardarDeNovo?:(m:Mensagem)=>Promise<unknown>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
+type PropsMensagens = { c: Conversa; /** Nome de exibição do contato (salvo na agenda ou número) e foto, para o avatar ao lado dos balões. */nomeCliente?: string | undefined; fotoCliente?: string | undefined; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;/** Busca de novo no WhatsApp um arquivo do cliente que não foi guardado. */onGuardarDeNovo?:(m:Mensagem)=>Promise<unknown>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
 
 // memo: digitar no campo de texto não redesenha a conversa (as props só mudam quando a conversa muda).
-export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,onGuardarDeNovo,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
+export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCliente, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,onGuardarDeNovo,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
   const todos = useMemo(() => agruparMensagens(c.mensagens.filter(m=>!userId||!m.ocultaPara?.includes(userId))), [c.mensagens, userId]);
   // Menu aberto (id da mensagem): um por vez, aberto pela seta ou pelo botão direito sobre o balão.
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
@@ -156,14 +159,14 @@ export const ChatMessages = memo(function ChatMessages({ c, arquivos = [],userId
     // Botão direito abre o menu da mensagem; com texto selecionado fica o menu do navegador (copiar).
     const aoMenuContexto = comMenu ? (e: React.MouseEvent) => { if (window.getSelection()?.toString().trim()) return; e.preventDefault(); setMenuAberto(m.id); } : undefined;
     return <div key={m.id}>{sep}<div data-message="true" className={cn('flex items-start gap-2', out ? 'justify-end' : 'justify-start', inicio ? 'pt-2' : 'pt-0.5', nova)}>
-      {!out && (inicio ? <ClienteAvatar nome={c.nome} className="mt-0.5" /> : <span className="w-8 shrink-0" aria-hidden="true" />)}
+      {!out && (inicio ? <ClienteAvatar nome={nomeCliente ?? c.nome} foto={fotoCliente} className="mt-0.5" /> : <span className="w-8 shrink-0" aria-hidden="true" />)}
       <div onContextMenu={aoMenuContexto} className={cn('zap-bubble relative max-w-[78%] break-words text-sm leading-[1.45] lg:max-w-[65%]', imagem ? 'p-1' : 'px-2.5 pb-1.5 pt-1.5', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
         {comMenu && onDelete && <MenuMensagem m={m} aberto={menuAberto === m.id} onAberto={v => setMenuAberto(v ? m.id : null)} gestor={canDeleteForEveryone} onDelete={onDelete} onEdit={onEdit} />}
         {emissor && <p title={m.geracaoIA ? `Resposta do modelo ${m.geracaoIA.modelo}, treinamento ${codigoVersao(m.geracaoIA.treinamento)}` : undefined} className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
         {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <ImagemConversa m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <DocumentoConversa m={m} arquivo={arquivo} />}
         {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
         {m.tipoIdentificado && <p className="mt-1 px-0.5 text-xs text-primary">{m.tipoIdentificado}</p>}
-        {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{TEXTO_FILTRO[m.filtroComercial.resultado]}</p>}
+        {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{textoFiltroComercial(m.filtroComercial)}</p>}
         {m.pdfStart && <div className="mt-1 min-w-0 px-0.5 text-2xs"><a href={m.pdfStart.url} target="_blank" rel="noreferrer" className="break-all text-primary underline">PDF em Start · {m.pdfStart.nome}</a><p className="text-muted-foreground">Tipo: {m.pdfStart.tipoDocumento} · Descrição: {m.pdfStart.descricao}</p></div>}
         {m.pendenciaPdf && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaPdf}</p>}
         {m.pendenciaDrive && !m.driveUrl && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaDrive}</p>}

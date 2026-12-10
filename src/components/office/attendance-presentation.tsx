@@ -33,6 +33,8 @@ import { AppointmentControls } from './appointment-controls';
 import { SecaoRecolhivel, TextoExpansivel } from './blocos';
 import { PastaDrive } from './pasta-drive';
 import { ultimoAvisoGravacao } from '@/lib/lgpd';
+import { exibicaoEhNumero, nomeSalvoContato, type NomeContatoWhatsApp } from '@/lib/atendimento/nomes-contatos';
+import { nomeConfiavel, nomeDoCaso } from '@/lib/atendimento/nome-cliente';
 
 /** Aba do painel do cliente: altura da faixa (56px), sublinhado na cor de ação (6,3:1), largura pelo texto (styles.css). */
 const ABA = 'h-full rounded-none border-b-2 border-transparent text-xs font-medium text-muted-foreground transition-colors duration-[var(--motion-quick)] hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
@@ -121,8 +123,8 @@ function EtiquetaAtendimentoInicial({ c, busy, update }: { c: Conversa; busy: bo
   );
 }
 
-export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSummary, busy, jobs, updateContract, initialTab = 'cliente', work, loadingRecords, recordsError, refreshRecords }: {
-  c: Conversa; nomeExibicao?: string; update: (fn: (c: Conversa) => Conversa) => Promise<unknown>; summary: string; refreshSummary: () => void;
+export function AttendanceDetails({ c, nomeExibicao, contato, update, summary, refreshSummary, busy, jobs, updateContract, initialTab = 'cliente', work, loadingRecords, recordsError, refreshRecords }: {
+  c: Conversa; nomeExibicao?: string; /** Registro do número na agenda do WhatsApp do escritório. */ contato?: NomeContatoWhatsApp | undefined; update: (fn: (c: Conversa) => Conversa) => Promise<unknown>; summary: string; refreshSummary: () => void;
   busy: boolean; jobs: ReturnType<typeof programmed>; updateContract: () => void; initialTab?: string;
   work: OfficeCase; loadingRecords: boolean; recordsError: boolean; refreshRecords: () => Promise<unknown>;
 }) {
@@ -149,9 +151,22 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
                 <dt className="text-xs text-muted-foreground">Nome</dt>
                 <dd className="font-medium">
                   {nomeExibicao ?? c.nome}
-                  {/* Nome vindo do que o próprio cliente escreveu (contato-anne.ts): a origem fica dita. */}
-                  {c.nomeInformado && nomeExibicao === c.nomeInformado.nome && <span className="block text-xs font-normal text-muted-foreground">Informado pelo cliente na conversa</span>}
+                  {/* Regra de 10/12/2026 (nomes-contatos.ts): nome salvo na agenda do WhatsApp do escritório ou o número. */}
+                  {nomeSalvoContato(contato) ? <span className="block text-xs font-normal text-muted-foreground">Como está salvo no WhatsApp do escritório</span> : exibicaoEhNumero(nomeExibicao ?? '') && <span className="block text-xs font-normal text-muted-foreground">Não salvo no WhatsApp do escritório: aparece o número</span>}
                 </dd>
+                {/* Outros nomes, só como referência: nenhum deles muda o nome mostrado na lista. */}
+                {nomeDoCaso(c) && nomeDoCaso(c) !== nomeExibicao && <>
+                  <dt className="text-xs text-muted-foreground">Nome do caso</dt>
+                  <dd>{nomeDoCaso(c)}</dd>
+                </>}
+                {nomeConfiavel(c.nomeInformado?.nome) && nomeConfiavel(c.nomeInformado?.nome) !== nomeExibicao && <>
+                  <dt className="text-xs text-muted-foreground">Informado</dt>
+                  <dd>{nomeConfiavel(c.nomeInformado?.nome)}<span className="block text-xs text-muted-foreground">Escrito pelo cliente na conversa</span></dd>
+                </>}
+                {(contato?.perfil || c.nomePerfilWhatsApp) && <>
+                  <dt className="text-xs text-muted-foreground">Perfil</dt>
+                  <dd className="text-muted-foreground">{contato?.perfil || c.nomePerfilWhatsApp}<span className="block text-xs">Nome público do WhatsApp; só referência</span></dd>
+                </>}
                 <dt className="text-xs text-muted-foreground">CPF</dt>
                 <dd className="tabular-nums"><TextoCopiavel valor={c.cpf} rotulo="CPF" /></dd>
                 <dt className="text-xs text-muted-foreground">Telefone</dt>
@@ -190,7 +205,7 @@ export function AttendanceDetails({ c, nomeExibicao, update, summary, refreshSum
               {/* Prévia de 3 linhas; "Ver mais" só aparece quando o resumo passa disso (antes aparecia sempre). */}
               <TextoExpansivel
                 key={summary}
-                texto={summary || `${c.nome} · ${c.documentos.filter(d => !d.recebido).length} documentos pendentes.`}
+                texto={summary || `${nomeExibicao ?? c.nome} · ${c.documentos.filter(d => !d.recebido).length} documentos pendentes.`}
                 rotuloAbrir="Ver mais"
                 rotuloFechar="Ver menos"
                 className="text-sm leading-relaxed text-graphite-700"

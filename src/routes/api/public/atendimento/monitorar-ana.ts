@@ -28,12 +28,24 @@ async function trabalhoMonitor(request: Request, segundoPlano: boolean) {
   }
   const { conferirRotinas } = await import('@/lib/monitoramento/aviso-rotinas.server');
   await conferirRotinas(supabaseAdmin, 'monitor');
+  // Nomes da agenda do WhatsApp (10/12/2026): conferido antes se a leitura é devida (15 min sem leitura boa ou conversa
+  // nova), para reservar o tempo dela no fim; antes ela ficava com a sobra de ~3 s e podia ser cortada.
+  const { donaEntradaWhatsApp } = await import('@/lib/atendimento/entrada-whatsapp.server');
+  const dona = await donaEntradaWhatsApp(supabaseAdmin);
+  let nomesDevidos: Record<string, string> | null = null;
+  if (dona.ownerId) {
+    try {
+      const { lerAgendaWhatsApp, lerChavesConversas, sincronizacaoDevida } = await import('@/lib/atendimento/nomes-contatos.server');
+      const [agenda, chaves] = await Promise.all([lerAgendaWhatsApp(supabaseAdmin, dona.ownerId), lerChavesConversas(supabaseAdmin, dona.ownerId)]);
+      if (sincronizacaoDevida(agenda, chaves)) nomesDevidos = chaves;
+    } catch { console.error('Conferência dos nomes da agenda indisponível; nomes anteriores preservados.'); }
+  }
   let operacional: { ok: boolean; falhas: string[]; adiadas: string[] } | { ignorado: string } | { erro: string };
   try {
     const { executarMonitorOperacional } = await import('@/lib/atendimento/monitor-operacional.server');
     // Em segundo plano: o que sobrar do orçamento, com folga para nomes e saúde. Dentro da chamada (pode ser cortada
     // em poucos segundos): orçamento curto, rodízio pela etapa há mais tempo sem rodar e progresso gravado por etapa.
-    const orcamentoMs = segundoPlano ? Math.max(5000, ORCAMENTO_SEGUNDO_PLANO_MS - (Date.now() - comeco) - 3000) : 8000;
+    const orcamentoMs = segundoPlano ? Math.max(5000, ORCAMENTO_SEGUNDO_PLANO_MS - (Date.now() - comeco) - 3000 - (nomesDevidos ? RESERVA_NOMES_MS : 0)) : 8000;
     const estado = await executarMonitorOperacional(supabaseAdmin, request, new Date(), { orcamentoMs, dentroDaChamada: !segundoPlano });
     operacional = 'ignorado' in estado ? { ignorado: estado.ignorado } : { ok: estado.ok, falhas: estado.historico[0]?.falhas ?? [], adiadas: estado.adiadas ?? [] };
   } catch (e) {
@@ -41,16 +53,18 @@ async function trabalhoMonitor(request: Request, segundoPlano: boolean) {
     operacional = { erro: 'Monitor operacional indisponível' };
   }
   const { verificarESalvar } = await import('@/lib/monitoramento/saude.server');
-  const { donaEntradaWhatsApp } = await import('@/lib/atendimento/entrada-whatsapp.server');
-  const dona = await donaEntradaWhatsApp(supabaseAdmin);
-  if (dona.ownerId) {
+  const s = await verificarESalvar(supabaseAdmin);
+  if (dona.ownerId && nomesDevidos) {
     const { sincronizarNomesWhatsApp } = await import('@/lib/atendimento/nomes-contatos.server');
-    try { await sincronizarNomesWhatsApp(supabaseAdmin, dona.ownerId, true); }
+    // Prazo: a leitura é cortada antes do limite do `waitUntil`; corte ou falha não mudam nenhum nome.
+    try { await sincronizarNomesWhatsApp(supabaseAdmin, dona.ownerId, { origem: 'automatica', chaves: nomesDevidos, prazo: comeco + ORCAMENTO_SEGUNDO_PLANO_MS + 2000 }); }
     catch { console.error('Atualização automática dos nomes da agenda indisponível; nomes anteriores preservados.'); }
   }
-  const s = await verificarESalvar(supabaseAdmin);
   return { geral: s.geral, alertas: s.alertas.length, critica, operacional };
 }
+
+/** Tempo reservado no fim da rodada para a leitura da agenda do WhatsApp, quando ela é devida. */
+const RESERVA_NOMES_MS = 8000;
 
 export const Route = createFileRoute('/api/public/atendimento/monitorar-ana')({ server: { handlers: { POST: async ({ request }) => {
   const failure = await authenticateCronRequest(request);

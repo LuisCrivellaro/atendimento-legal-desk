@@ -15,5 +15,9 @@ export const lerResumoPainelAnne = createServerFn({ method: 'GET' })
     if (ws.error || casos.error) throw new Error('Resumo indisponível.');
     const { lerBiblioteca } = await import('./biblioteca/renderizar');
     const { resumoPainel } = await import('./painel-atendimento');
-    return resumoPainel((casos.data ?? []) as unknown as { id: string; nome: string; dados: Conversa }[], lerBiblioteca((ws.data?.dados as { bibliotecaMensagens?: unknown } | null)?.bibliotecaMensagens), new Date());
+    // Nome do contato como no Atendimento (10/12/2026): salvo na agenda do WhatsApp do escritório ou o número.
+    const { exibidorDaAgenda } = await import('./nomes-contatos');
+    const exibir = exibidorDaAgenda((ws.data?.dados as { agendaWhatsApp?: import('./nomes-contatos').AgendaWhatsApp } | null)?.agendaWhatsApp);
+    const linhas = ((casos.data ?? []) as unknown as { id: string; nome: string; dados: Conversa }[]).map(r => ({ ...r, nome: exibir({ ...r.dados, nome: r.nome }) }));
+    return resumoPainel(linhas, lerBiblioteca((ws.data?.dados as { bibliotecaMensagens?: unknown } | null)?.bibliotecaMensagens), new Date());
   });

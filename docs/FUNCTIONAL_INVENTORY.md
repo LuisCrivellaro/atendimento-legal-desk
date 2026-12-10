@@ -315,7 +315,7 @@ Correção da Anne, não rodada visual. Única mudança de tela:
 
 | Item | Depois |
 |---|---|
-| Canal e Agente → WhatsApp do escritório: "Nomes da agenda" (atualizar), entrada de novos contatos | ✅ iguais |
+| Canal e Agente → WhatsApp do escritório: "Nomes da agenda" (atualizar), entrada de novos contatos | ✅ entrada igual; "Atualizar nomes" virou "Sincronizar contatos do WhatsApp" (10/12/2026, sênior/admin), com resumo da leitura e confirmação de remoção em massa (docs/WHATSAPP_NOMES_CONTATOS_2026-12-10.md) |
 | Canal e Agente → WhatsApp do escritório: "Nomes informados na conversa" | ✅ novo: "Conferir nomes" lista os nomes gravados que não são nome de pessoa; "Corrigir N" (com confirmação) remove só os que são resposta de conversa; sênior/admin |
 
 ## Mensagens de voz no Atendimento (07/12/2026, `ATENDIMENTO_AUDIO_2026-12-07.md`)

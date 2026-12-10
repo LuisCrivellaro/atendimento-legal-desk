@@ -17,7 +17,8 @@ import {
   lerEntradaWhatsApp, salvarEntradaWhatsApp,
 } from '@/lib/atendimento/envio.functions';
 import type { Conversa } from '@/lib/mock-data';
-import { atualizarNomesWhatsApp, conferirNomesClientes, lerNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
+import { conferirNomesClientes } from '@/lib/atendimento/nomes-contatos.functions';
+import { SincronizarContatos } from './sincronizar-contatos';
 
 type ContatoLista = Awaited<ReturnType<typeof listarContatosTeste>>[number];
 
@@ -26,15 +27,12 @@ function Cartao({ title, children }: { title: string; children: React.ReactNode 
   return <section className="border-t pt-4 first:border-t-0 first:pt-0"><h3 className="section-title mb-3">{title}</h3>{children}</section>;
 }
 
-export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGerenciar = false }: {
-  open: boolean; onOpenChange: (v: boolean) => void; conversas: Conversa[]; onConfig?: (c: CanalConfig) => void; podeGerenciar?: boolean;
+export function CanalAgente({ open, onOpenChange, conversas, nomeConversa = c => c.nome, onConfig, podeGerenciar = false }: {
+  open: boolean; onOpenChange: (v: boolean) => void; conversas: Conversa[];
+  /** Nome de exibição da conversa (salvo na agenda do WhatsApp ou número), o mesmo da lista do Atendimento. */
+  nomeConversa?: (c: Conversa) => string; onConfig?: (c: CanalConfig) => void; podeGerenciar?: boolean;
 }) {
   const qc = useQueryClient();
-  const lerNomes=useServerFn(lerNomesWhatsApp);
-  const atualizarNomes=useServerFn(atualizarNomesWhatsApp);
-  const agenda=useQuery({queryKey:['whatsapp-nomes'],queryFn:()=>lerNomes(),enabled:open});
-  const [nomesBusy,setNomesBusy]=useState(false);
-  const [nomesInfo,setNomesInfo]=useState('');
   // Conferência dos nomes gravados nas conversas (07/12/2026): lista e corrige só o que é resposta de conversa.
   const conferirNomes=useServerFn(conferirNomesClientes);
   const [conferencia,setConferencia]=useState<Awaited<ReturnType<typeof conferirNomesClientes>>|null>(null);
@@ -110,10 +108,8 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
       </Cartao>
 
       <Cartao title="WhatsApp do escritório">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <div className="text-sm"><p className="font-medium">Nomes da agenda</p><p className="text-xs text-muted-foreground">{agenda.data?.sincronizadoEm?`Última atualização: ${new Date(agenda.data.sincronizadoEm).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}`:'Ainda não sincronizada'}</p>{nomesInfo&&<p role="status" className="text-xs text-muted-foreground">{nomesInfo}</p>}</div>
-          <Button size="sm" variant="outline" disabled={!podeGerenciar||nomesBusy} onClick={()=>{setNomesBusy(true);void executar('Atualizar nomes da agenda',async()=>{try{const r=await atualizarNomes();setNomesInfo(`${r.atualizados} nomes da agenda sincronizados${r.ambiguos?`; ${r.ambiguos} números com nomes conflitantes, preservados`:''}.`);await qc.invalidateQueries({queryKey:['whatsapp-nomes']});}finally{setNomesBusy(false);}});}}>{nomesBusy?<Loader2 className="animate-spin"/>:<RefreshCw/>}Atualizar nomes</Button>
-        </div>
+        {/* Nomes dos contatos (10/12/2026): sincronização com a agenda do WhatsApp do escritório e resultado. */}
+        <SincronizarContatos podeGerenciar={podeGerenciar} />
         <div className="mb-4 border-b pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm"><p className="font-medium">Nomes informados na conversa</p><p className="text-xs text-muted-foreground">Confere se algum nome gravado é resposta de conversa, como “Siim está ótimo”.</p></div>
@@ -148,7 +144,8 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
           <Button size="icon" aria-label="Adicionar contato" disabled={!form.chatId.trim() || !form.telefone.trim()} onClick={adicionar}><Plus /></Button>
         </div>
         <div className="divide-y">{(contatos.data ?? []).filter(c => c.canal === canalContato).map(c => <div key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-xs">
-          <span className="min-w-28 font-medium">{c.nome || 'Sem nome'}</span>
+          {/* Contato com conversa: o mesmo nome da lista do Atendimento (salvo na agenda ou número), nunca o perfil. */}
+          <span className="min-w-28 font-medium">{(c.conversa_id && conversas.find(cv => cv.id === c.conversa_id) ? nomeConversa(conversas.find(cv => cv.id === c.conversa_id)!) : c.nome) || 'Sem nome'}</span>
           <span className="text-muted-foreground">{c.contato_externo} · {c.telefone_ficticio}</span>
           <span className={c.status === 'liberado' ? 'text-success' : c.status === 'bloqueado' ? 'text-destructive' : 'text-pending-foreground'}>
             {c.status === 'liberado' ? 'Liberado' : c.status === 'bloqueado' ? 'Bloqueado' : 'Aguardando liberação'}</span>
@@ -157,7 +154,7 @@ export function CanalAgente({ open, onOpenChange, conversas, onConfig, podeGeren
               <SelectTrigger aria-label={`Conversa vinculada de ${c.nome || 'contato'}`} className="h-8 w-40 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="nenhuma">Sem conversa</SelectItem>
-                {conversas.map(cv => <SelectItem key={cv.id} value={cv.id}>{cv.nome}</SelectItem>)}
+                {conversas.map(cv => <SelectItem key={cv.id} value={cv.id}>{nomeConversa(cv)}</SelectItem>)}
               </SelectContent>
             </Select>
             {c.status !== 'liberado' && <Button size="sm" variant="outline" onClick={() => atualizar(c, { status: 'liberado' })}>Liberar</Button>}

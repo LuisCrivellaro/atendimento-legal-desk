@@ -22,7 +22,7 @@ import { MAX_OPCOES_LISTA, mensagemAndamento, mensagemDuvidaJuridica, mensagemEn
 import { analisarProcesso } from './movimentos';
 import { referenciaInformada, type EsperaCpf, type SelecaoProcesso } from './estado';
 import { verificarResposta, type ContextoVerificacao } from './verificacao';
-import { nomeRegistrado } from '../nome-cliente';
+import { nomeDoCaso, nomeRegistrado } from '../nome-cliente';
 
 export interface PortasConsultaProcessual {
   agora(): Date;
@@ -104,8 +104,9 @@ export function detalheFalha(etapa: string, erro: unknown): string {
  */
 export function nomeDoContato(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerfilWhatsApp'>): string | undefined {
   const limpar = (n: string | undefined) => n?.replace(/^\s*(?:(?:RT|AC)\b[\s\-–|:/+.\d]*)+/i, '').replace(/^[\s\-–|:/+.\d]+/, '').trim();
-  // Nome registrado só se for nome de pessoa; o nome de perfil do WhatsApp não é nome confirmado (07/12/2026).
-  for (const fonte of [nomeRegistrado(c), c.nome && c.nome !== c.nomePerfilWhatsApp ? c.nome : undefined]) {
+  // Nome registrado só se for nome de pessoa; o nome de perfil do WhatsApp não é nome confirmado (07/12/2026), nem
+  // quando ficou gravado como nome do caso (`nomeDoCaso`, 10/12/2026).
+  for (const fonte of [nomeRegistrado(c), nomeDoCaso(c) || undefined]) {
     const n = limpar(fonte);
     if (!n || /^whatsapp\b|^novo contato$|^cliente$/i.test(n)) continue;
     const primeiro = n.split(/\s+/)[0] ?? '';

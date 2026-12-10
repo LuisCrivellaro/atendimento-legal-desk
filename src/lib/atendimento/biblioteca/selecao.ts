@@ -3,7 +3,7 @@ import { mensagemConfirmacaoAna } from '../ana-scheduling';
 import { origemMensagem } from '../secretaria/origem';
 import { renderizarOficial, type BibliotecaSalva, type Renderizacao } from './renderizar';
 import type { IdTemplate } from './mensagens-oficiais';
-import { nomeRegistrado } from '../nome-cliente';
+import { nomeParaCliente, primeiroNome } from '../nome-cliente';
 
 /**
  * A inteligência escolhe a situação; o texto vem da biblioteca. Cada função confere se o texto fixo combina com a
@@ -33,19 +33,14 @@ export function amanha(iso: string, agora = new Date()) { return partes(iso).dia
 /** O texto diz "Bom dia": só antes das 12h em São Paulo. */
 export function manha(agora = new Date()) { return partes(agora).hora < 12; }
 
-const ROTULO_AUTOMATICO = /^whatsapp\s/i;
-
 /**
- * [nome]: só do cadastro real (vínculo confirmado no ProJuris ou nome registrado no atendimento); nunca o rótulo do
- * WhatsApp nem o nome do perfil. Primeiro nome, com inicial maiúscula.
+ * [nome]: só de fonte confiável (`nomeParaCliente`: nome registrado no atendimento, vínculo confirmado no ProJuris,
+ * nome que o cliente informou, nome de pessoa do nome salvo na agenda do WhatsApp quando `nomeSalvoAgenda` vem, nome
+ * do caso que não veio do perfil). Nunca o rótulo do WhatsApp nem o nome de perfil, inclusive o perfil gravado como
+ * nome do caso em conversa antiga (10/12/2026). Primeiro nome, com inicial maiúscula; sem fonte, undefined.
  */
-export function nomeVerificado(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerfilWhatsApp'>): string | undefined {
-  const vinculo = c.agenteAna?.vinculoProjuris?.status === 'confirmado' ? c.agenteAna.vinculoProjuris.nome : undefined;
-  const conversa = c.nome && !ROTULO_AUTOMATICO.test(c.nome) && c.nome !== c.nomePerfilWhatsApp ? c.nome.replace(/^\s*(?:RT|AC)\s*-\s*[^-]*-\s*/i, '') : undefined;
-  const fonte = [nomeRegistrado(c), vinculo, conversa].find(n => !!n && n.trim().length >= 2);
-  const primeiro = fonte?.trim().split(/\s+/)[0];
-  if (!primeiro || !/^[\p{L}'-]{2,40}$/u.test(primeiro)) return undefined;
-  return primeiro.charAt(0).toLocaleUpperCase('pt-BR') + primeiro.slice(1).toLocaleLowerCase('pt-BR');
+export function nomeVerificado(c: Pick<Conversa, 'nome' | 'agenteAna' | 'nomePerfilWhatsApp'> & { nomeInformado?: Conversa['nomeInformado']; origem?: string | undefined }, nomeSalvoAgenda?: string): string | undefined {
+  return primeiroNome(nomeParaCliente(c, nomeSalvoAgenda)) || undefined;
 }
 
 export interface Selecionado { id: IdTemplate | 'anterior'; versao?: number | undefined; texto: string }

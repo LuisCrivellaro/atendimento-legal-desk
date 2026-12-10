@@ -1,6 +1,6 @@
 // Regras puras da entrada do WhatsApp do escritório: quem a Ana atende e como reconhecer resposta manual pelo celular.
 import type { Mensagem } from '@/lib/mock-data';
-import { mascararTelefone, telefoneDoWhatsApp } from './telefone';
+import { formatarTelefoneExibicao, mascararTelefone, telefoneDoWhatsApp } from './telefone';
 
 /** Grupos, listas de transmissão, status e canais nunca entram no Atendimento. */
 export function destinoIgnoradoWhatsApp(remetente: string) {
@@ -17,14 +17,18 @@ export function decidirEntradaWhatsApp(contato: { status: string; conversa_id: s
   return contato ? 'liberar' as const : 'criar' as const;
 }
 
-/** Dados iniciais de uma conversa aberta por quem escreveu no WhatsApp do escritório. O nome do perfil é só rótulo. */
+/**
+ * Dados iniciais de uma conversa aberta por quem escreveu no WhatsApp do escritório. Desde 10/12/2026 o nome do caso
+ * nasce com o número ("WhatsApp +55 11 99999-0001"), nunca com o nome de perfil: o perfil fica só em
+ * `nomePerfilWhatsApp`, como dado auxiliar, e a tela mostra o nome salvo na agenda ou o número (`nomes-contatos.ts`).
+ */
 export function novaConversaWhatsApp(id: string, numero: string, nomePerfil: string | undefined, agora = new Date()) {
   const telefone = telefoneDoWhatsApp(numero);
-  const rotulo = (nomePerfil ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 80) || `WhatsApp ${mascararTelefone(telefone)}`;
+  const rotulo = `WhatsApp ${/^\d{8,15}$/.test(telefone) ? formatarTelefoneExibicao(telefone) : mascararTelefone(telefone)}`;
   return {
     nome: rotulo,
     dados: {
-      modoIA: 'Automática', nome: rotulo, nomePerfilWhatsApp: nomePerfil?.trim() || '', cpf: '', telefone, origem: 'whatsapp',
+      modoIA: 'Automática', nome: rotulo, nomePerfilWhatsApp: (nomePerfil ?? '').replace(/\p{Cc}/gu, '').trim().slice(0, 200), cpf: '', telefone, origem: 'whatsapp',
       atendimento: `AT-${agora.getUTCFullYear()}-${id.slice(0, 8).toUpperCase()}`,
       etapa: 'inicial', etapaPipeline: 0, naoLidas: 0, syncs: [], processos: [], documentos: [], mensagens: [],
       timeline: [{ data: agora.toISOString(), evento: 'Novo contato pelo WhatsApp do escritório' }],

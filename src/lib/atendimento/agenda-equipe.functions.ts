@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Conversa } from '../mock-data';
 import { gerarHorarios, DURACAO_RETORNO } from './schedule-rules';
 import { operacaoExpirada } from './appointment-management';
-import { nomeRegistrado } from './nome-cliente';
+import { nomeInternoSemAgenda } from './nomes-contatos';
 
 /**
  * Agenda real para as ações da equipe no Atendimento (mesma agenda oficial do ProJuris usada pela Anne).
@@ -43,7 +43,8 @@ export const reservarHorarioEquipe = createServerFn({ method: 'POST' })
     const tipo = data.finalidade === 'retorno' ? 'cadastrado' as const : c.tipoClienteAgenda ?? c.agenteAna?.tipoCliente;
     if (!tipo) throw new Error('Confirme a carteira de agendamento do cliente (novo ou cadastrado) antes de reservar.');
     if (c.consultaAgendada && Date.parse(c.consultaAgendada) > Date.now()) throw new Error('Já existe consulta marcada; remarque ou cancele a atual antes de reservar outra.');
-    const nome = (nomeRegistrado(c) || c.nome || '').trim();
+    // Nunca o nome de perfil do WhatsApp (10/12/2026): registrado → nome do caso que não veio do perfil → número.
+    const nome = nomeInternoSemAgenda(c).trim();
     const telefone = c.agenteAna?.telefone || c.telefone;
     const [contact, profile] = await Promise.all([
       context.supabase.from('atendimento_contatos_teste').select('contato_externo').eq('conversa_id', data.casoId).eq('canal', 'ultramsg').eq('status', 'liberado').maybeSingle(),

@@ -111,7 +111,10 @@ export function frustracaoHorariosAna(texto:string){return /(?:mesmos?\s+horario
  */
 export function recusaOpcoesAna(texto:string){return frustracaoHorariosAna(texto)||/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,25}(?:serve|funciona|da\b|consigo|posso|encaixa|bate|fica bom|e bom|ajuda)|nao (?:posso|consigo|da|vou conseguir)\s+(?:em\s+)?(?:nesses|nesse|esses|nenhum|nenhuma|neste|nestes|nessas|nessa)|(?:esses|estes|os dois|as duas)\s+(?:horarios?\s+|opcoes\s+|dias?\s+)?(?:nao|n)\s+(?:servem|serve|funcionam|funciona|dao|da|consigo|posso|fica|ficam)|nao (?:tenho|terei) (?:como|disponibilidade) (?:nesses|nesse|em nenhum))/.test(fold(texto));}
 export function pedidoOutrasOpcoesAna(texto:string){return recusaOpcoesAna(texto)||/(?:mais tarde|mais cedo|\b(?:a|de|pela)\s+(?:tarde|manha)\b)/.test(fold(texto));}
-export function temPreferenciaAna(texto:string){return /manha|tarde|mais cedo|mais tarde|\bdia\s+\d|\d{1,2}\/\d{1,2}/.test(fold(texto))||dias.some(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(fold(texto)));}
+// "amanhã" não é "manhã" e "boa tarde" não é "à tarde" (10/12/2026): antes os dois viravam preferência de período.
+const PERIODO_MANHA=/(?<![a-z])manha\b|\bmais cedo\b/;
+const PERIODO_TARDE=/(?<!\bboa )\btarde\b|\bmais tarde\b/;
+export function temPreferenciaAna(texto:string){const t=fold(texto);return PERIODO_MANHA.test(t)||PERIODO_TARDE.test(t)||/\bdia\s+\d|\d{1,2}\/\d{1,2}/.test(t)||dias.some(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(fold(texto)));}
 /** Horizonte comum à leitura da agenda e à geração (em dias corridos); datas locais, sem confundir feriados com dias úteis. */
 export function horizonteAgendaAna(now=new Date(),diasUteis=15) {
   const today=dataAgenda(now.toISOString()),day=new Date(`${today}T12:00:00Z`);
@@ -166,7 +169,7 @@ export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,ti
   const horizonte=horizonteAgendaAna(now,diasUteis);
   const all=gerarHorarios(busy,new Date(now.getTime()-86400000),tipo,5000,horizonte+1).filter(s=>Date.parse(s)>=now.getTime()+ANTECEDENCIA_MINIMA_MS&&Date.parse(s)<=now.getTime()+horizonte*86400000);
   const t=fold(texto);
-  const periodo=/tarde|mais tarde/.test(t)?'tarde':/manha|mais cedo/.test(t)?'manha':undefined;
+  const periodo=PERIODO_TARDE.test(t)?'tarde':PERIODO_MANHA.test(t)?'manha':undefined;
   const weekday=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));
   const day=t.match(/\bdia\s+(\d{1,2})\b/),dm=t.match(/\b(\d{1,2})\/(\d{1,2})\b/);
   const available=all.filter(s=>(!evitarRepeticao||!anteriores.some(a=>Date.parse(a)===Date.parse(s)))&&(!periodo||(periodo==='tarde'?Number(partesAgenda(s)['hour'])>=13:Number(partesAgenda(s)['hour'])<12))&&(weekday<0||new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===weekday)&&(!day||Number(partesAgenda(s)['day'])===Number(day[1]))&&(!dm||Number(partesAgenda(s)['day'])===Number(dm[1])&&Number(partesAgenda(s)['month'])===Number(dm[2])));

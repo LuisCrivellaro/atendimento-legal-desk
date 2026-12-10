@@ -47,7 +47,8 @@ import { encaminharInjecao, encerrarAutomacaoRespondida, iniciarReagendamentoAut
 import { conferirRespostaAtual, linksOficiais, possivelInjecao } from './secretaria/seguranca';
 import { TEMPLATES_OFICIAIS } from './biblioteca/mensagens-oficiais';
 import { memoriaEstruturada, REGRAS_MEMORIA } from './secretaria/memoria';
-import { classificarMensagemComercial, contextoFiltroComercial, registrarFiltroComercial } from './filtro-comercial';
+import { contextoFiltroComercial } from './filtro-comercial';
+import { decisaoSilencioModelo, limitesCicloRobo, liberarCicloRobo, pedidoClaroDeAtendimento, pedidoDeHorarioValido, registrarTriagem, registroTriagem, triarMensagem, type DecisaoTriagem } from './triagem-mensagem';
 import { lerBiblioteca, renderizarOficial } from './biblioteca/renderizar';
 import { marcaModelo, nomeVerificado, pedidoRedeSocial, periodoForaExpediente, textoAgendamentoConfirmado, textoForaDoHorario } from './biblioteca/selecao';
 // Instruções operacionais da equipe (Treinamento de IA): restrições aplicadas aqui no servidor, relidas na reserva.
@@ -112,6 +113,25 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
   const turno=turnoDoCliente(c,canal,messageId);
   const texto=turno.ids.length>1?turno.texto:m?.texto??'';
   const textosTurno=turno.textos.length?turno.textos:[m?.texto??''];
+  // Triagem obrigatória (10/12/2026, triagem-mensagem.ts), antes da camada operacional, da consulta processual, da
+  // agenda e do modelo, em qualquer modo. Notificação automática (pedido, entrega, pagamento, código), outro robô,
+  // propaganda, oferta, spam ou ciclo entre robôs não recebem nada: nenhuma chamada ao UltraMsg, à agenda ou ao
+  // ProJuris e nenhum fluxo começa; a mensagem fica marcada na conversa. Encaminhada por pessoa, de contato conhecido
+  // ou sem pedido aparente: também sem resposta, e a equipe confere. Caso real: "Pedido confirmado! ... será entregue
+  // ... entre 07h00 e 08h00 de amanhã" recebeu "Esse horário não está disponível." com horários da agenda.
+  let triagemTurno:DecisaoTriagem|undefined;
+  if(m&&podeExecutarAna(m)){
+    const limites=limitesCicloRobo(process.env);
+    const triagem=triarMensagem({conversa:c,mensagemId:messageId,canal,texto,mensagens:turno.mensagens.length?turno.mensagens:[m],limites});
+    triagemTurno=triagem;
+    console.log(JSON.stringify(registroTriagem(id,messageId,triagem)));
+    if(triagem.acao!=='atender'){
+      await atualizarConversa(db,id,x=>{const alvo=x.mensagens.find(y=>y.id===messageId);return alvo&&podeExecutarAna(alvo)?registrarTriagem(x,messageId,turno.ids,triagem,new Date(),limites.horas):x;});
+      await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'triagemMensagem',p_resumo:`${triagem.acao==='ignorar'?'Mensagem ignorada':'Sem resposta; a equipe confere'} · ${triagem.classificacao} · ${triagem.origem}${triagem.sinais.length?` · ${triagem.sinais.slice(0,2).join(', ')}`:''}`,p_status:'bloqueado'});
+      return;
+    }
+    if(triagem.liberarCiclo)await atualizarConversa(db,id,x=>liberarCicloRobo(x));
+  }
   // Secretaria digital ligada: fora do Automático só a camada operacional age (respostas dentro de automações
   // ativas no Híbrido); Humano e Bloqueado não enviam nada. A regra de volta ao Automático é opcional e desligada.
   const secretaria=canal==='ultramsg'&&secretariaLigada(state);
@@ -185,14 +205,8 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
   if(semRespostaTurno&&!(confirmacao40Respondivel(c,canal)&&respostaConfirmacao40(m.texto))){await encerrarSemResposta();return;}
   // Duas saudações seguidas na mesma sessão: o escritório já respondeu à primeira; uma resposta só, sem modelo.
   if(saudacaoRepetidaAna(c,messageId,canal)){await atualizarConversa(db,id,x=>({...x,mensagens:x.mensagens.map(y=>y.id===messageId&&y.iaExecucao?{...y,iaExecucao:{...y.iaExecucao,estado:'concluida' as const}}:y)}));return;}
-  // Filtro comercial (sem modelo): propaganda, curso, assinatura, prospecção ou robô de outra empresa não recebe
-  // resposta nem inicia atendimento; fica no histórico marcada. Na dúvida, a equipe confere em silêncio.
-  const filtro=classificarMensagemComercial(texto,contextoFiltroComercial(c,messageId));
-  if(filtro.resultado!=='atender'){
-    await atualizarConversa(db,id,x=>registrarFiltroComercial(x,messageId,filtro));
-    await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'filtroComercial',p_resumo:`${filtro.resultado==='comercial'?'Comunicação comercial ignorada':'Possível comunicação comercial enviada à equipe'} · ${filtro.sinaisComerciais.slice(0,2).join(', ')}`,p_status:'bloqueado'});
-    return;
-  }
+  // O filtro comercial que ficava aqui (depois da camada operacional e da consulta processual) passou para a triagem
+  // do início desta função em 10/12/2026: antes dele, a camada operacional já lia horários de qualquer mensagem.
   // Instruções dirigidas à IA no texto do cliente: sem chamada ao modelo; a equipe assume (Híbrido) e é avisada.
   if(secretaria&&possivelInjecao(texto)){
     await atualizarConversa(db,id,x=>encaminharInjecao(x,messageId,modoPadrao));
@@ -261,9 +275,11 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     // processo, coleta e mídia seguem com a Anne; com pendência aberta, a mensagem só atualiza a pendência.
     const cfgEncaminhamento=configDoEstado(state).encaminhamento;
     const decisaoEncaminhamento=canal==='ultramsg'?decidirEncaminhamento({ligado:cfgEncaminhamento.ativo&&!automacaoSuspensa(instrucoes,'encaminhamento_advogado'),modo:mode,situacao:rel.situacao,texto,material:!!m.arquivo||['video','imagem','documento'].includes(m.tipo??''),sinais:sinaisFluxoAnne(c,texto,canal,{retornoSim,encerramento:enc}),cobranca,aberto:!!encaminhamentoAberto(c,canal)}):undefined;
-    const encaminhar=(aviso:'enviando'|'fora_horario')=>encaminharAoAdvogado(db,{conversaId:id,messageId,canal,contato:remetente.data?.contato_externo??'',controleHumanoEm:c.agenteAna?.controleHumanoEm,aviso,cadastrado:reconhecimento.identidade.tipo==='unico',
-      nomeSaudacao:primeiroNomeCliente(reconhecimento.nome,nomeVerificado(c)),marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();},
-      dados:{texto,responsavel:cfgEncaminhamento.responsavel,nomeCliente:reconhecimento.nome||nomeConhecido(c,canal),telefone,processo:processoRelacionado(reconhecimento.processos??[],c.mensagens.filter(x=>x.de==='cliente').slice(-5).map(x=>x.texto))}});
+    // Saudação do encaminhamento (10/12/2026): também a parte de nome de pessoa do nome salvo na agenda do WhatsApp,
+    // nunca o nome de perfil nem códigos da equipe (`nomeVerificado` → `nomeParaCliente`).
+    const encaminhar=async(aviso:'enviando'|'fora_horario')=>{const salvoAgenda=await (await import('./nomes-contatos.server')).nomeSalvoDaConversa(db,row.data.owner_id,c);return encaminharAoAdvogado(db,{conversaId:id,messageId,canal,contato:remetente.data?.contato_externo??'',controleHumanoEm:c.agenteAna?.controleHumanoEm,aviso,cadastrado:reconhecimento.identidade.tipo==='unico',
+      nomeSaudacao:primeiroNomeCliente(reconhecimento.nome,nomeVerificado(c,salvoAgenda)),marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();},
+      dados:{texto,responsavel:cfgEncaminhamento.responsavel,nomeCliente:reconhecimento.nome||nomeConhecido(c,canal),telefone,processo:processoRelacionado(reconhecimento.processos??[],c.mensagens.filter(x=>x.de==='cliente').slice(-5).map(x=>x.texto))}});};
     // Cliente ativo fora do expediente (modelo 03), só com a automação "Resposta fora do horário" ligada:
     // uma vez por período fora do expediente; nesse período a equipe responde (sem resposta gerada pelo modelo).
     if(mode==='Automática'&&canal==='ultramsg'&&state.automations?.foraHorario===true&&rel.situacao==='ativo'&&periodoForaExpediente()){
@@ -324,6 +340,18 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const gerada=cobranca?resultadoRetorno(c,canal):presencaFixa?resultadoSemModelo(c.agenteAna?.dados):inicial.inicial?baseAtendimentoInicialAna(c.agenteAna?.dados):await gerarRespostaAna(request,{relacionamento:rel,continuidade:memoria.continuidade,checklist:lista.data,email_cadastrado:email,solicitar_email:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),data_hora_atual:new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),dentro_expediente:expedienteAna(),tipo_cliente_agenda:tipoCliente??'em conferência pela equipe; não perguntar ao cliente',area_origem:etiqueta,telefone_informado:telefone??'',regras_agenda:'30 minutos; novo segunda a quinta 09:00–17:30; cadastrado sexta 13:30–17:30; sem feriados; sem CPF',modo_ia:mode,vendedor_ativo:state.automations?.vendedor??false,cliente:{...(c.agenteAna?.dados??{}),nome:identidade,...(clienteLocal?{telefone:clienteLocal.telefone,email:clienteLocal.email}:{})},apresentado:atendimentoIniciado(c,canal,messageId),consulta_info:!rel.consultaInicial?{tipo:"acompanhamento",reserva_confirmada:c.consultaAgendada??null}:c.agenteAna?.reservaCalendar?{online:true,gratuita:true,duracao_minutos:30,reserva_confirmada:c.agenteAna.reservaCalendar.inicio}:{online:true,gratuita:true,duracao_minutos:30},horarios_oferecidos:permiteAgenda?c.agenteAna?.horariosTeste??[]:[],temas_proibidos_extra:state.training.proibidos,historico:history,ultima_mensagem:{texto,arquivo:m.arquivo??'',...(turno.ids.length>1?{mensagens_agrupadas:turno.ids.length}:{})},...(estadoCtx?{estado_agendamento:estadoCtx}:{}),exemplos:state.training.exemplos,...(secretaria?{memoria_estruturada:memoriaEstruturada(c,{checklist:lista.data}).resumo,regras_memoria:REGRAS_MEMORIA}:{}),...(instrucoesParaContexto(instrucoes).length?{instrucoes_operacionais:instrucoesParaContexto(instrucoes)}:{})},state.training.instrucoes);
     // A28: modelo e versão do treinamento usados quando a resposta saiu do modelo (texto fixo do servidor não leva).
     const geracaoIA=cobranca||presencaFixa||inicial.inicial?undefined:{modelo:process.env['ANA_MODELO']?.trim()||MODELO_PADRAO_ANA,treinamento:state.training.versaoAtual??'anterior a 09/12/2026'};
+    // Segunda barreira (10/12/2026): o modelo leu a mensagem como automática, propaganda ou spam. Nada sai. Pedido claro
+    // de atendimento ou sinal de cliente no texto prevalece sobre essa leitura (o modelo pode errar); contato conhecido
+    // fica sem resposta e a equipe confere.
+    const lidaComoAutomatica=geracaoIA&&gerada.classificacao_mensagem&&gerada.classificacao_mensagem!=='atendimento'?gerada.classificacao_mensagem:undefined;
+    if(lidaComoAutomatica&&!pedidoClaroDeAtendimento(texto)&&!triagemTurno?.sinaisCliente.length){
+      const d=decisaoSilencioModelo(triagemTurno,lidaComoAutomatica,contextoFiltroComercial(c,messageId,turno.ids).contatoConhecido);
+      console.log(JSON.stringify(registroTriagem(id,messageId,d)));
+      await atualizarConversa(db,id,x=>registrarTriagem(x,messageId,turno.ids,d));
+      await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'triagemMensagem',p_resumo:`${d.acao==='ignorar'?'Mensagem ignorada':'Sem resposta; a equipe confere'} · ${d.classificacao} · modelo`,p_status:'bloqueado'});
+      return;
+    }
+    if(lidaComoAutomatica)console.log(JSON.stringify({evento:'anne_triagem_modelo_descartada',conversa:id,classificacao:lidaComoAutomatica}));
     // Depois da classificação: notícia de processo e agendamento seguem com a Anne; o resto vai para o advogado.
     if(decisaoEncaminhamento&&!intencaoDaAnne(gerada.intencao)){await encaminhar('enviando');return;}
     const respostaAnterior=c.mensagens.filter(x=>x.canal===canal&&x.de==='escritorio').at(-1)?.texto??'';
@@ -426,7 +454,12 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const aceitouPendente=!!c.agenteAna?.horarioPendente&&!!c.agenteAna.horarioPendenteDesde&&Date.now()-Date.parse(c.agenteAna.horarioPendenteDesde)<30*60000&&/^(?:sim|pode|pode marcar|sim pode|sim por favor|confirmo|confirmar)[.!\s]*$/i.test(m.texto.trim());
     // No atendimento inicial a resposta é sempre a mensagem institucional com 2 horários (08/12/2026): horário pedido no
     // primeiro turno é tratado na resposta seguinte do cliente.
-    const especifico=!bloqueada&&!primeiroContato?(turno.ids.length>1?pedidoTurno?.iso:pedidoHorarioEspecifico(m.texto)):undefined;
+    // Horário citado só vale como pedido com intenção de agendar (10/12/2026): proposta ou pergunta do cliente, mensagem
+    // curta só com o horário ou agendamento em andamento. Aviso de terceiro ("será entregue entre 7h e 8h") e conteúdo
+    // automático encaminhado nunca viram "Esse horário não está disponível".
+    const agendaEmCurso=aguardaNome||ofertaUnica.length>0||!!alteracao||c.agenteAna?.alteracaoConsulta==='remarcar'||outras||retornoSim||pedidoConsultaAna(texto);
+    const horarioCitadoValido=!triagemTurno?.conteudoAutomatico&&pedidoDeHorarioValido(turno.ids.length>1?pedidoTurno?.texto??'':m.texto,{contextoAgenda:agendaEmCurso});
+    const especifico=!bloqueada&&!primeiroContato&&horarioCitadoValido?(turno.ids.length>1?pedidoTurno?.iso:pedidoHorarioEspecifico(m.texto)):undefined;
     // Uma pergunta de disponibilidade nunca autoriza uma reserva, mesmo em horário já oferecido.
     const consultaEspecifica=!!especifico&&(/\?|\b(?:tem|livre|disponivel|disponível)\b/i.test(turno.ids.length>1?pedidoTurno?.texto??'':m.texto)||!oferecidos.some(s=>Date.parse(s)===Date.parse(especifico)));
     const selecionado=pendenteNome?pendenteSalvo:!bloqueada&&!consultaEspecifica?(aceitouPendente?c.agenteAna?.horarioPendente:escolhaTurno??(turno.ids.length<=1?chosenSlot([...(c.agenteAna?.horariosTeste??[]),...(c.horariosOfertados??[])],m.texto):undefined)):undefined;

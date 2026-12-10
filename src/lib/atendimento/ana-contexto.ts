@@ -1,7 +1,7 @@
 import type { Conversa, Mensagem } from '../mock-data';
 import type { AnaResult } from './ana-rules';
 import { origemMensagem } from './secretaria/origem';
-import { nomeApresentado, nomeRegistrado } from './nome-cliente';
+import { nomeApresentado, nomeDoCaso, nomeRegistrado } from './nome-cliente';
 import { audioDoCliente } from './audio-anne';
 
 export interface TarefaRetorno {
@@ -38,8 +38,9 @@ export function nomeConhecido(c: Conversa, canal: string, cadastroNome = ''): st
   if (registrado) return registrado;
   const introducao = historicoContato(c, canal).filter(m => m.de === 'cliente').map(m => apresentacaoNome(m.texto)).find(Boolean);
   if (introducao) return introducao;
-  const rotulo = c.nome?.trim() ?? '';
-  return c.tipoClienteAgenda === 'cadastrado' && rotulo && rotulo !== c.nomePerfilWhatsApp?.trim() && !/^whatsapp\s/i.test(rotulo) ? rotulo : '';
+  // Nome do caso de cliente cadastrado, só se não veio do perfil do WhatsApp (`nomeDoCaso`, 10/12/2026).
+  const rotulo = nomeDoCaso(c);
+  return c.tipoClienteAgenda === 'cadastrado' && rotulo ? rotulo : '';
 }
 export function atendimentoIniciado(c: Conversa, canal: string, messageId: string) {
   return !!c.agenteAna?.apresentado || !!nomeConhecido(c, canal) || !!c.consultaAgendada || historicoContato(c, canal).some(m => m.id !== messageId && m.de === 'escritorio');

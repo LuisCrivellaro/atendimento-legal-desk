@@ -47,8 +47,20 @@ export interface Mensagem {
   modeloOficial?: { id: string; versao: number } | undefined;
   /** A28: resposta da Anne que saiu do modelo: qual modelo e qual versão do Treinamento estavam em uso. */
   geracaoIA?: { modelo: string; treinamento: string } | undefined;
-  /** Filtro comercial (antes de qualquer resposta da Anne): comunicação comercial ignorada ou dúvida enviada à equipe. */
-  filtroComercial?: { resultado: 'comercial' | 'duvida'; motivos: string[]; em: string } | undefined;
+  /**
+   * Triagem antes de qualquer resposta da Anne (filtro comercial até 09/12/2026; `triagem-mensagem.ts` desde 10/12/2026):
+   * `comercial` = ignorada (sem resposta, sem aviso); `duvida` = sem resposta, a equipe confere. `categoria` e `origem`
+   * dizem o tipo (notificação, robô, propaganda...) e quem decidiu (texto, metadados, ciclo entre robôs, modelo).
+   */
+  filtroComercial?: {
+    resultado: 'comercial' | 'duvida'; motivos: string[]; em: string;
+    categoria?: import('./atendimento/filtro-comercial').ClasseAutomatica | 'ambigua' | undefined;
+    origem?: import('./atendimento/triagem-mensagem').OrigemTriagem | undefined;
+  } | undefined;
+  /** WhatsApp: mensagem encaminhada (campo `isForwarded` do UltraMsg, quando vem). Quem encaminha é uma pessoa. */
+  encaminhada?: boolean | undefined;
+  /** WhatsApp: tipo original quando não é texto, áudio, imagem, vídeo ou documento (botões, lista, modelo de empresa). */
+  tipoWhatsApp?: string | undefined;
   /** Chegou com a Anne pausada (início da pausa): fica com a equipe e nunca é respondida depois pela Anne (`pausa-geral.ts`). */
   recebidaNaPausaAnne?: string | undefined;
   /** Id da mensagem no WhatsApp, lido do eco (message_create): liga os recibos de entrega e leitura à mensagem. */

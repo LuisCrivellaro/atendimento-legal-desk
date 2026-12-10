@@ -356,6 +356,40 @@ fim de `src/lib/atendimento/AGENTS.md` e de `src/lib/projuris/AGENTS.md`. Valem 
   testado com o WhatsApp nem o ProJuris reais; a conversa real do cliente segue com a equipe; cinco decisões da Dra. no
   fim do registro.
 
+## Triagem antes da Anne: robôs, propaganda e horário citado (10/12/2026)
+
+Caso real: "Pedido confirmado! ✅ Tudo será entregue em sua casa entre 07h00 e 08h00 de amanhã!..." recebeu "Esse
+horário não está disponível." e horários da agenda. Registro em `docs/ANNE_TRIAGEM_ROBOS_2026-12-10.md`; regra técnica
+no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- Toda mensagem passa por `triarMensagem` (`triagem-mensagem.ts`) antes de qualquer fluxo da Anne, em qualquer modo.
+  Notificação automática, código, outro robô, propaganda, oferta, spam e ciclo entre robôs: nada sai, nada é lido
+  (agenda, ProJuris, modelo), nenhum fluxo começa; contato conhecido, encaminhada ou caso ambíguo vão à equipe, também
+  sem resposta. Pessoa com pedido real é sempre atendida, mesmo citando propaganda ou notificação como prova.
+- Resposta da Anne não torna um número "contato conhecido". Ciclo entre robôs abre um disjuntor por conversa
+  (`ANNE_CICLO_*`, 24 h) que só pedido claro de pessoa solta.
+- Horário no texto só é pedido de horário com intenção de agendar (`pedidoDeHorarioValido`); "amanhã" não é "manhã".
+- Status em 10/12/2026: testado localmente (suíte completa, tipos, build), **sem commit e não publicado**; não testado
+  com o WhatsApp nem o ProJuris reais; três decisões da Dra. no fim do registro.
+
+## Nomes dos contatos do WhatsApp (10/12/2026)
+
+Pedido da equipe: o nome no MANAGER ADV diferia do WhatsApp do escritório (perfil do cliente, nome antigo, número
+estrangeiro tratado como brasileiro, nome cru do caso em avisos e relatórios). Registro em
+`docs/WHATSAPP_NOMES_CONTATOS_2026-12-10.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em
+diante:
+- Contato salvo no WhatsApp do escritório = nome salvo, exatamente como está (códigos e anotações incluídos); não
+  salvo = número no formato do país. O perfil do WhatsApp nunca decide o nome mostrado (fica só na ficha). Toda tela,
+  aviso e lista usa `nomeExibicaoContato`/`exibidorDaAgenda` (`nomes-contatos.ts`); nunca `salvo || perfil || telefone`.
+- Falha de leitura não apaga nome; contato fora da lista fica como estava; remoção em massa espera a confirmação da
+  equipe; registros alterados ficam copiados (`copiaAnterior`). Só leitura no UltraMsg (`/contacts`, `/contacts/image`),
+  que não salva, renomeia nem etiqueta contatos: o nome se muda no celular do escritório.
+- Automática no monitor de 5 min (15 min sem leitura boa ou conversa nova, com tempo reservado) e manual em Canal e
+  Agente → "Sincronizar contatos do WhatsApp" (sênior/admin), com resumo.
+- Texto ao cliente usa `nomeParaCliente`: só a parte de nome de pessoa do nome salvo (`nomePessoaDaAgenda`), nunca
+  código, anotação nem perfil; sem nome confiável, texto neutro. Nome jurídico (`casos.nome`, ProJuris, Drive) não muda.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração), **sem commit e não
+  publicado**; não testado com o WhatsApp nem o UltraMsg reais; seis decisões da Dra. no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

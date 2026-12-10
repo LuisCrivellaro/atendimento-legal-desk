@@ -8,7 +8,7 @@ import { lerConfigSecretaria, secretariaAtiva, type ConfigSecretaria } from './c
 import { lerBiblioteca } from '../biblioteca/renderizar';
 import type { ContextoOperacional, PortasOperacionais } from './operacional';
 import { lerInstrucoes } from '../instrucoes-operacionais';
-import { nomeRegistrado } from '../nome-cliente';
+import { nomeInternoSemAgenda } from '../nomes-contatos';
 
 type Db = SupabaseClient<Database>;
 
@@ -50,7 +50,8 @@ export async function contextoSecretaria(db: Db, conversaId: string, canal = 'ul
 
 function clienteAgenda(c: Conversa) {
   const tipo = c.tipoClienteAgenda ?? c.agenteAna?.tipoCliente ?? 'novo';
-  return { nome: (nomeRegistrado(c) || c.nome || '').trim(), telefone: c.agenteAna?.telefone || c.telefone || '', tipo };
+  // Nunca o nome de perfil do WhatsApp (10/12/2026): registrado → nome do caso que não veio do perfil → número.
+  return { nome: nomeInternoSemAgenda(c).trim(), telefone: c.agenteAna?.telefone || c.telefone || '', tipo };
 }
 
 /** Portas reais: banco com CAS, envio pela camada central (com conferência final) e agenda oficial. */

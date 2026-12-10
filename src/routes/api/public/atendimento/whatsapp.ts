@@ -173,6 +173,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const statusAck = ack ? statusDoAck((data as { ack?: unknown }).ack) : undefined;
         if (ack && (!statusAck || statusAck === 'enviada')) return Response.json({ ok: true, ignorado: true });
         if (!manual && !ack && (event_type !== 'message_received' || data.fromMe)) return Response.json({ ok: true, ignorado: true });
+        // Mensagem do próprio número para ele mesmo (10/12/2026): nunca é cliente, e responder criaria um ciclo.
+        if (!manual && !ack && data.to && numeroWhatsApp(data.from) && numeroWhatsApp(data.from) === numeroWhatsApp(data.to)) return Response.json({ ok: true, ignorado: true });
 
         const t0 = Date.now();
         const medidor = medidorEtapas();
@@ -344,6 +346,10 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           recebidaEm: new Date().toISOString(),
           canal: 'ultramsg',
           idExterno: data.id,
+          // Metadados para a triagem da Anne (10/12/2026, triagem-mensagem.ts): encaminhada (`isForwarded`, quando o
+          // UltraMsg manda) e o tipo original quando não é texto comum (botões, lista, modelo, evento do WhatsApp).
+          ...((data as { isForwarded?: unknown }).isForwarded === true ? { encaminhada: true } : {}),
+          ...(data.type && data.type !== 'chat' ? { tipoWhatsApp: data.type } : {}),
         };
         const { atualizarConversa } = await import('@/lib/atendimento/ana.server');
         // Áudio (07/12/2026): a Anne não fala nada; a conversa ganha um aviso interno para a equipe ouvir e responder.

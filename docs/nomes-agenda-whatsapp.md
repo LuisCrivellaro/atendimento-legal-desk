@@ -1,5 +1,9 @@
 # Nomes da agenda no WhatsApp — 09/11/2026
 
+> Substituído em 10/12/2026 por `docs/WHATSAPP_NOMES_CONTATOS_2026-12-10.md`: a "Prioridade" abaixo não vale mais
+> (salvo = nome salvo; não salvo = número; o perfil nunca decide o nome) e o botão "Atualizar nomes" virou
+> "Sincronizar contatos do WhatsApp". A leitura real de 09/11 descrita aqui continua sendo a prova dos campos.
+
 ## Implementação e comprovação
 UltraMsg existente consultada por GET oficial `/contacts`, HTTP 200. Resposta real contém `isMyContact`, `name` e `pushname` separadamente; 4.614 registros com marcação de contato salvo e nome não vazio. A lista inclui duplicatas idênticas, consolidadas pelo número normalizado. Não foram divulgados nomes/telefones no relatório.
 

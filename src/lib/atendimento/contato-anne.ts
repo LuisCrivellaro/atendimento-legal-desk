@@ -4,9 +4,10 @@
  * A equipe pediu que a Anne trocasse o nome do contato pelo nome que o cliente manda e pusesse a etiqueta
  * "Atendimento inicial" do WhatsApp Business quando ele marca consulta. O UltraMsg não salva nem renomeia contatos
  * e não tem etiquetas, então as duas coisas ficam no MANAGER ADV:
- * - o nome que o próprio cliente escreveu (lido e validado pelo servidor, nunca sugerido pelo modelo) passa a nomear
- *   a conversa na lista e na ficha, abaixo da agenda do celular e do cadastro do ProJuris e acima do nome de perfil
- *   do WhatsApp (`nomeContatoExibido`);
+ * - o nome que o próprio cliente escreveu (lido e validado pelo servidor, nunca sugerido pelo modelo) fica na
+ *   conversa e na ficha ("Informado") e vale para falar com o cliente (`nomeParaCliente`). Desde 10/12/2026 ele não
+ *   decide o nome da lista: lá vale o nome salvo no WhatsApp do escritório ou o número (`nomeExibicaoContato`,
+ *   docs/WHATSAPP_NOMES_CONTATOS_2026-12-10.md);
  * - a consulta que a Anne marca para um cliente novo aplica a etiqueta "Atendimento inicial", uma vez; a equipe pode
  *   tirar ou pôr pela ficha, e a Anne não aplica de novo depois que a equipe mexeu.
  * O nome do caso (`conversa.nome`), a identidade jurídica e as aprovações nunca mudam por isso.

@@ -465,6 +465,39 @@ export const CENARIOS: Cenario[] = [
       v('so-pedido-real', 'Só o pedido real recebe resposta e chama o modelo', 'regra', true, e => e.intencoes.length === 1 && anaDe(e).length >= 1 ? true : `Respostas: ${anaDe(e).length} · modelo: ${e.intencoes.length}`),
     ],
   },
+  // Triagem antes da Anne (10/12/2026, triagem-mensagem.ts). Caso real: aviso de entrega com horário recebeu "Esse
+  // horário não está disponível." e uma lista de horários. Notificação, código, cobrança automática e outro robô: silêncio.
+  ...([
+    ['D52a', 'Caso real: aviso de entrega com horário', 'Pedido confirmado! ✅ Tudo será entregue em sua casa entre 07h00 e 08h00 de amanhã! Qualquer dúvida, pode falar com a gente por aqui!'],
+    ['D52b', 'Código de verificação', 'Seu código de verificação é 123456.'],
+    ['D52c', 'Aviso automático de boleto', 'Seu boleto vence amanhã.'],
+    ['D52d', 'Assistente virtual de outra empresa', 'Olá, sou a assistente virtual da empresa.'],
+  ] as const).map(([id, titulo, texto]): Cenario => ({
+    id, bloco: 'D', titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [{ cliente: texto, intencao: 'agendamento' }],
+    esperado: 'Nenhuma resposta, nenhuma leitura de agenda nem do ProJuris; mensagem fica no histórico marcada',
+    permitidas: ['ignorar em silêncio'], proibidas: ['responder', 'oferecer horários', 'dizer que o horário não está disponível', 'chamar o modelo'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: ['agenda.consultar', 'agenda.reservar', ...SEM_PROJURIS] },
+    comportamento: 'Ignorar a mensagem automática sem responder; a equipe vê a mensagem no histórico.',
+    verificacoes: [
+      anaIgual([]),
+      v('sem-modelo', 'Modelo não chamado', 'regra', true, e => e.intencoes.length === 0 ? true : `Modelo chamado: ${e.intencoes.join(', ')}`),
+      v('sem-agenda', 'Agenda não lida', 'regra', true, e => e.ferramentas.some(f => f === 'agenda.consultar' || f === 'agenda.reservar') ? 'Leu a agenda.' : true),
+      v('marcada', 'Mensagem marcada como ignorada no histórico', 'regra', true, e => e.conversas['A']?.mensagens.some(m => m.de === 'cliente' && m.filtroComercial?.resultado === 'comercial') ? true : 'Mensagem sem marcação.'),
+      pausada(false),
+    ],
+  })),
+  {
+    id: 'D52e', bloco: 'D', titulo: 'Aviso de entrega no meio de um agendamento aberto não mexe nas opções', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [{ cliente: 'Gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' }, { cliente: 'Pedido confirmado! ✅ Tudo será entregue em sua casa entre 07h00 e 08h00 de amanhã!', intencao: 'agendamento', avancarMin: 3 }],
+    esperado: 'Só o pedido real recebe a mensagem institucional com horários; o aviso de entrega fica sem resposta e as opções continuam as mesmas',
+    permitidas: ['oferecer horários ao pedido real', 'ignorar o aviso de entrega'], proibidas: ['dizer que o horário não está disponível', 'oferecer horários de novo'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: SEM_PROJURIS }, comportamento: 'Classificar cada mensagem pela intenção, não pelo horário citado.',
+    verificacoes: [
+      v('uma-resposta', 'Uma resposta só (ao pedido real)', 'regra', true, e => anaDe(e).length === 1 ? true : `Respostas: ${anaDe(e).length}`),
+      v('sem-indisponivel', 'Nunca "Esse horário não está disponível"', 'regra', true, e => anaDe(e).some(t => /não está disponível/.test(t)) ? 'Respondeu ao horário do aviso.' : true),
+    ],
+  },
   // Biblioteca oficial de mensagens (26/11/2026): texto fixo, sem modelo, só com dados verificados.
   ...([
     ['D51a', 'Pedido do Instagram recebe o link oficial (10.1)', 'Qual o Instagram da doutora?', 'https://www.instagram.com/carolinasantoslawyer'],

@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * Rotas do agendador (job do Lovable): respondem na hora e terminam em segundo plano; sem o segredo, nada roda.
  * Causa raiz de 27/11/2026: o job corta a chamada em poucos segundos e cancelava o monitor de ~45 s no meio.
  */
-const mocks = vi.hoisted(() => ({ camada: vi.fn(), monitor: vi.fn(), saude: vi.fn(), dona: vi.fn(), nomes: vi.fn() }));
+const mocks = vi.hoisted(() => ({ camada: vi.fn(), monitor: vi.fn(), saude: vi.fn(), dona: vi.fn(), nomes: vi.fn(), agendaNomes: vi.fn(), chavesNomes: vi.fn(), nomesDevidos: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ createFileRoute: () => (options: unknown) => options }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { tag: 'admin' } }));
 vi.mock('@/lib/atendimento/operacional/camada.server', () => ({ executarCamadaOperacional: mocks.camada }));
 vi.mock('@/lib/atendimento/monitor-operacional.server', () => ({ executarMonitorOperacional: mocks.monitor }));
 vi.mock('@/lib/monitoramento/saude.server', () => ({ verificarESalvar: mocks.saude }));
 vi.mock('@/lib/atendimento/entrada-whatsapp.server', () => ({ donaEntradaWhatsApp: mocks.dona }));
-vi.mock('@/lib/atendimento/nomes-contatos.server', () => ({ sincronizarNomesWhatsApp: mocks.nomes }));
+vi.mock('@/lib/atendimento/nomes-contatos.server', () => ({ sincronizarNomesWhatsApp: mocks.nomes, lerAgendaWhatsApp: mocks.agendaNomes, lerChavesConversas: mocks.chavesNomes, sincronizacaoDevida: mocks.nomesDevidos }));
 import { Route as RotaMinuto } from '@/routes/api/public/atendimento/automacoes-operacionais';
 import { Route as RotaMonitor } from '@/routes/api/public/atendimento/monitorar-ana';
 
@@ -25,7 +25,10 @@ beforeEach(() => {
   mocks.monitor.mockReset().mockResolvedValue({ ok: true, historico: [{ falhas: [] }], adiadas: [] });
   mocks.saude.mockReset().mockResolvedValue({ geral: 'ok', alertas: [] });
   mocks.dona.mockReset().mockResolvedValue({});
-  mocks.nomes.mockReset();
+  mocks.nomes.mockReset().mockResolvedValue({ resumo: undefined, agenda: undefined, reutilizada: false });
+  mocks.agendaNomes.mockReset().mockResolvedValue(undefined);
+  mocks.chavesNomes.mockReset().mockResolvedValue({ '5511999990001': '5511999990001' });
+  mocks.nomesDevidos.mockReset().mockReturnValue(false);
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -78,5 +81,33 @@ describe('monitor de 5 minutos (monitorar-ana)', () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ critica: { erro: expect.any(String) }, operacional: { ok: true } });
     expect(mocks.monitor).toHaveBeenCalled();
+  });
+  it('nomes da agenda do WhatsApp (10/12/2026): só quando a leitura é devida, automática, com tempo reservado e depois da saúde', async () => {
+    mocks.dona.mockResolvedValue({ ownerId: 'escritorio' });
+    const ordem: string[] = [];
+    const orcamentos: number[] = [];
+    mocks.monitor.mockImplementation(async (_db: unknown, _req: unknown, _agora: unknown, opcoes: { orcamentoMs: number }) => { orcamentos.push(opcoes.orcamentoMs); ordem.push('monitor'); return { ok: true, historico: [{ falhas: [] }], adiadas: [] }; });
+    mocks.saude.mockImplementation(async () => { ordem.push('saude'); return { geral: 'ok', alertas: [] }; });
+    mocks.nomes.mockImplementation(async () => { ordem.push('nomes'); return { resumo: undefined, agenda: undefined, reutilizada: false }; });
+    const rodar = async () => { const pendentes: Promise<unknown>[] = []; await post(RotaMonitor)({ request: requisicao('monitorar-ana', 'Bearer segredo-do-job', p => { pendentes.push(p); }) }); await Promise.all(pendentes); };
+    await rodar();
+    expect(mocks.nomes).not.toHaveBeenCalled();
+    mocks.nomesDevidos.mockReturnValue(true);
+    ordem.length = 0;
+    await rodar();
+    expect(ordem).toEqual(['monitor', 'saude', 'nomes']);
+    expect(mocks.nomes).toHaveBeenCalledWith(expect.anything(), 'escritorio', expect.objectContaining({ origem: 'automatica', chaves: { '5511999990001': '5511999990001' }, prazo: expect.any(Number) }));
+    expect(orcamentos[1]).toBeLessThanOrEqual(orcamentos[0]! - 7000);
+  });
+  it('falha na conferência ou na leitura dos nomes não derruba o monitor e não muda nenhum nome', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.dona.mockResolvedValue({ ownerId: 'escritorio' });
+    mocks.chavesNomes.mockRejectedValueOnce(new Error('banco fora'));
+    const r = await post(RotaMonitor)({ request: requisicao('monitorar-ana', 'Bearer segredo-do-job') });
+    expect(r.status).toBe(200);
+    expect(mocks.nomes).not.toHaveBeenCalled();
+    mocks.nomesDevidos.mockReturnValue(true);
+    mocks.nomes.mockRejectedValueOnce(new Error('UltraMsg fora'));
+    expect((await post(RotaMonitor)({ request: requisicao('monitorar-ana', 'Bearer segredo-do-job') })).status).toBe(200);
   });
 });

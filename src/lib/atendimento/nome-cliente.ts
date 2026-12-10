@@ -256,3 +256,83 @@ export function sanearNomesConversa<T extends ConversaComNomes>(c: T, agora = ne
   saida.timeline = [...c.timeline, { data: agora.toISOString(), evento: `Nome removido (${origem}): ${removidos.map(n => `"${n.slice(0, 60)}"`).join(', ')} era resposta de conversa, não nome do cliente.` }];
   return saida as T;
 }
+
+// ---------- Nome do caso e nome salvo na agenda (10/12/2026) ----------
+
+const limparRotulo = (s: string | undefined) => (s ?? '').replace(/\p{Cc}/gu, '').replace(/\s+/g, ' ').trim();
+/** Rótulo automático de conversa aberta pelo WhatsApp ("WhatsApp (11) •••••-0001") ou criada pela busca. */
+const ROTULO_SEM_NOME = /^(?:whatsapp\s|novo contato$|contato de teste$)/i;
+
+/**
+ * Nome do caso que pode ser lido como nome do cliente, ou ''. Conversa aberta pelo WhatsApp nascia com o nome de
+ * perfil (pushname) como nome do caso: esse nome nunca conta. Fica de fora o nome igual ao perfil (inclusive o rótulo
+ * cortado em 80 caracteres) e, em conversa do WhatsApp sem o perfil guardado (abertas antes de 09/11/2026), qualquer
+ * nome do caso, porque não dá para saber se é o perfil. Nome digitado pela equipe numa conversa com perfil guardado
+ * e diferente dele continua valendo.
+ */
+export function nomeDoCaso(c: { nome?: string | undefined; nomePerfilWhatsApp?: string | undefined; origem?: string | undefined }): string {
+  const nome = limparRotulo(c.nome);
+  if (!nome || ROTULO_SEM_NOME.test(nome)) return '';
+  const perfil = limparRotulo(c.nomePerfilWhatsApp);
+  if (perfil && (nome === perfil || nome === perfil.slice(0, 80).trim())) return '';
+  if (c.origem === 'whatsapp' && !perfil) return '';
+  return nome;
+}
+
+/** Separadores de código e observação num nome salvo: travessão, barra, dois-pontos, parênteses, " - ". */
+const SEPARADORES_AGENDA = /\s*(?:[–—―|/\\•·:;,()[\]{}]|\s-\s|^-\s|\s-$)\s*/u;
+/**
+ * Anotações que a equipe põe junto do nome salvo (área, situação, origem): não são o nome do cliente. Só saem das
+ * pontas de cada parte ("Carlos – Trabalhista", "Maria Silva cliente", "Lead João"); o meio do nome nunca é cortado.
+ */
+const ANOTACOES_AGENDA = new Set([
+  'cliente', 'clientes', 'excliente', 'lead', 'novo', 'nova', 'antigo', 'antiga', 'trabalhista', 'previdenciario', 'previdencia',
+  'inss', 'bpc', 'loas', 'civel', 'civil', 'familia', 'consumidor', 'criminal', 'penal', 'tributario', 'bancario',
+  'imobiliario', 'empresarial', 'contrato', 'processo', 'consulta', 'retorno', 'indicacao', 'parceiro', 'parceira',
+  'advogado', 'advogada', 'escritorio', 'urgente', 'pendente', 'fechado', 'fechada', 'perdido', 'juridico', 'audiencia',
+  'pericia', 'acordo', 'honorarios', 'cobranca', 'fornecedor', 'empresa', 'financeiro', 'atendimento', 'inicial', 'teste',
+].map(chaveTermo));
+function semAnotacoesNasPontas(parte: string): string {
+  const tokens = parte.split(' ').filter(Boolean);
+  const descartavel = (t: string) => /^\d+[.\-º°ª]*$/.test(t) || ANOTACOES_AGENDA.has(chaveTermo(t));
+  while (tokens.length && descartavel(tokens[0]!)) tokens.shift();
+  while (tokens.length && descartavel(tokens.at(-1)!)) tokens.pop();
+  return tokens.join(' ');
+}
+
+/**
+ * Nome de pessoa dentro do nome salvo na agenda do WhatsApp do escritório, para falar com o cliente; senão ''.
+ * O nome salvo pode ter código e observação da equipe ("439 – Tinia Regina", "Carlos – Trabalhista", "Daiane –
+ * Cliente"), que nunca vão ao cliente: o nome é dividido nos separadores, números soltos saem e só uma parte que seja
+ * nome de pessoa (`nomeDePessoa`) serve. Duas partes com nomes diferentes ("Maria / João") ou nenhuma: ''.
+ */
+export function nomePessoaDaAgenda(salvo: string | undefined): string {
+  const texto = limparRotulo(salvo);
+  if (!texto) return '';
+  const partes = texto.split(SEPARADORES_AGENDA)
+    .map(p => semAnotacoesNasPontas(p))
+    .filter(Boolean);
+  const nomes = [...new Set(partes.map(p => nomeDePessoa(p)).filter(Boolean))];
+  return nomes.length === 1 ? nomes[0]! : '';
+}
+
+/**
+ * Nome confiável para falar com o cliente (respostas prontas, modelos e saudações), do mais forte para o mais fraco:
+ * nome registrado no atendimento → vínculo confirmado no ProJuris → nome que o próprio cliente informou → nome de
+ * pessoa do nome salvo na agenda → nome do caso que não veio do perfil. Nunca o perfil do WhatsApp. Sem nenhum: ''.
+ */
+export function nomeParaCliente(
+  c: { nome?: string | undefined; nomePerfilWhatsApp?: string | undefined; origem?: string | undefined; nomeInformado?: { nome: string } | undefined; agenteAna?: { dados?: { nome?: string | undefined } | undefined; vinculoProjuris?: { status?: string | undefined; nome?: string | undefined } | undefined } | undefined },
+  nomeSalvoAgenda?: string,
+): string {
+  const vinculo = c.agenteAna?.vinculoProjuris?.status === 'confirmado' ? limparRotulo(c.agenteAna.vinculoProjuris.nome).replace(/^\s*(?:RT|AC)\s*-\s*[^-]*-\s*/i, '') : '';
+  const caso = nomeDoCaso(c).replace(/^\s*(?:(?:RT|AC)\b[\s\-–|:/+.\d]*)+/i, '').replace(/^[\s\-–|:/+.\d]+/, '').trim();
+  return nomeRegistrado(c) || vinculo || nomeConfiavel(c.nomeInformado?.nome) || nomePessoaDaAgenda(nomeSalvoAgenda) || caso;
+}
+
+/** Primeiro nome com inicial maiúscula ("MARIA SILVA" → "Maria"), ou '' se não for palavra de nome. */
+export function primeiroNome(nome: string | undefined): string {
+  const p = limparRotulo(nome).split(' ')[0] ?? '';
+  if (!/^[\p{L}'’-]{2,40}$/u.test(p) || /^(?:rt|ac|dra?|sr|sra)$/i.test(p)) return '';
+  return p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1).toLocaleLowerCase('pt-BR');
+}

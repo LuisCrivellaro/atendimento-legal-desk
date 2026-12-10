@@ -61,8 +61,14 @@ export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
     const exemplos = [...(p.estado.ultimaCompleta?.exemplos.ambiguas ?? []), ...(p.estado.ultimaCompleta?.exemplos.antigas ?? []), ...(p.estado.ultimaCompleta?.exemplos.naoVerificadas ?? [])];
     const nomes = new Map<string, string>();
     if (exemplos.length) {
-      const r = await supabaseAdmin.from('casos').select('id,nome').in('id', [...new Set(exemplos.map(e => e.conversaId))]);
-      for (const x of (r.data ?? []) as { id: string; nome: string }[]) nomes.set(x.id, x.nome);
+      // Nome do contato como no Atendimento (10/12/2026): salvo na agenda do WhatsApp do escritório ou o número.
+      const conta = await contaDoEscritorio(context.supabase, context.userId);
+      const [{ exibidorDaAgenda }, { lerAgendaWhatsApp }] = await Promise.all([import('./nomes-contatos'), import('./nomes-contatos.server')]);
+      const exibir = exibidorDaAgenda(await lerAgendaWhatsApp(supabaseAdmin, conta).catch(() => undefined));
+      const r = await supabaseAdmin.from('casos').select('id,nome,telefone:dados->>telefone,origem:dados->>origem,nomePerfilWhatsApp:dados->>nomePerfilWhatsApp').in('id', [...new Set(exemplos.map(e => e.conversaId))]);
+      for (const x of (r.data ?? []) as unknown as { id: string; nome: string; telefone: string | null; origem: string | null; nomePerfilWhatsApp: string | null }[]) {
+        nomes.set(x.id, exibir({ nome: x.nome, telefone: x.telefone ?? '', origem: x.origem ?? undefined, nomePerfilWhatsApp: x.nomePerfilWhatsApp ?? undefined }));
+      }
     }
     const comNome = (l: { conversaId: string; motivo: string; desde?: string | undefined }[] | undefined) => (l ?? []).map(e => ({ ...e, nome: nomes.get(e.conversaId) ?? 'Conversa' }));
     const u = p.estado.ultimaCompleta;

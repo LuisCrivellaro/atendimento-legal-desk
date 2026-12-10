@@ -13,7 +13,8 @@ import { aplicarNoCache, alterarNoCache, recarregarConversa, mudouMaterial, rele
 import { registrarMedida } from '@/lib/atendimento/medicoes';
 import { nomesConversasProjuris } from '@/lib/projuris-clientes.functions';
 import { lerNomesWhatsApp } from '@/lib/atendimento/nomes-contatos.functions';
-import { chaveNomeContato, nomeContatoExibido } from '@/lib/atendimento/nomes-contatos';
+import { chaveContatoConversa, nomeExibicaoContato } from '@/lib/atendimento/nomes-contatos';
+import { nomeConfiavel, nomeRegistrado } from '@/lib/atendimento/nome-cliente';
 import { Kbd } from '@/components/ui/kbd';
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -81,7 +82,11 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  const {user}=AuthRoute.useRouteContext();const [canalOpen,setCanalOpen]=useState(false);const {data:roles=[]}=useQuery({queryKey:['attendance-roles',user.id],queryFn:async()=>{const r=await supabase.from('user_roles').select('role').eq('user_id',user.id);if(r.error)throw r.error;return r.data.map(r=>r.role);}});const canManage=roles.some(r=>r==='admin'||r==='advogada_senior');
  const lerNomes=useServerFn(nomesConversasProjuris);const {data:nomes={}}=useQuery({queryKey:['projuris-nomes-conversas',user.id],queryFn:()=>lerNomes(),staleTime:60000,refetchInterval:60000,retry:false});
  const lerAgenda=useServerFn(lerNomesWhatsApp);const {data:agenda}=useQuery({queryKey:['whatsapp-nomes',user.id],queryFn:()=>lerAgenda(),staleTime:60000,refetchInterval:60000});
- const nomeVisivel=(c:Conversa)=>nomeContatoExibido(c,agenda?.contatos[chaveNomeContato(c.telefone)],nomes[c.id]);
+ // Nome de exibição (10/12/2026, nomes-contatos.ts): salvo na agenda do WhatsApp do escritório ou o número; nunca o perfil.
+ // O rótulo do ProJuris, o nome informado pelo cliente e o nome registrado continuam pesquisáveis, sem mudar o nome mostrado.
+ const contatoDe=(c:Conversa)=>agenda?.contatos[chaveContatoConversa(c)];
+ const nomeVisivel=(c:Conversa)=>nomeExibicaoContato(c,contatoDe(c));
+ const nomesBusca=(c:Conversa)=>[nomeVisivel(c),nomes[c.id],nomeConfiavel(c.nomeInformado?.nome),nomeRegistrado(c)].filter(Boolean).join(' ');
  const {conversa:conversaLink,fila:filaLink}=Route.useSearch();
  const [list,setList]=useState(inicial);const listRef=useRef(inicial);const [selId,setSelId]=useState(conversaLink??'');const [respFilter,setRespFilter]=useState(filaLink==='advogado'?'advogado':'todos');const [stageFilter,setStageFilter]=useState('todas');const [labelFilter,setLabelFilter]=useState('todas');const [search,setSearch]=useState('');const [limite,setLimite]=useState(50);const qc=useQueryClient();
  useEffect(()=>{setLimite(50);},[respFilter,stageFilter,labelFilter,search]);
@@ -116,7 +121,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
  const o=useOffice();const modoPadrao=o.state?.automations?.modoIA??defaultAutomations.modoIA;
  const filtrosAtivos=[stageFilter!=='todas',labelFilter!=='todas',respFilter!=='todos'].filter(Boolean).length;
  const limparFiltros=()=>{setStageFilter('todas');setLabelFilter('todas');setRespFilter('todos');};
- const {visible,trechos}=useMemo(()=>{const trechos=new Map<string,string>();const naFila=new Set(filaAdvogado.map(c=>c.id));const visible=list.filter(c=>{if(stageFilter!=='todas'&&c.etapa!==stageFilter)return false;if(labelFilter!=='todas'&&(labelFilter===FILTRO_INICIAL?!temAtendimentoInicial(c):etiquetaConversa(c)!==labelFilter))return false;if(respFilter==='advogado'&&!naFila.has(c.id))return false;if(respFilter==='anne'||respFilter==='equipe'){const anne=modoEfetivo(c,modoPadrao).modo==='automatico';if(anne!==(respFilter==='anne'))return false;}const r=buscarNaConversa(c,busca,nomeVisivel(c));if(r.trecho)trechos.set(c.id,r.trecho);return r.combina;});return {visible,trechos};},[list,filaAdvogado,respFilter,stageFilter,labelFilter,busca,agenda,nomes,modoPadrao]);
+ const {visible,trechos}=useMemo(()=>{const trechos=new Map<string,string>();const naFila=new Set(filaAdvogado.map(c=>c.id));const visible=list.filter(c=>{if(stageFilter!=='todas'&&c.etapa!==stageFilter)return false;if(labelFilter!=='todas'&&(labelFilter===FILTRO_INICIAL?!temAtendimentoInicial(c):etiquetaConversa(c)!==labelFilter))return false;if(respFilter==='advogado'&&!naFila.has(c.id))return false;if(respFilter==='anne'||respFilter==='equipe'){const anne=modoEfetivo(c,modoPadrao).modo==='automatico';if(anne!==(respFilter==='anne'))return false;}const r=buscarNaConversa(c,busca,nomesBusca(c));if(r.trecho)trechos.set(c.id,r.trecho);return r.combina;});return {visible,trechos};},[list,filaAdvogado,respFilter,stageFilter,labelFilter,busca,agenda,nomes,modoPadrao]);
  const openRef=useRef(open);openRef.current=open;const abrir=useCallback((c:Conversa)=>openRef.current(c),[]);
  // Atalhos: Ctrl+K busca; Alt+↓/Alt+↑ próxima/anterior conversa da lista; Esc fecha a conversa só depois do resto:
  // popover, menu ou janela aberta fecham primeiro, a busca com texto é limpa primeiro e campo com texto não fecha nada.
@@ -202,19 +207,19 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
      {/* Alertas globais: sempre à vista, na largura da lista, acima das conversas. */}
      <div className="attendance-alertas shrink-0"><AlertaMonitorParado/><AlertaPausaIA/></div>
      <div ref={listaRolagem} className="min-h-0 flex-1 overflow-y-auto" onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<200)setLimite(n=>Math.min(n+50,visible.length));}}>
-      {visible.length>0&&<div className="flex flex-col gap-0.5 p-2">{visible.slice(0,limite).map(c=><ItemConversa key={c.id} c={c} nome={nomeVisivel(c)} foto={agenda?.contatos[chaveNomeContato(c.telefone)]?.foto||undefined} selecionada={c.id===selId} userId={user.id} trecho={trechos.get(c.id)} minuto={minuto} onOpen={abrir}/>)}</div>}
+      {visible.length>0&&<div className="flex flex-col gap-0.5 p-2">{visible.slice(0,limite).map(c=><ItemConversa key={c.id} c={c} nome={nomeVisivel(c)} foto={contatoDe(c)?.foto||undefined} selecionada={c.id===selId} userId={user.id} trecho={trechos.get(c.id)} minuto={minuto} onOpen={abrir}/>)}</div>}
       {!visible.length&&<p className="px-4 py-8 text-center text-sm text-muted-foreground">{busca.trim()?'Nenhuma conversa encontrada.':filtrosAtivos?'Nenhuma conversa com esses filtros.':'Nenhuma conversa ainda.'}</p>}
      </div>
      <AlcaLargura alvo={listaRef} lado="direita" min={232} max={440} onMudar={larguraLista} aria-label="Ajustar largura da lista de conversas" aria-controls="atendimento-lista" className="max-md:hidden"/>
     </aside>
     {selected
-     ?<Chat key={selected.id} c={selected} nomeExibicao={nomeVisivel(selected)} conversas={list} save={save} onLarguraPainel={larguraPainel} onVoltar={fecharConversa} next={()=>{const next=queue.find(c=>c.id!==selected.id);if(next)open(next);else setSelId('');}}/>
+     ?<Chat key={selected.id} c={selected} nomeExibicao={nomeVisivel(selected)} contato={contatoDe(selected)} conversas={list} save={save} onLarguraPainel={larguraPainel} onVoltar={fecharConversa} next={()=>{const next=queue.find(c=>c.id!==selected.id);if(next)open(next);else setSelId('');}}/>
      :<section aria-label="Nenhuma conversa selecionada" className="attendance-vazio flex min-h-0 flex-col items-center justify-center gap-3 bg-surface-subtle p-8 text-center">
        <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full border bg-card text-muted-foreground"><MessageSquare className="size-5"/></span>
        <p className="text-md font-medium text-foreground">Selecione uma conversa para começar</p>
        <p className="attendance-atalhos flex max-w-xl flex-wrap items-center justify-center gap-x-4 gap-y-2 text-2xs text-muted-foreground"><span><Kbd>Ctrl</Kbd> <Kbd>K</Kbd> buscar</span><span><Kbd>Alt</Kbd> <Kbd>↑</Kbd> <Kbd>↓</Kbd> conversa anterior ou próxima</span><span><Kbd>Esc</Kbd> fechar a conversa</span><span><Kbd>/</Kbd> mensagens prontas</span><span><Kbd>?</Kbd> todos os atalhos</span></p>
       </section>}
-    <CanalAgente open={canalOpen} onOpenChange={setCanalOpen} conversas={list} podeGerenciar={canManage}/>
+    <CanalAgente open={canalOpen} onOpenChange={setCanalOpen} conversas={list} nomeConversa={nomeVisivel} podeGerenciar={canManage}/>
    </div>
   </ProvedorDicas>
  );

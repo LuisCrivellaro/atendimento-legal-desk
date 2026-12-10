@@ -16,11 +16,11 @@ import { type Conversa, type Mensagem } from '@/lib/mock-data';
 import { conversas } from '@/test/dados-ficticios';
 import { defaultState } from '@/lib/office';
 import { PEDIDO_NOME_AGENDA_ANA, primeiraMensagemAna, validarNome, nomePrimeiroContatoAna, nomeParaHorarioPendenteAna, aceiteSemEscolhaAna, type AnaResult } from '@/lib/atendimento/ana-rules';
-import { diagnosticoNome, nomeApresentado, nomeConfiavel, nomeDePessoa, nomeNaResposta, pedidoDeNome, sanearNomesConversa, semVocativoNaoVerificado } from '@/lib/atendimento/nome-cliente';
+import { diagnosticoNome, nomeApresentado, nomeConfiavel, nomeDePessoa, nomeNaResposta, nomeParaCliente, pedidoDeNome, sanearNomesConversa, semVocativoNaoVerificado } from '@/lib/atendimento/nome-cliente';
 import { nomeConhecido } from '@/lib/atendimento/ana-contexto';
 import { nomeVerificado } from '@/lib/atendimento/biblioteca/selecao';
 import { nomeDoContato } from '@/lib/atendimento/consulta-processual/fluxo';
-import { nomeContatoExibido } from '@/lib/atendimento/nomes-contatos';
+import { nomeExibicaoContato } from '@/lib/atendimento/nomes-contatos';
 
 const mocks = vi.hoisted(() => ({ gerar: vi.fn(), reservar: vi.fn(), enviar: vi.fn(), remarcar: vi.fn(), cancelar: vi.fn(), ocupados: vi.fn(), relacionamento: vi.fn() }));
 vi.mock('@/lib/atendimento/ana-relacionamento.server', () => ({ reconhecerRelacionamentoAna: (...a: unknown[]) => (mocks.relacionamento as (...x: unknown[]) => unknown)(...a) }));
@@ -224,9 +224,13 @@ describe('leitura das mensagens do cliente', () => {
     expect(nomeDoContato(c)).toBeUndefined();
     const perfilNome: Conversa = { ...c, nome: 'Mari Souza', nomePerfilWhatsApp: 'Mari Souza' };
     expect(nomeConhecido(perfilNome, 'ultramsg')).toBe('');
-    // Na lista da equipe o perfil continua aparecendo como rótulo auxiliar, abaixo do nome informado conferido.
-    expect(nomeContatoExibido({ nome: 'x', telefone: TEL, nomePerfilWhatsApp: 'Deus é fiel', nomeInformado: { nome: 'Siim está ótimo' } })).toBe('Deus é fiel');
-    expect(nomeContatoExibido({ nome: 'x', telefone: TEL, nomePerfilWhatsApp: 'Deus é fiel', nomeInformado: { nome: 'Maria Souza' } })).toBe('Maria Souza');
+    // Na lista da equipe (10/12/2026): sem nome salvo no WhatsApp do escritório aparece o número, nunca o perfil nem
+    // o nome informado; o nome informado conferido só vale para falar com o cliente.
+    const comInformado = (nome: string) => ({ nome: 'x', telefone: TEL, nomePerfilWhatsApp: 'Deus é fiel', nomeInformado: { nome } });
+    expect(nomeExibicaoContato(comInformado('Siim está ótimo'))).toBe('+55 11 99960-0306');
+    expect(nomeExibicaoContato(comInformado('Maria Souza'))).toBe('+55 11 99960-0306');
+    expect(nomeParaCliente({ nome: 'Deus é fiel', nomePerfilWhatsApp: 'Deus é fiel', nomeInformado: { nome: 'Siim está ótimo' } })).toBe('');
+    expect(nomeParaCliente({ nome: 'Deus é fiel', nomePerfilWhatsApp: 'Deus é fiel', nomeInformado: { nome: 'Maria Souza' } })).toBe('Maria Souza');
   });
 
   it('nome do cadastro do ProJuris (identificação pelo telefone) tem prioridade', () => {

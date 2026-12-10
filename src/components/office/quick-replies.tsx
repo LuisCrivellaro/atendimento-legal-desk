@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import type { Conversa } from '@/lib/mock-data';
+import { nomeParaCliente, primeiroNome } from '@/lib/atendimento/nome-cliente';
 import { REPLY_CATEGORIES, VARIABLES, DEFAULT_REPLIES, cleanShortcut, fillReply, pendingFields, searchReplies, validateReply, type QuickReply, type ReplyCategory } from '@/lib/respostas-prontas';
 import { Hint } from './attendance-presentation';
 
@@ -191,7 +192,7 @@ export function QuickReplyEditor({ reply, all, c, open, onOpenChange, onSave, on
           </div>
         </div>
         <section className="rounded-lg border bg-surface-subtle p-3">
-          <h3 className="mb-1 font-sans text-2xs font-semibold text-muted-foreground">Prévia com {c.nome.split(' ')[0]}</h3>
+          <h3 className="mb-1 font-sans text-2xs font-semibold text-muted-foreground">{primeiroNome(nomeParaCliente(c))?`Prévia com ${primeiroNome(nomeParaCliente(c))}`:'Prévia (sem nome confirmado do cliente)'}</h3>
           <p className="whitespace-pre-wrap text-sm">{fillReply(texto, c) || <span className="text-muted-foreground">O texto aparece aqui.</span>}</p>
           {free.length > 0 && <p className="mt-2 text-2xs text-muted-foreground">A atendente vai preencher: {free.map((f) => `{${f}}`).join(', ')}</p>}
         </section>
