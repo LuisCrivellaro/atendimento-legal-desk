@@ -219,6 +219,9 @@ describe('retomada automática pelo monitor de 5 minutos', () => {
 });
 
 /** Mesmo cenário de `confirmacao-consulta-resposta.test.ts`, com a área de trabalho gravável. */
+// Mensagem que só o modelo responde. Desde 10/12/2026 uma pergunta de quem tem consulta marcada ("Qual documento
+// preciso levar?") vai para a equipe pelo servidor, sem modelo (intencao-consulta-agendada.ts).
+const SO_MODELO = 'Meu filho vai comigo também.';
 function cenarioAnne(texto: string, pausa?: PausaIA) {
   const inicio = '2026-11-25T17:30:00.000Z';
   const messageId = `ultramsg:${telefone}:resp-1`;
@@ -283,8 +286,8 @@ describe('Anne com a IA pausada', () => {
     expect(mocks.enviar.mock.calls[0]?.[0].texto).toBe('Presença confirmada! Sua consulta continua hoje, às 14h30.');
     expect(ler().agenteAna?.confirmacao40).toMatchObject({ resposta: 'sim' });
   });
-  it('pergunta que exige o modelo espera a retomada: nada sai e a conversa não passa para a equipe', async () => {
-    const { db, ler, messageId } = cenarioAnne('Qual documento preciso levar?', PAUSA);
+  it('mensagem que exige o modelo espera a retomada: nada sai e a conversa não passa para a equipe', async () => {
+    const { db, ler, messageId } = cenarioAnne(SO_MODELO, PAUSA);
     await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
     expect(mocks.gerar).not.toHaveBeenCalled();
     expect(mocks.enviar).not.toHaveBeenCalled();
@@ -295,7 +298,7 @@ describe('Anne com a IA pausada', () => {
   });
   it('limite diário atingido no meio do atendimento: pausa até a meia-noite, a mensagem espera e nada vai para a equipe (A05)', async () => {
     mocks.gerar.mockRejectedValue(Object.assign(new Error('Limite diário de consumo de IA da Ana atingido; atendimento encaminhado à equipe.'), { code: 'limite_consumo', retryable: false }));
-    const { db, ler, ws, messageId } = cenarioAnne('Qual documento preciso levar?');
+    const { db, ler, ws, messageId } = cenarioAnne(SO_MODELO);
     await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
     expect(mocks.enviar).not.toHaveBeenCalled();
     expect(ws().anaPausa).toMatchObject({ ativa: true, tipo: 'limite', ate: '2026-11-26T03:00:00.000Z', desde: AGORA.toISOString() });
@@ -306,7 +309,7 @@ describe('Anne com a IA pausada', () => {
   });
   it('falha que não é pausa nem temporária: conversa com a equipe e aviso prioritário com o motivo (A05)', async () => {
     mocks.gerar.mockRejectedValue(Object.assign(new Error('Resposta sem JSON.'), { code: 'invalid_json' }));
-    const { db, ler, messageId } = cenarioAnne('Qual documento preciso levar?');
+    const { db, ler, messageId } = cenarioAnne(SO_MODELO);
     await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
     expect(mocks.enviar).not.toHaveBeenCalled();
     const c = ler();
@@ -318,7 +321,7 @@ describe('Anne com a IA pausada', () => {
   });
   it('falha com corpo do provedor: o aviso não repete o corpo', async () => {
     mocks.gerar.mockRejectedValue(Object.assign(new Error('A API do Claude respondeu 400 [400].'), { code: 'pedido_invalido', responseBody: '{"message":"detalhe da conta"}' }));
-    const { db, ler, messageId } = cenarioAnne('Qual documento preciso levar?');
+    const { db, ler, messageId } = cenarioAnne(SO_MODELO);
     await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
     const aviso = ler().avisosEquipe?.find(a => a.id === `falha-anne:${messageId}`);
     expect(aviso?.texto).toMatch(/Motivo: falha no serviço da IA ou no envio\.$/);
@@ -326,7 +329,7 @@ describe('Anne com a IA pausada', () => {
   });
   it('chave recusada no meio do atendimento: pausa com início gravado e a mensagem espera, sem transferir para a equipe', async () => {
     mocks.gerar.mockRejectedValue(Object.assign(new Error('A chave da API do Claude foi recusada. Confira ANTHROPIC_API_KEY.'), { code: 'chave_invalida' }));
-    const { db, ler, ws, messageId } = cenarioAnne('Qual documento preciso levar?');
+    const { db, ler, ws, messageId } = cenarioAnne(SO_MODELO);
     await processarAna(db, 'caso-conf', messageId, new Request('http://localhost'));
     expect(mocks.enviar).not.toHaveBeenCalled();
     expect(ws().anaPausa).toEqual({ ativa: true, motivo: 'O Claude recusou a chave de acesso (ANTHROPIC_API_KEY).', desde: AGORA.toISOString() });

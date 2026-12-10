@@ -31,6 +31,7 @@ import { decidirAlteracaoConsulta, decidirCancelamentoAna, operacaoExpirada } fr
 import { solicitarEmailPendente } from '@/lib/atendimento/email-rules';
 import { confirmacao40Respondivel, decidirConfirmacao40, registrarRespostaConfirmacao40, respostaConfirmacao40, textoAvisoConfirmacao } from '@/lib/atendimento/confirmacao-consulta';
 import { registrarAviso } from '@/lib/atendimento/avisos-equipe';
+import { consultaVigente, decidirComConsultaAgendada, lerMensagemComConsulta, linkEntregavel, mensagemEquipeConsultaAgendada, perguntaRemarcarCancelar, registrarDuvidaComAlteracao, registrarPassagemConsulta, type DecisaoConsulta } from '@/lib/atendimento/intencao-consulta-agendada';
 import { ROTULO_CLASSE } from '@/lib/atendimento/filtro-comercial';
 import { liberarCicloRobo, pedidoDeHorarioValido, registrarTriagem, triarMensagem, type DecisaoTriagem } from '@/lib/atendimento/triagem-mensagem';
 import { renderizarOficial } from '@/lib/atendimento/biblioteca/renderizar';
@@ -339,6 +340,26 @@ export class SimuladorAna {
       const nomeCadastro = identificacao.tipo === 'unico' ? identificacao.pessoa.nome : undefined;
       const encaminhar = () => this.encaminharAoAdvogado(messageId, texto, turno, { cadastrado: !!nomeCadastro, responsavel: cfgEnc.responsavel, nomeCliente: nomeCadastro || nomeConhecido(c, canal), nomeSaudacao: primeiroNomeCliente(nomeCadastro, nomeVerificado(c)),
         processo: processoRelacionado(identificacao.tipo === 'unico' ? processosAtivosDoCliente(this.projuris.processos, identificacao.pessoa.codigo, SITUACAO_ATIVO_FICTICIA) : [], c.mensagens.filter(x => x.de === 'cliente').slice(-5).map(x => x.texto)) });
+      // Mesma regra da produção (10/12/2026, intencao-consulta-agendada.ts): consulta marcada não decide a intenção.
+      // Com consulta vigente o servidor lê o turno antes do modelo: dúvida, pergunta ou pedido de pessoa vai de fato
+      // para a equipe (texto fixo); data, horário ou link recebem os dados do recibo; cortesia, resposta curta.
+      if (mode === 'Automática' && consultaVigente(c) && !m.arquivo) {
+        const lerDecisao = (primeiroNome?: string) => decidirComConsultaAgendada({ textos: textosTurno, inicio: c.consultaAgendada ?? '', link: linkEntregavel(c), primeiroNome });
+        let dc = lerDecisao();
+        const consentimento = c.agenteAna?.confirmacaoCancelamento;
+        const perguntaAberta = (confirmacao40Respondivel(c, canal) && !!respostaConfirmacao40(m.texto)) || (!!consentimento && Date.parse(consentimento.expira) > Date.now()) || !!c.agenteAna?.alteracaoConsulta || !!c.agenteAna?.horarioPendente;
+        const tratar = dc.fluxo === 'equipe' || !perguntaAberta && (dc.fluxo === 'dados' || dc.fluxo === 'manter' || dc.fluxo === 'cortesia');
+        log(`Consulta marcada: leitura "${dc.fluxo}" (${dc.motivo})${tratar ? ' · resposta do servidor, sem modelo' : ' · segue o fluxo de sempre'}.`);
+        if (tratar) {
+          if (dc.fluxo === 'equipe' && decisaoEnc) { encaminhar(); return; }
+          if (dc.fluxo === 'equipe') { dc = lerDecisao(nomeVerificado(c) ?? primeiroNomeCliente(nomeCadastro)); this.passarConsultaAgendada(messageId, dc, texto, turno); return; }
+          if (!dc.resposta) { turno.semResposta = 'Confirmação curta de quem tem consulta marcada: nada a responder.'; return; }
+          this.atualizar(cur => ({ ...cur, mensagens: [...cur.mensagens, newMessage(dc.resposta ?? '', { autor: 'Ana · assistente virtual', canal, idExterno: `sim-${++this.seq}`, respostaAnaDe: messageId, status: 'enviada' })] }));
+          turno.enviada = dc.resposta;
+          return;
+        }
+        if (dc.avisoDuvida) this.atualizar(cur => registrarDuvidaComAlteracao(cur, messageId, texto));
+      }
       if (decisaoEnc && encaminhamentoSemModelo(texto, cobranca)) { encaminhar(); return; }
       const etiqueta = etiquetaConversa(c);
       const lista: { nome: string; recebido: boolean }[] = this.checklist;
@@ -495,7 +516,9 @@ export class SimuladorAna {
       const gerenciar = teste && mode === 'Automática' && !r.encaminhar_humano && !r.motivo_aprovacao && !!c.consultaAgendada;
       const cancelar = gerenciar && decisaoCancel === 'confirmar' && pendenteCancel;
       const naoNaConfirmacao = resposta40 === 'nao' && !pedidoHumano(texto) && !decisaoCancel;
-      const perguntar = gerenciar && !confirmou40 && !cancelar && alteracao !== 'remarcar' && c.agenteAna?.alteracaoConsulta !== 'remarcar' && (r.intencao === 'agendamento' || naoNaConfirmacao);
+      // Igual à produção (10/12/2026): só com pedido de alteração do cliente neste turno.
+      const pedidoAlteracaoTurno = alteracao === 'perguntar' || naoNaConfirmacao || !!selecionado || !!especifico || outras;
+      const perguntar = gerenciar && !confirmou40 && !cancelar && alteracao !== 'remarcar' && c.agenteAna?.alteracaoConsulta !== 'remarcar' && pedidoAlteracaoTurno;
       if (perguntar && naoNaConfirmacao) r.acao = 'enviar';
       if (confirmou40 && mode === 'Automática' && c.consultaAgendada && !pedidoHumano(texto)) { r.acao = 'enviar'; r.motivo_aprovacao = ''; r.encaminhar_humano = false; r.mensagem = `Presença confirmada! Sua consulta continua hoje, às ${horaConsulta(c.consultaAgendada)}.`; r.proximo_passo = 'Cliente confirmou presença pela confirmação de 40 minutos.'; }
       if (perguntar) { r.mensagem = `Você já tem uma consulta marcada para ${formatarHorarioCliente(c.consultaAgendada ?? '')}. Deseja remarcar ou cancelar esse agendamento?`; r.proximo_passo = 'Aguardar autorização do cliente para cancelar ou remarcar.'; }
@@ -536,6 +559,14 @@ export class SimuladorAna {
           r.proximo_passo = 'Equipe: a resposta retida prometia retorno ou consulta da agenda sem horário; responder ao cliente.';
         }
         log(`Trava da oferta: ${violacao} → ${ofertaGarantida ? 'horários reais oferecidos' : promessaRetida ? 'resposta retida' : 'atendimento com a equipe'}.`);
+      }
+      // Trava (igual à produção, 10/12/2026): "remarcar ou cancelar?" só com pedido de alteração do cliente neste turno.
+      const alteracaoNoTurno = pedidoAlteracaoTurno || !!alteracao || !!decisaoCancel || c.agenteAna?.alteracaoConsulta === 'remarcar' || !!c.agenteAna?.confirmacaoCancelamento;
+      if (c.consultaAgendada && mode === 'Automática' && r.acao === 'enviar' && !alteracaoNoTurno && perguntaRemarcarCancelar(r.mensagem)) {
+        log('Trava: a resposta perguntava se o cliente quer remarcar ou cancelar sem pedido dele; nada saiu do modelo e a conversa foi para a equipe.');
+        this.passarConsultaAgendada(messageId, { fluxo: 'equipe', leitura: lerMensagemComConsulta(textosTurno), motivoEquipe: 'modelo', resposta: mensagemEquipeConsultaAgendada(nomeVerificado(c) ?? primeiroNomeCliente(nomeCadastro)), motivo: 'trava_pergunta_alteracao' }, texto, turno);
+        turno.final = r;
+        return;
       }
       const agendaBase =saudou || ofertaGarantida ? {slots:horarios,selected:undefined} : !agendaIndisponivel && !recebeuNome && !horarioPendente && !bloqueada && !perguntar && !cancelar && !semConsulta && teste && tipoCliente && telefone && r.intencao === 'agendamento' && r.acao === 'enviar' ? respostaAgendaTeste(texto, horarios, new Date(), agendaReal, tipoCliente, repetida) : undefined;
       const agenda = agendaBase && !saudou && turnoCliente.ids.length > 1 ? { ...agendaBase, selected: selecionado } : agendaBase;
@@ -664,6 +695,16 @@ export class SimuladorAna {
     const idExterno = `sim-${++this.seq}`;
     this.atualizar(c => ({ ...registrarAvisoEncaminhamento(c, r.encaminhamento.id, messageId, 'enviado', { idExterno }), mensagens: [...c.mensagens, newMessage(msg, { autor: 'Ana · assistente virtual', canal: 'telegram', idExterno, respostaAnaDe: messageId, status: 'enviada' })] }));
     turno.enviada = msg;
+  }
+
+  /** Mesma passagem da produção (consulta-agendada.server.ts), com envio imediato no canal simulado. */
+  private passarConsultaAgendada(messageId: string, d: DecisaoConsulta, texto: string, turno: Turno) {
+    const inicio = this.conv.consultaAgendada ?? '';
+    const msg = d.resposta ?? '';
+    this.atualizar(c => registrarPassagemConsulta(c, { messageId, inicio, motivo: d.motivoEquipe ?? 'pergunta', textoCliente: texto }));
+    this.atualizar(c => ({ ...c, mensagens: [...c.mensagens, newMessage(msg, { autor: 'Ana · assistente virtual', canal: 'telegram', idExterno: `sim-${++this.seq}`, respostaAnaDe: messageId, status: 'enviada' })] }));
+    turno.enviada = msg;
+    turno.eventos.push(`Consulta marcada mantida; conversa passada para a equipe (${d.motivo}).`);
   }
 
   enviarAna(texto: string) {

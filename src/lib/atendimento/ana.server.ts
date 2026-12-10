@@ -58,6 +58,7 @@ import type { FonteReservaAgenda } from './projuris-agenda.server';
 // Turno do cliente (mensagens seguidas lidas como uma resposta) e estado persistente do agendamento (30/11/2026).
 import { inserirRespostaAna, instanteMensagem, turnoAnteriorDoCliente, turnoDoCliente } from './turno-cliente';
 import { pedidoAndamentoForte } from './consulta-processual/intencao';
+import { consultaVigente, decidirComConsultaAgendada, lerMensagemComConsulta, linkEntregavel, mensagemEquipeConsultaAgendada, perguntaRemarcarCancelar, registrarDuvidaComAlteracao } from './intencao-consulta-agendada';
 import { MODELO_PADRAO_ANA } from '@/lib/ana-claude/claude.server';
 import { afirmaEscolhaDeHorario, escolhaDoTurno, escolhaMantida, estadoAgendamento, estadoParaContexto, nomeDoTurno, pedeEscolhaDeHorario, pedidoEspecificoDoTurno, recusaAgendamento, registrarFluxoAgendamento, retrocessoIndevido, semPedidoDeEscolha, type MotivoTransicao } from './fluxo-agendamento';
 type Db=SupabaseClient<Database>;
@@ -296,6 +297,40 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       const {tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
       const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),fase:'antes_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
       if(consulta==='tratada')return;
+    }
+    // Consulta marcada não decide a intenção (10/12/2026, caso "Posso tirar uma dúvida ??" respondido com "Deseja
+    // remarcar ou cancelar esse agendamento?"; docs/ANNE_INTENCAO_CONSULTA_2026-12-10.md). Com consulta vigente, o
+    // servidor lê o turno antes do modelo e da pausa da IA (WhatsApp e canal de teste do Telegram): dúvida, pergunta ou
+    // pedido de pessoa vai de fato para a equipe (texto fixo); data, horário ou link recebem os dados do recibo;
+    // agradecimento e despedida, resposta curta.
+    // Cancelar e remarcar seguem os fluxos de sempre, só com pedido explícito. Nada aqui toca na agenda.
+    let avisoDuvidaConsulta=false;
+    if(mode==='Automática'&&consultaVigente(c)&&!m.arquivo&&!['video','imagem','documento','audio'].includes(m.tipo??'')){
+      const lerDecisao=(primeiroNome?:string)=>decidirComConsultaAgendada({textos:textosTurno,inicio:c.consultaAgendada??'',link:linkEntregavel(c),primeiroNome});
+      let dc=lerDecisao();
+      // Resposta a uma pergunta da Anne em aberto (confirmação de 40 min, lembrete, "Quer mesmo cancelar?", remarcação
+      // em andamento, horário aguardando o nome): aqui só o pedido para a equipe; o resto segue o fluxo que perguntou.
+      const consentimento=c.agenteAna?.confirmacaoCancelamento;
+      const perguntaAberta=(confirmacao40Respondivel(c,canal)&&!!respostaConfirmacao40(m.texto))||(lembreteAtivo(c.agenteAna?.lembreteConsulta,c.consultaAgendada)&&!!respostaLembreteAna(m.texto))||(!!consentimento&&Date.parse(consentimento.expira)>Date.now())||!!c.agenteAna?.alteracaoConsulta||!!c.agenteAna?.horarioPendente;
+      const tratar=dc.fluxo==='equipe'||!perguntaAberta&&(dc.fluxo==='dados'||dc.fluxo==='manter'||dc.fluxo==='cortesia');
+      console.log(JSON.stringify({evento:'anne_intencao_consulta',conversa:id,fluxo:dc.fluxo,motivo:dc.motivo,tratada:tratar,pergunta_aberta:perguntaAberta}));
+      if(tratar){
+        // Cliente ativo com o encaminhamento ao advogado ligado: a passagem é a do Fernando (pendência na fila dele).
+        if(dc.fluxo==='equipe'&&decisaoEncaminhamento){await encaminhar('enviando');return;}
+        if(dc.fluxo==='equipe'){
+          // Nome só de `nomeParaCliente` (cadastro, registro conferido, apresentação, agenda do WhatsApp), nunca do perfil.
+          const salvoAgenda=await (await import('./nomes-contatos.server')).nomeSalvoDaConversa(db,row.data.owner_id,c);
+          dc=lerDecisao(nomeVerificado(c,salvoAgenda)??(reconhecimento.identidade.tipo==='unico'?primeiroNomeCliente(reconhecimento.nome):undefined));
+        }
+        if(!dc.resposta){await encerrarSemResposta();return;}
+        const {responderComConsultaAgendada}=await import('./consulta-agendada.server');
+        const enviado=await responderComConsultaAgendada(db,{conversaId:id,messageId,canal,contato:remetente.data?.contato_externo??'',controleHumanoEm:c.agenteAna?.controleHumanoEm,inicio:c.consultaAgendada??'',decisao:dc,textoCliente:texto,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
+        // Envio barrado porque a Anne foi pausada no meio: anota a mensagem no aviso da pausa, como no caminho normal.
+        if(enviado==='nao_enviado'||enviado==='conversa_mudou')await avisarSePausada();
+        return;
+      }
+      // Remarcar ou cancelar com uma dúvida junto: o pedido de alteração segue; a equipe é avisada da dúvida.
+      if(dc.avisoDuvida)avisoDuvidaConsulta=true;
     }
     // Antes do modelo só o que é claramente do advogado; com a IA pausada, tudo o que não é agenda/processo (nada fica parado).
     if(decisaoEncaminhamento&&(iaPausada(state)||encaminhamentoSemModelo(texto,cobranca))){await encaminhar('enviando');return;}
@@ -567,7 +602,10 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const cancelar=gerenciar&&decisaoCancel==='confirmar'&&pendenteCancel;
     // "Não vou conseguir"/"vou atrasar" à confirmação de 40 min: pergunta explícita com data e hora, nunca cancelamento direto.
     const naoNaConfirmacao=resposta40==='nao'&&!pedidoHumano(texto)&&!decisaoCancel;
-    const perguntar=gerenciar&&!confirmouLembrete&&!cancelar&&alteracao!=='remarcar'&&c.agenteAna?.alteracaoConsulta!=='remarcar'&&(r.intencao==='agendamento'||naoNaConfirmacao);
+    // Só com pedido de alteração do cliente neste turno (10/12/2026): antes bastava a leitura "agendamento", e qualquer
+    // pergunta de quem tinha consulta ("Posso tirar uma dúvida ??") recebia "Deseja remarcar ou cancelar?".
+    const pedidoAlteracaoTurno=alteracao==='perguntar'||naoNaConfirmacao||!!selecionado||!!especifico||outras;
+    const perguntar=gerenciar&&!confirmouLembrete&&!cancelar&&alteracao!=='remarcar'&&c.agenteAna?.alteracaoConsulta!=='remarcar'&&pedidoAlteracaoTurno;
     if(perguntar&&naoNaConfirmacao)r.acao='enviar';
     if(perguntar){r.mensagem=`Você já tem uma consulta marcada para ${formatarHorarioCliente(c.consultaAgendada??'')}. Deseja remarcar ou cancelar esse agendamento?`;r.proximo_passo='Aguardar autorização do cliente para cancelar ou remarcar.';}
     if(gerenciar&&decisaoCancel==='pedir'){r.mensagem=`Quer mesmo cancelar a sua consulta de ${formatarHorarioCliente(c.consultaAgendada??'').toLowerCase()}? Se preferir, posso remarcar para outro dia.`;r.proximo_passo='Aguardar confirmação explícita posterior para cancelar esta consulta.';}
@@ -620,6 +658,19 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     // agora, a escolha gravada, a consulta marcada e horários reais já oferecidos; o resto fica retido para a equipe.
     const horarioRetido=r.acao==='enviar'&&horarioNaoVerificadoAna(r.mensagem,[...horariosLidos,horarioPendente,pendenteSalvo,selecionado,c.consultaAgendada,c.agenteAna?.reservaCalendar?.inicio,...(c.agenteAna?.agendaReal===true?c.agenteAna.horariosTeste??[]:[]),...(c.agenteAna?.horariosApresentados??[]),...(c.horariosOfertados??[])]);
     if(horarioRetido){r.acao='rascunho';r.motivo_aprovacao=MOTIVO_HORARIO_NAO_VERIFICADO;r.proximo_passo='Equipe: conferir no ProJuris o horário citado na resposta retida antes de enviar.';}
+    // Trava (10/12/2026): resposta que pergunta se o cliente quer remarcar ou cancelar só sai quando ele pediu alteração
+    // neste turno. Caso contrário nada sai do modelo: a conversa passa de fato para a equipe com o texto fixo, e a
+    // consulta continua como está.
+    const alteracaoNoTurno=pedidoAlteracaoTurno||!!alteracao||!!decisaoCancel||c.agenteAna?.alteracaoConsulta==='remarcar'||!!c.agenteAna?.confirmacaoCancelamento;
+    if(c.consultaAgendada&&mode==='Automática'&&r.acao==='enviar'&&!alteracaoNoTurno&&perguntaRemarcarCancelar(r.mensagem)){
+      console.warn(JSON.stringify({evento:'anne_pergunta_alteracao_bloqueada',conversa:id,intencao:r.intencao}));
+      const salvoAgenda=await (await import('./nomes-contatos.server')).nomeSalvoDaConversa(db,row.data.owner_id,c);
+      const nomeTrava=nomeVerificado(c,salvoAgenda)??(reconhecimento.identidade.tipo==='unico'?primeiroNomeCliente(reconhecimento.nome):undefined);
+      const {responderComConsultaAgendada}=await import('./consulta-agendada.server');
+      await responderComConsultaAgendada(db,{conversaId:id,messageId,canal,contato:remetente.data?.contato_externo??'',controleHumanoEm:c.agenteAna?.controleHumanoEm,inicio:c.consultaAgendada,textoCliente:texto,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();},
+        decisao:{fluxo:'equipe',leitura:lerMensagemComConsulta(textosTurno),motivoEquipe:'modelo',resposta:mensagemEquipeConsultaAgendada(nomeTrava),motivo:'trava_pergunta_alteracao'}});
+      return;
+    }
     // Avisos do turno, gravados no mesmo salvamento da resposta.
     const avisosDoTurno=(x:Conversa):Conversa=>{
       let y=x;
@@ -628,6 +679,8 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
       if(fonteReserva&&horariosLidos.length&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-fonte-reserva:')))y=registrarAviso(y,{id:`agenda-fonte-reserva:${messageId}`,tipo:'projuris',prioridade:false,criadoEm:new Date().toISOString(),texto:`A agenda do ProJuris não respondeu a tempo: a Anne ofereceu horários pela ${fonteReserva.copiaIdadeMin!==null?`cópia da agenda de ${fonteReserva.copiaIdadeMin<120?`${fonteReserva.copiaIdadeMin} min`:`${Math.round(fonteReserva.copiaIdadeMin/60)} h`} atrás`:'agenda do Google'}${fonteReserva.copiaIdadeMin!==null&&fonteReserva.google?' e pela agenda do Google':''}. A reserva confere o ProJuris antes de gravar; vale conferir os horários oferecidos.`});
       if(promessaRetida)y=registrarAviso(y,{id:`promessa-agenda:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: prometia retorno ou consulta da agenda sem oferecer horário. Conferir e responder ao cliente.'});
       if(horarioRetido)y=registrarAviso(y,{id:`horario-nao-verificado:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: citava horário de consulta que a agenda do ProJuris não confirmou. Conferir e enviar pela resposta retida.'});
+      // Pedido de remarcar ou cancelar com uma dúvida junto (10/12/2026): a alteração segue com a Anne; a dúvida, com a equipe.
+      if(avisoDuvidaConsulta)y=registrarDuvidaComAlteracao(y,messageId,texto);
       return y;
     };
     const agendaBase=saudou||ofertaGarantida?{slots:horarios,selected:undefined}:!agendaIndisponivel&&!recebeuNome&&!horarioPendente&&!bloqueada&&!perguntar&&!cancelar&&!semConsulta&&teste&&tipoCliente&&telefone&&r.intencao==='agendamento'&&r.acao==='enviar'?respostaAgendaTeste(texto,horarios,new Date(),agendaReal,tipoCliente,repetida):undefined;

@@ -207,7 +207,12 @@ describe('agenda: cenários pedidos', () => {
     mocks.gerar.mockResolvedValue(resultado({ mensagem: 'Claro! Sua consulta está confirmada. Posso ajudar em algo mais?' }));
     await h.message('Gostaria de mais informações.');
     expect(mocks.ocupados).not.toHaveBeenCalled();
-    expect(h.enviados()).toEqual(['Claro!\nSua consulta está confirmada.\nPosso ajudar em algo mais?']);
+    // 10/12/2026: pedido de informação de quem tem consulta marcada vai para a equipe pelo servidor, com o texto fixo
+    // (intencao-consulta-agendada.ts); antes, o modelo respondia.
+    expect(mocks.gerar).not.toHaveBeenCalled();
+    expect(h.enviados()).toHaveLength(1);
+    expect(h.enviados()[0]).toMatch(/^Claro(?:, \p{L}+)?! 😊\n\nVou encaminhar seu atendimento para a equipe da Dra\. Carolina, que dará continuidade por aqui\.\n\nEquipe CS LAWYERS\nwww\.carolinasantos\.com\.br$/u);
+    for (const t of h.enviados()) expect(t).not.toMatch(/Temos horário|remarcar ou cancelar/i);
     expect(h.saved.consultaAgendada).toBe(marcada);
   });
 });
@@ -239,7 +244,9 @@ describe('trava da oferta antes do envio', () => {
     const marcada = sp('2026-12-09', '10:00');
     const h = setup({ patch: c => ({ ...c, consultaAgendada: marcada, agenteAna: { ...c.agenteAna, apresentado: true, reservaCalendar: { id: 'pj:9', inicio: marcada, fim: sp('2026-12-09', '10:30') } } }) });
     mocks.gerar.mockResolvedValue(resultado({ mensagem: 'Vou verificar com a Dra. Carolina e te retorno.' }));
-    await h.message('Tenho uma dúvida sobre a consulta.');
+    // Mensagem que só o modelo responde: desde 10/12/2026 a dúvida de quem tem consulta marcada vai para a equipe pelo
+    // servidor, sem modelo (intencao-consulta-agendada.ts).
+    await h.message('Meu marido vai participar também.');
     expect(mocks.enviar).not.toHaveBeenCalled();
     expect(h.saved.iaRetida).toBe('Vou verificar com a Dra. Carolina e te retorno.');
     expect(h.saved.avisosEquipe?.some(a => a.id.startsWith('promessa-agenda:') && a.prioridade)).toBe(true);

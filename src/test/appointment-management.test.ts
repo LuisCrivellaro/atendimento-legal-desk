@@ -14,7 +14,11 @@ describe('alteração autorizada da consulta',()=>{
  it.each(['sim','pode','cancela'])('Ana só aceita confirmação posterior: %s',texto=>{expect(decidirCancelamentoAna(texto,true)).toBe('confirmar');expect(decidirCancelamentoAna(texto,false)).not.toBe('confirmar');});
  it.each(['não','não, vou manter','deixa','vou manter'])('desistência preserva consulta: %s',texto=>expect(decidirCancelamentoAna(texto,true)).toBe('manter'));
  it('notifica convites existentes pelo Google ao cancelar',async()=>{const f=setup().mockResolvedValueOnce(json(original)).mockResolvedValueOnce(new Response(null,{status:204}));await cancelarGoogleCalendar('caso-1',reserva,true);expect(f.mock.calls[1]?.[0]).toContain('sendUpdates=all');});
- it('novo pedido com consulta existente pergunta antes de alterar',()=>expect(decidirAlteracaoConsulta('Quero agendar uma consulta',true)).toBe('perguntar'));
+ // 10/12/2026: ter consulta marcada não decide a intenção. Sem palavra de alteração não há pergunta de remarcar ou
+ // cancelar; "Quero agendar" de quem já tem consulta recebe a consulta marcada (intencao-consulta-agendada.ts).
+ it('novo pedido com consulta existente não vira pergunta de alteração',()=>expect(decidirAlteracaoConsulta('Quero agendar uma consulta',true)).toBeUndefined());
+ it.each(['Posso tirar uma dúvida ??','Como funciona a consulta?','Posso falar com a doutora?'])('pergunta sem alteração não vira pedido: %s',texto=>expect(decidirAlteracaoConsulta(texto,true)).toBeUndefined());
+ it('pergunta sobre cancelar continua pedindo confirmação',()=>expect(decidirAlteracaoConsulta('Como posso cancelar?',true)).toBe('perguntar'));
  it('cancelamento explícito autoriza cancelar',()=>expect(decidirAlteracaoConsulta('Quero cancelar minha consulta',true)).toBe('cancelar'));
  it('remarcação explícita autoriza remarcar',()=>expect(decidirAlteracaoConsulta('Quero remarcar minha consulta',true)).toBe('remarcar'));
  it.each(['Não quero cancelar','Talvez cancelar','Como posso cancelar?','Cancelar ou remarcar','sim'])('não executa cancelamento ambíguo: %s',texto=>expect(decidirAlteracaoConsulta(texto,true)).not.toBe('cancelar'));

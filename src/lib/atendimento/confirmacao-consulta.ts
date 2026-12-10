@@ -3,6 +3,7 @@ import { dataAgenda, hora } from './ana-scheduling';
 import { registrarAviso } from './avisos-equipe';
 import { textoConfirmacaoDoDia } from './biblioteca/selecao';
 import type { BibliotecaSalva } from './biblioteca/renderizar';
+import { lerMensagemComConsulta, pedeAlteracao } from './intencao-consulta-agendada';
 
 /**
  * Confirmação de presença antes da consulta (40 min, ver JANELA_CONFIRMACAO). Desde 26/11/2026 o envio automático usa a BIBLIOTECA OFICIAL
@@ -132,6 +133,10 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 export function respostaConfirmacao40(texto: string): 'sim' | 'nao' | undefined {
   const t = fold(texto);
   if (!t || t.length > 80) return undefined;
+  // "Não quero cancelar, só tirar uma dúvida" não é "não" à confirmação (10/12/2026): sem pedido de alteração depois
+  // de tirar as negativas, dúvida ou pedido de manter seguem a leitura de intenção (intencao-consulta-agendada.ts).
+  const leitura = lerMensagemComConsulta([texto]);
+  if (!pedeAlteracao(leitura) && (leitura.equipe || leitura.manter)) return undefined;
   if (/\b(?:nao|n)\b|atras|remarc|reagend|desmarc|cancel|imprevist|nao vou|nao consigo|nao posso/.test(t)) return 'nao';
   if (/\?/.test(t)) return undefined;
   const semPontuacao = t

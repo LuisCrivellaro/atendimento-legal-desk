@@ -16,14 +16,16 @@ export function decidirAlteracaoConsulta(texto:string,existente:boolean,pendente
   if(!existente)return undefined;
   const t=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   if(/\bnao\b|\bnão\b|\b(?:talvez|pensar|manter)\b/.test(t))return undefined;
-  if(/\?|\b(?:como|posso|possivel|poderia|funciona)\b/.test(t))return 'perguntar';
   const cancelar=/\b(?:cancelar|cancele|cancela|cancelamento)\b/.test(t);
   const remarcar=/\b(?:remarcar|remarque|remarca|reagendar|reagendamento|remarcacao)\b/.test(t);
+  // 10/12/2026: ter consulta marcada não decide a intenção. Pergunta ("?", "posso", "como") ou "agendar" sem palavra
+  // de alteração não é pedido de remarcar ou cancelar (caso "Posso tirar uma dúvida ??"); a leitura do turno fica com
+  // intencao-consulta-agendada.ts.
   if(cancelar&&remarcar)return 'perguntar';
+  if((cancelar||remarcar)&&/\?|\b(?:como|posso|possivel|poderia|funciona)\b/.test(t))return 'perguntar';
   if(cancelar)return 'cancelar';
   if(remarcar)return 'remarcar';
   if(pendente&&/^(?:sim|confirmo|autorizo|pode sim)[.!]*$/.test(t))return pendente;
-  if(/\bagend(?:ar|amento)\b|\bmarcar\b.{0,30}\b(?:consulta|reuniao|horario)\b/.test(t))return 'perguntar';
   return undefined;
 }
 

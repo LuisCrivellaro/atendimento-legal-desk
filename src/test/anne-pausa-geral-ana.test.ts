@@ -26,6 +26,9 @@ const base: Conversa = fixture;
 const INICIO_PAUSA = '2026-11-25T16:20:00.000Z';
 const inicio = '2026-11-25T17:30:00.000Z';
 
+// Mensagem que só o modelo responde. Desde 10/12/2026 uma pergunta de quem tem consulta marcada ("Qual documento
+// preciso levar?") vai para a equipe pelo servidor, sem modelo (intencao-consulta-agendada.ts).
+const SO_MODELO = 'Meu filho vai comigo também.';
 function cenario(texto: string, o: { agenteAtivo: boolean; registro?: boolean }) {
   const messageId = `ultramsg:${telefone}:resp-1`;
   const conversa: Conversa = {
@@ -94,7 +97,7 @@ describe('Anne pausada pelo botão geral', () => {
   });
 
   it('pausada enquanto a resposta era escrita: a resposta não sai e a equipe é avisada', async () => {
-    const s = cenario('Qual documento preciso levar?', { agenteAtivo: true });
+    const s = cenario(SO_MODELO, { agenteAtivo: true });
     mocks.gerar.mockImplementation(async () => {
       // A Dra. clica em "Pausar a Anne" durante a geração.
       Object.assign(s.config()!, { agente_ativo: false, atualizado_em: AGORA.toISOString() });
@@ -110,7 +113,7 @@ describe('Anne pausada pelo botão geral', () => {
   });
 
   it('envio barrado pela porta central (pausa no último instante): encerra e avisa a equipe', async () => {
-    const s = cenario('Qual documento preciso levar?', { agenteAtivo: true });
+    const s = cenario(SO_MODELO, { agenteAtivo: true });
     mocks.enviar.mockImplementation(async () => {
       Object.assign(s.config()!, { agente_ativo: false, atualizado_em: AGORA.toISOString() });
       throw Object.assign(new Error('Anne pausada; nada foi enviado.'), { code: 'ana_envio_bloqueado' });

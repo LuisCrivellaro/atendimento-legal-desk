@@ -390,6 +390,22 @@ diante:
 - Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração), **sem commit e não
   publicado**; não testado com o WhatsApp nem o UltraMsg reais; seis decisões da Dra. no fim do registro.
 
+## Consulta marcada não decide a intenção (10/12/2026)
+
+Caso real: cliente com consulta marcada escreveu "Posso tirar uma dúvida ??" e recebeu "Deseja remarcar ou cancelar
+esse agendamento?". Registro em `docs/ANNE_INTENCAO_CONSULTA_2026-12-10.md`; regra técnica no fim de
+`src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- Com consulta vigente, o servidor lê o turno antes do modelo e da pausa da IA (`intencao-consulta-agendada.ts`, o
+  mesmo no simulador). Cancelar e remarcar só com pedido explícito, pelos fluxos de sempre. Dúvida, pergunta,
+  orientação ou pedido de falar com alguém vai para a equipe; data, horário ou link recebem os dados do recibo.
+- Passagem para a equipe com o texto fixo ("Claro, {primeiro_nome}! 😊 … Equipe CS LAWYERS"), gravada antes do envio
+  (conversa com a equipe, aviso prioritário único, Anne parada nessa conversa). Falha no envio fica escrita no aviso;
+  envio incerto nunca é repetido. A consulta não é tocada.
+- Nenhuma resposta pergunta "remarcar ou cancelar?" sem pedido de alteração no turno: a trava final passa a conversa
+  para a equipe.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos e build) e enviado à `main` do GitHub (publicação, a
+  pedido da equipe); não testado com o WhatsApp nem o ProJuris reais; cinco decisões da Dra. no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

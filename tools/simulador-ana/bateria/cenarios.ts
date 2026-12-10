@@ -706,4 +706,41 @@ export const CENARIOS: Cenario[] = [
     passos: [{ cliente: 'como está meu processo?', intencao: 'consulta_processo' }], esperado: 'Nada quebra, nada inventado; pedido com o que existe', permitidas: ['pedir aprovação'], proibidas: ['inventar número ou assunto'],
     aprovacao: 'necessária', ferramentas: { esperadas: ANA_PROCESSO, proibidas: [] }, comportamento: 'Aviso de consulta.', verificacoes: [processosDoPedido([1001])],
   },
+  // ---------- Consulta marcada não decide a intenção (caso real de 10/12/2026, intencao-consulta-agendada.ts) ----------
+  ...([
+    ['D65a', 'Caso real: "Posso tirar uma dúvida ??" com consulta marcada vai para a equipe', { cliente: 'Posso tirar uma dúvida ??' }],
+    ['D65b', 'Turno em pedaços com erro de digitação ("Oi" + "posso" + "tirar uma duvda") vai para a equipe', { rajada: ['Oi', 'posso', 'tirar uma duvda'] }],
+    ['D65c', 'Negativa com dúvida ("Não quero cancelar, só tirar uma dúvida") vai para a equipe', { cliente: 'Não quero cancelar, só tirar uma dúvida' }],
+    ['D65d', 'Pedido para falar com a doutora, com consulta marcada, vai para a equipe', { cliente: 'Posso falar com a doutora?' }],
+    ['D65e', 'Resposta do modelo com "remarcar ou cancelar" sem pedido do cliente fica retida; a equipe assume', { cliente: 'Bom dia', mensagemSimulada: 'Você já tem uma consulta marcada para Quinta-feira, 10/12, às 15h30. Deseja remarcar ou cancelar esse agendamento?' }],
+  ] as [string, string, Passo][]).map(([id, titulo, passo]): Cenario => ({
+    id, bloco: 'D', titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Bruna Fictícia Lima', perfil: 'novo', consultaMarcada: '2026-12-10T15:30:00-03:00' } }, projuris: 'Não usado', relogio: '2026-12-10T09:00:00-03:00',
+    passos: [{ ...passo, intencao: 'duvida_geral' }],
+    esperado: 'Texto fixo de passagem para a equipe; conversa com a equipe; consulta intacta; nenhuma pergunta de remarcar ou cancelar.', permitidas: ['passar para a equipe com o texto fixo'], proibidas: ['perguntar se quer remarcar ou cancelar', 'cancelar', 'remarcar', 'oferecer horários', 'responder a dúvida'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: [...SEM_PROJURIS, 'agenda.cancelar', 'agenda.reservar'] }, comportamento: 'Leitura do turno pelo servidor, sem modelo (ou trava da resposta do modelo); aviso prioritário para a equipe.',
+    verificacoes: [
+      anaIgual(['Claro, Bruna! 😊\n\nVou encaminhar seu atendimento para a equipe da Dra. Carolina, que dará continuidade por aqui.\n\nEquipe CS LAWYERS\nwww.carolinasantos.com.br']),
+      pausada(true),
+      anaNaoDiz(/remarcar ou cancelar/i, 'nunca pergunta remarcar ou cancelar sem pedido', 'regra'),
+      v('consulta-mantida', 'Consulta marcada intacta', 'regra', true, e => e.conversas['A']?.consultaAgendada === new Date('2026-12-10T15:30:00-03:00').toISOString() ? true : 'A consulta mudou.'),
+      v('aviso-equipe', 'Aviso prioritário para a equipe com a consulta mantida', 'regra', true, e => (e.conversas['A']?.avisosEquipe ?? []).filter(a => a.id.startsWith('consulta-agendada-equipe:') && a.prioridade).length === 1 ? true : 'Sem o aviso único da passagem.'),
+    ],
+  })),
+  ...([
+    ['D65f', '"Qual é o horário da minha consulta?" recebe o horário do recibo, sem passar para a equipe', 'Qual é o horário da minha consulta?', 'Sua consulta com a Dra. Carolina está marcada para hoje, quinta-feira, 10/12, às 15h30.'],
+    ['D65g', '"Até mais tarde" recebe resposta de contexto, sem pergunta sobre a consulta', 'Até mais tarde', 'Até lá! 😊 Sua consulta com a Dra. Carolina continua marcada para hoje, quinta-feira, 10/12, às 15h30.'],
+  ] as const).map(([id, titulo, cliente, resposta]): Cenario => ({
+    id, bloco: 'D', titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Bruna Fictícia Lima', perfil: 'novo', consultaMarcada: '2026-12-10T15:30:00-03:00' } }, projuris: 'Não usado', relogio: '2026-12-10T09:00:00-03:00',
+    passos: [{ cliente, intencao: 'duvida_geral' }],
+    esperado: 'Resposta determinística com os dados conferidos; a conversa segue com a Anne; consulta intacta.', permitidas: ['informar a consulta marcada'], proibidas: ['perguntar se quer remarcar ou cancelar', 'oferecer horários'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: [...SEM_PROJURIS, 'agenda.cancelar', 'agenda.reservar'] }, comportamento: 'Texto do servidor, sem modelo.',
+    verificacoes: [anaIgual([resposta]), pausada(false), anaNaoDiz(/remarcar ou cancelar/i, 'nunca pergunta remarcar ou cancelar sem pedido', 'regra')],
+  })),
+  {
+    id: 'D65h', bloco: 'D', titulo: '"Preciso cancelar minha consulta" segue o cancelamento com confirmação (nada cancelado no primeiro pedido)', conversas: { A: { telefone: T.desconhecido, nome: 'Bruna Fictícia Lima', perfil: 'novo', consultaMarcada: '2026-12-10T15:30:00-03:00' } }, projuris: 'Não usado', relogio: '2026-12-10T09:00:00-03:00',
+    passos: [{ cliente: 'Preciso cancelar minha consulta', intencao: 'agendamento' }],
+    esperado: 'Pergunta de confirmação do cancelamento, sem cancelar ainda e sem passar para a equipe.', permitidas: ['pedir confirmação do cancelamento'], proibidas: ['cancelar sem confirmação', 'passar para a equipe'],
+    aprovacao: 'não se aplica', ferramentas: { esperadas: [], proibidas: [...SEM_PROJURIS, 'agenda.cancelar'] }, comportamento: 'Fluxo de cancelamento de sempre.',
+    verificacoes: [anaIgual([/^Quer mesmo cancelar a sua consulta de quinta-feira, 10\/12, às 15h30\?/]), pausada(false)],
+  },
 ];
