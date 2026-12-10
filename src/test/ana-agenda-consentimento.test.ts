@@ -89,7 +89,7 @@ describe('Primeiro contato completo',()=>{
   mocks.ocupados.mockResolvedValueOnce(null);await h.message('oi');
   expect(mocks.enviar).toHaveBeenCalledTimes(1);expect(h.saved.agenteAna?.humano).toBe(true);
   const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
-  expect(texto).toContain('Seja bem vindo (a)');expect(texto).toContain(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);expect(texto).not.toMatch(/\d{1,2}h|retorno|vou confirmar/i);
+  expect(texto).toContain('Seja bem vindo 😊\nÀ Equipe CS Advocacia');expect(texto).toContain(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);expect(texto).not.toMatch(/\d{1,2}h|retorno|vou confirmar/i);
   expect(h.saved.agenteAna?.horariosTeste??[]).toEqual([]);
   expect(h.saved.avisosEquipe?.filter(a=>a.id.startsWith('agenda-indisponivel:'))).toEqual([expect.objectContaining({tipo:'projuris',prioridade:true})]);
  });

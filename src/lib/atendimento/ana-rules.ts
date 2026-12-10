@@ -141,8 +141,12 @@ export function priorizarAgendamentoAna(r:AnaResult,texto:string,emAgendamento=f
   const pedido=/\b(?:quero|gostaria|preciso|podemos|vamos)\b.{0,35}\b(?:agendar|marcar|consulta)\b|\b(?:quais|tem|outros?)\b.{0,25}\bhorarios?\b|\b(?:remarcar|cancelar|reagendar)\b/.test(folded);
   return pedido?{...r,intencao:'agendamento',encaminhar_humano:false}:r;
 }
-/** Saudação oficial ao cliente novo (prompt da Dra. Carolina, 04/11/2026). Texto exato; o nome é pedido só após a escolha. */
-export const SAUDACAO_CLIENTE_NOVO = 'Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
+/**
+ * Saudação oficial ao cliente novo (prompt da Dra. Carolina, 04/11/2026). Texto exato; o nome é pedido só após a escolha.
+ * 10/12/2026 (pedido da equipe): "Seja bem vindo (a)😊" virou "Seja bem vindo 😊" e "Equipe CS Advocacia" virou
+ * "À Equipe CS Advocacia"; o resto, quebras de linha incluídas, ficou igual.
+ */
+export const SAUDACAO_CLIENTE_NOVO = 'Olá!\n\nSeja bem vindo 😊\nÀ Equipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
 export const PERGUNTA_HORARIO_ANA = 'O que fica melhor para você?';
 export const PEDIDO_NOME_AGENDA_ANA = 'Ótimo! Para registrar na agenda, qual é o seu nome completo?';
 /**
@@ -235,8 +239,12 @@ export function aceiteSemEscolhaAna(texto:string):boolean {
   if(!tokens.length)return /👍|👌|✅|🤝/u.test(texto);
   return tokens.every(t=>ACEITE.has(t))&&tokens.some(t=>ACEITE_FORTE.has(t));
 }
+// A saudação atual (10/12/2026) e a anterior: conversas que já receberam "Seja bem vindo (a)😊" continuam reconhecidas
+// como saudadas, para a Anne não saudar de novo nem ler a resposta seguinte de outro jeito.
+const INICIOS_SAUDACAO_ANA=['Olá!\n\n','Olá , \n\n','Olá,\n\n'];
+const BEM_VINDO_ANA=['Seja bem vindo 😊','Seja bem vindo (a)😊'];
 export function saudacaoInicialAna(texto:string) {
-  return texto.startsWith('Olá!\n\nSeja bem vindo (a)😊')||texto.startsWith('Olá , \n\nSeja bem vindo (a)😊')||texto.startsWith('Olá,\n\nSeja bem vindo (a)😊');
+  return INICIOS_SAUDACAO_ANA.some(inicio=>BEM_VINDO_ANA.some(bemVindo=>texto.startsWith(inicio+bemVindo)));
 }
 /**
  * A mensagem do escritório pediu o nome (07/12/2026). Até então qualquer saudação inicial contava como pedido, porque a

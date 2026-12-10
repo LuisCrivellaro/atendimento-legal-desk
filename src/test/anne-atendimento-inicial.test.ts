@@ -96,7 +96,8 @@ describe('mensagem institucional no formato pedido', () => {
     await h.message('Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.');
     const { texto } = conferirInstitucional(h, agora);
     // O texto aprovado em 04/11/2026 tem um espaço invisível depois de "Equipe CS Advocacia"; fora isso, é idêntico.
-    expect(texto.replace(/ +\n/g, '\n')).toBe('Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia\nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários amanhã (quarta-feira, 09/12) às 14h30 ou quinta-feira (10/12) às 15h30.\n\nO que fica melhor para você?');
+    // 10/12/2026: "Seja bem vindo 😊" e "À Equipe CS Advocacia" (pedido da equipe).
+    expect(texto.replace(/ +\n/g, '\n')).toBe('Olá!\n\nSeja bem vindo 😊\nÀ Equipe CS Advocacia\nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários amanhã (quarta-feira, 09/12) às 14h30 ou quinta-feira (10/12) às 15h30.\n\nO que fica melhor para você?');
     expect(h.saved.agenteAna?.horariosTeste).toEqual(['2026-12-09T17:30:00.000Z', '2026-12-10T18:30:00.000Z']);
   });
 });

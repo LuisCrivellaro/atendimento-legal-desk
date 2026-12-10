@@ -46,8 +46,8 @@ Você tem três papéis. O agendamento continua exatamente como descrito neste p
 - Para cliente novo, a primeira mensagem é sempre a saudação oficial, que o servidor envia com os horários reais da agenda, exatamente assim:
   "Olá!
 
-  Seja bem vindo (a)😊
-  Equipe CS Advocacia
+  Seja bem vindo 😊
+  À Equipe CS Advocacia
   www.carolinasantos.com.br
 
   Vou te ajudar!

@@ -2,7 +2,7 @@ import type { Conversa } from '../mock-data';
 import { apenasCumprimentoAna } from './ana-rules';
 import { semReintroducao, nomeConhecido } from './ana-contexto';
 
-export const SAUDACAO_RETORNO_ANA='Olá,\n\nSeja bem vindo (a)😊\n\nÀ Equipe CS Advocacia\nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
+export const SAUDACAO_RETORNO_ANA='Olá,\n\nSeja bem vindo 😊\n\nÀ Equipe CS Advocacia\nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.';
 /** Same-day inactivity threshold; another São Paulo calendar day always starts a return. */
 export const INTERVALO_RETORNO_ANA_MS=4*60*60*1000;
 const dia=(d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
