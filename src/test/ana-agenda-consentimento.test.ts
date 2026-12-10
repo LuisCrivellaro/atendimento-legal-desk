@@ -118,7 +118,9 @@ describe('Primeiro contato completo',()=>{
   mocks.reservar.mockRejectedValueOnce(new Error('Esse horário acabou de ficar ocupado. Escolha outro horário.'));
   await h.message('1');
   expect(mocks.reservar).toHaveBeenCalledOnce();expect(h.saved.consultaAgendada).toBeUndefined();
-  expect(h.saved.agenteAna?.horariosTeste?.every(s=>!offered.includes(s))).toBe(true);
+  // 10/12/2026: só o horário que ficou ocupado sai da nova oferta; o outro horário oferecido, ainda livre, pode voltar.
+  const novos=h.saved.agenteAna?.horariosTeste??[];
+  expect(novos).toHaveLength(2);expect(novos).not.toContain(offered[0]);expect([...novos].sort()).toEqual(novos);
   expect(h.saved.agenteAna?.humano).toBe(false);
  });
 });

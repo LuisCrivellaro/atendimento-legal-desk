@@ -103,12 +103,13 @@ export const testarAnne = createServerFn({ method: 'POST' })
     const owner = await contaDoEscritorio(context.supabase, context.userId);
     const area = await context.supabase.from('office_workspace').select('dados').eq('owner_id', owner).maybeSingle();
     if (area.error) throw new Error('Treinamento indisponível agora.');
-    const [{ gerarRespostaAna }, { expedienteAna }, { instrucoesParaContexto, lerInstrucoes }, { forbiddenTopics }, { getRequest }] = await Promise.all([
+    const [{ gerarRespostaAna }, { expedienteAna }, { instrucoesParaContexto, lerInstrucoes }, { forbiddenTopics }, { getRequest }, { REGRAS_AGENDA_CONTEXTO }] = await Promise.all([
       import('@/lib/atendimento/ana.functions'),
       import('@/lib/atendimento/ana-rules'),
       import('@/lib/atendimento/instrucoes-operacionais'),
       import('@/lib/atendimento'),
       import('@tanstack/react-start/server'),
+      import('@/lib/atendimento/schedule-rules'),
     ]);
     const instrucoes = instrucoesParaContexto(lerInstrucoes(area.data?.dados));
     // Conversa de teste com um cliente já atendido: é a parte em que as orientações pesam. Sem agenda, sem cadastro e
@@ -117,7 +118,7 @@ export const testarAnne = createServerFn({ method: 'POST' })
       data_hora_atual: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
       dentro_expediente: expedienteAna(),
       tipo_cliente_agenda: 'em conferência pela equipe; não perguntar ao cliente',
-      regras_agenda: '30 minutos; novo segunda a quinta 09:00–17:30; cadastrado sexta 13:30–17:30; sem feriados; sem CPF',
+      regras_agenda: REGRAS_AGENDA_CONTEXTO,
       modo_ia: 'Automática',
       cliente: {},
       apresentado: true,

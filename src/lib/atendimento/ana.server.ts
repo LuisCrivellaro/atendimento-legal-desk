@@ -11,7 +11,7 @@ import { avisosPendentes, registrarAviso } from './avisos-equipe';
 import { nomeConfiavel, nomeRegistrado, sanearNomesConversa, semVocativoNaoVerificado } from './nome-cliente';
 import { classificarAgenda, etiquetaConversa, identificarTipoCliente } from './intake-rules';
 import { telefoneRemetenteAna } from './telegram-intake';
-import { horarioPermitido } from './schedule-rules';
+import { horarioPermitido, REGRAS_AGENDA_CONTEXTO, REGRAS_AGENDA_RESUMO } from './schedule-rules';
 import { decidirAlteracaoConsulta, decidirCancelamentoAna, operacaoExpirada } from './appointment-management';
 import { solicitarEmailPendente } from './email-rules';
 import { lembreteAtivo, respostaLembreteAna } from './lembrete-consulta';
@@ -22,7 +22,7 @@ import { textosColeta } from '../respostas-prontas';
 import { hora } from './ana-scheduling';
 import { pedidoInformacoesConsultaAna, aceiteConsultaAna } from './ana-rules';
 import { gatilhoLandingInternacional, passoFunil, MSG_BOAS_VINDAS, REGRAS_REAGENDAMENTO } from './funil-internacional';
-import { bloqueiaAgenda, pedidoHumano, pedidoHorarioEspecifico, horarioEspecificoLivre, selecionarOpcoesAmpliadasAna, janelaLeituraAgendaAna, linhaHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, recusaOpcoesAna, frustracaoHorariosAna, temPreferenciaAna, limitarNomeAna, mensagemConfirmacaoAna } from './ana-scheduling';
+import { bloqueiaAgenda, pedidoHumano, pedidoHorarioEspecifico, horarioEspecificoLivre, selecionarOpcoesAmpliadasAna, janelaLeituraAgendaAna, linhaHorarioAna, listaHorariosAna, TEXTO_HORARIOS_MAIS_PROXIMOS_ANA, pedidoOutrasOpcoesAna, pedidoHorarioMaisProximoAna, recusaOpcoesAna, frustracaoHorariosAna, temPreferenciaAna, limitarNomeAna, mensagemConfirmacaoAna } from './ana-scheduling';
 import { juntarRespostaAna, MOTIVO_PROMESSA_AGENDA, pedidoAdvogadaAna, semPromessaAgendaAna, violacaoOfertaAna } from './oferta-horarios';
 import { atendimentoIniciadoAntesDoTurno, baseAtendimentoInicialAna, decidirAtendimentoInicialAna, respostaAtendimentoInicialAna } from './atendimento-inicial';
 import { apenasInsistencia, TEXTOS_CONSULTA } from './consulta-processo';
@@ -336,7 +336,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     if(decisaoEncaminhamento&&(iaPausada(state)||encaminhamentoSemModelo(texto,cobranca))){await encaminhar('enviando');return;}
     // Vínculo ativo vem do cadastro (base local sincronizada), nunca do histórico da conversa.
     const classificacao=classificarAgenda({persistida:c.tipoClienteAgenda,local:localIdentidade,autodeclaracao:identificarTipoCliente(texto),contexto:c.agenteAna?.tipoCliente,padraoLead:c.etapa==='inicial'});
-    // Funil internacional pago: os horários ofertados após o PIX valem como cliente novo (seg–qui).
+    // Funil internacional pago: os horários ofertados após o PIX valem como cliente novo (seg–sex desde 10/12/2026).
     // Lead confirmado pelo reconhecimento (ProJuris ou nova demanda) é cliente novo: a carteira nunca é perguntada.
     const tipoCliente=retornoSim?'cadastrado' as const:c.funilInternacional?.etapa==='pago'?'novo' as const:rel.situacao==='ativo'||rel.situacao==='em_atendimento'?'cadastrado':classificacao.tipo??(rel.consultaInicial?'novo' as const:undefined);
     const clienteLocal=reconhecimento.nome?{nome:reconhecimento.nome,telefone,email}:undefined;
@@ -372,7 +372,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     const agoraTurno=new Date();
     const fluxoAntes=estadoAgendamento(c,agoraTurno);
     const estadoCtx=estadoParaContexto(c,formatarHorarioCliente,agoraTurno);
-    const gerada=cobranca?resultadoRetorno(c,canal):presencaFixa?resultadoSemModelo(c.agenteAna?.dados):inicial.inicial?baseAtendimentoInicialAna(c.agenteAna?.dados):await gerarRespostaAna(request,{relacionamento:rel,continuidade:memoria.continuidade,checklist:lista.data,email_cadastrado:email,solicitar_email:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),data_hora_atual:new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),dentro_expediente:expedienteAna(),tipo_cliente_agenda:tipoCliente??'em conferência pela equipe; não perguntar ao cliente',area_origem:etiqueta,telefone_informado:telefone??'',regras_agenda:'30 minutos; novo segunda a quinta 09:00–17:30; cadastrado sexta 13:30–17:30; sem feriados; sem CPF',modo_ia:mode,vendedor_ativo:state.automations?.vendedor??false,cliente:{...(c.agenteAna?.dados??{}),nome:identidade,...(clienteLocal?{telefone:clienteLocal.telefone,email:clienteLocal.email}:{})},apresentado:atendimentoIniciado(c,canal,messageId),consulta_info:!rel.consultaInicial?{tipo:"acompanhamento",reserva_confirmada:c.consultaAgendada??null}:c.agenteAna?.reservaCalendar?{online:true,gratuita:true,duracao_minutos:30,reserva_confirmada:c.agenteAna.reservaCalendar.inicio}:{online:true,gratuita:true,duracao_minutos:30},horarios_oferecidos:permiteAgenda?c.agenteAna?.horariosTeste??[]:[],temas_proibidos_extra:state.training.proibidos,historico:history,ultima_mensagem:{texto,arquivo:m.arquivo??'',...(turno.ids.length>1?{mensagens_agrupadas:turno.ids.length}:{})},...(estadoCtx?{estado_agendamento:estadoCtx}:{}),exemplos:state.training.exemplos,...(secretaria?{memoria_estruturada:memoriaEstruturada(c,{checklist:lista.data}).resumo,regras_memoria:REGRAS_MEMORIA}:{}),...(instrucoesParaContexto(instrucoes).length?{instrucoes_operacionais:instrucoesParaContexto(instrucoes)}:{})},state.training.instrucoes);
+    const gerada=cobranca?resultadoRetorno(c,canal):presencaFixa?resultadoSemModelo(c.agenteAna?.dados):inicial.inicial?baseAtendimentoInicialAna(c.agenteAna?.dados):await gerarRespostaAna(request,{relacionamento:rel,continuidade:memoria.continuidade,checklist:lista.data,email_cadastrado:email,solicitar_email:c.etapa==='documentos'&&solicitarEmailPendente(lista.data,email),data_hora_atual:new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),dentro_expediente:expedienteAna(),tipo_cliente_agenda:tipoCliente??'em conferência pela equipe; não perguntar ao cliente',area_origem:etiqueta,telefone_informado:telefone??'',regras_agenda:REGRAS_AGENDA_CONTEXTO,modo_ia:mode,vendedor_ativo:state.automations?.vendedor??false,cliente:{...(c.agenteAna?.dados??{}),nome:identidade,...(clienteLocal?{telefone:clienteLocal.telefone,email:clienteLocal.email}:{})},apresentado:atendimentoIniciado(c,canal,messageId),consulta_info:!rel.consultaInicial?{tipo:"acompanhamento",reserva_confirmada:c.consultaAgendada??null}:c.agenteAna?.reservaCalendar?{online:true,gratuita:true,duracao_minutos:30,reserva_confirmada:c.agenteAna.reservaCalendar.inicio}:{online:true,gratuita:true,duracao_minutos:30},horarios_oferecidos:permiteAgenda?c.agenteAna?.horariosTeste??[]:[],temas_proibidos_extra:state.training.proibidos,historico:history,ultima_mensagem:{texto,arquivo:m.arquivo??'',...(turno.ids.length>1?{mensagens_agrupadas:turno.ids.length}:{})},...(estadoCtx?{estado_agendamento:estadoCtx}:{}),exemplos:state.training.exemplos,...(secretaria?{memoria_estruturada:memoriaEstruturada(c,{checklist:lista.data}).resumo,regras_memoria:REGRAS_MEMORIA}:{}),...(instrucoesParaContexto(instrucoes).length?{instrucoes_operacionais:instrucoesParaContexto(instrucoes)}:{})},state.training.instrucoes);
     // A28: modelo e versão do treinamento usados quando a resposta saiu do modelo (texto fixo do servidor não leva).
     const geracaoIA=cobranca||presencaFixa||inicial.inicial?undefined:{modelo:process.env['ANA_MODELO']?.trim()||MODELO_PADRAO_ANA,treinamento:state.training.versaoAtual??'anterior a 09/12/2026'};
     // Segunda barreira (10/12/2026): o modelo leu a mensagem como automática, propaganda ou spam. Nada sai. Pedido claro
@@ -484,6 +484,10 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     // Recusa das opções já oferecidas ("Nenhum desses horários funciona", "esses não dão"): é pedido de novos horários,
     // lidos agora na agenda, mesmo que o modelo tenha lido outra intenção (08/12/2026).
     if(outras&&!bloqueada&&permiteAgenda&&!cobranca&&!c.consultaAgendada&&historicoHorarios.length&&recusaOpcoesAna(texto))raw.intencao='agendamento';
+    // Pergunta por horário mais próximo ("tem algo mais cedo?", "nada antes de segunda?", "tem hoje?"): a agenda é relida
+    // agora e a resposta traz os primeiros horários livres, mesmo que o modelo tenha lido outra intenção (10/12/2026).
+    const maisProximo=outras&&!decisaoCancel&&pedidoHorarioMaisProximoAna(texto);
+    if(maisProximo&&!bloqueada&&permiteAgenda&&!cobranca&&!c.consultaAgendada)raw.intencao='agendamento';
     const repetida=(c.agenteAna?.listasHorarios??0)>0||historicoHorarios.length>0;
     const pedidosOutras=(c.agenteAna?.pedidosOutrasOpcoes??0)+(outras&&!temPreferenciaAna(texto)?1:0);
     const aceitouPendente=!!c.agenteAna?.horarioPendente&&!!c.agenteAna.horarioPendenteDesde&&Date.now()-Date.parse(c.agenteAna.horarioPendenteDesde)<30*60000&&/^(?:sim|pode|pode marcar|sim pode|sim por favor|confirmo|confirmar)[.!\s]*$/i.test(m.texto.trim());
@@ -529,7 +533,9 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
           horarioPendente=especifico;horarios=[especifico];
         }else{
           indisponivel=consultaEspecifica;
-          const opcoes=selecionarOpcoesAmpliadasAna(busy,new Date(),tipoCliente,primeiroContato?'':texto,primeiroContato?[]:historicoHorarios,!primeiroContato);
+          // Sempre do mais próximo para o mais distante (10/12/2026). Só a recusa ou o pedido de outras opções tira os
+          // horários já oferecidos; antes, toda oferta depois da primeira tirava os dias já oferecidos e pulava hoje/amanhã.
+          const opcoes=selecionarOpcoesAmpliadasAna(busy,new Date(),tipoCliente,primeiroContato?'':texto,primeiroContato?[]:historicoHorarios,!primeiroContato&&outras);
           horarios=opcoes.slots;semPeriodo=opcoes.semPeriodo;diasOferta=opcoes.diasUteis;
           semHorario=primeiroContato&&!horarios.length;
         }
@@ -578,6 +584,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
     if(!saudou&&!recebeuNome&&agendaReal&&!selecionado&&!horarioPendente&&!gerenciarExistente&&r.acao==='enviar'&&r.intencao==='agendamento'&&!r.motivo_aprovacao){
       r.mensagem=listaHorariosAna(horarios,new Date(),repetida);
       if(frustracaoHorariosAna(texto)&&horarios.length)r.mensagem=r.mensagem.replace(/^[^\n]+/,'Desculpe! Aqui vão opções diferentes:');
+      if(maisProximo&&horarios.length)r.mensagem=r.mensagem.replace(/^[^\n]+/,TEXTO_HORARIOS_MAIS_PROXIMOS_ANA);
       if(outras&&pedidosOutras>=2&&!temPreferenciaAna(texto)&&horarios.length)r.mensagem=r.mensagem.replace('Qual fica melhor para você? Se preferir, me diga outro dia ou horário.','Prefere algum dia da semana ou período, manhã ou tarde?');
     }
     if(horarioPendente&&!pedirNome&&mode==='Automática'&&!r.encaminhar_humano&&!r.motivo_aprovacao){r.acao='enviar';r.mensagem=`${linhaHorarioAna(horarioPendente)} está livre. Posso marcar para você?`;r.proximo_passo='Aguardar aceite explícito e nome completo para reservar o horário consultado.';}
@@ -808,7 +815,8 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
             const porInstrucao=error instanceof Error&&error.message===ERRO_HORARIO_BLOQUEADO;
             if(error instanceof Error&&(error.message==='Esse horário acabou de ficar ocupado. Escolha outro horário.'||porInstrucao)){
               const busy=await ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipoCliente??'novo');
-              const novas=busy?selecionarOpcoesAmpliadasAna(busy,new Date(),tipoCliente??'novo','',historicoHorarios,true).slots:[];
+              // Os mais próximos livres agora, sem o horário que falhou (10/12/2026: antes tirava todos os já oferecidos).
+              const novas=busy?selecionarOpcoesAmpliadasAna(busy,new Date(),tipoCliente??'novo','',escolhido?[escolhido]:[],true).slots:[];
               // Sem releitura (ProJuris fora e sem cópia recente) ou sem nenhum outro horário livre: até 07/12/2026 a falha
               // de releitura virava erro e o cliente ficava sem resposta. Agora o atendimento passa para a equipe, que é
               // avisada; nenhum horário é inventado. Restrição da equipe sem outro horário mantém o texto fixo dela.
@@ -878,7 +886,7 @@ export async function processarAna(db:Db,id:string,messageId:string,request:Requ
           const fonte=await db.from('casos').select('dados').eq('id',id).eq('owner_id',row.data.owner_id).single();
           if(fonte.error||!fonte.data)throw new Error('Não foi possível conferir o recibo atualizado da consulta.');
           return fonte.data.dados as unknown as Conversa;
-        },{horarios:[...novosOferecidos,...(escolhido?[escolhido]:[]),...(horarioPendente?[horarioPendente]:[]),...historicoHorarios],textos:['30 minutos; novo segunda a quinta 09:00–17:30; cadastrado sexta 13:30–17:30',REGRAS_REAGENDAMENTO,'Alguém responsável te responde no próximo dia útil, a partir das 8h.',...linksOficiais(Object.values(TEMPLATES_OFICIAIS).map(t=>t.texto))]});
+        },{horarios:[...novosOferecidos,...(escolhido?[escolhido]:[]),...(horarioPendente?[horarioPendente]:[]),...historicoHorarios],textos:[REGRAS_AGENDA_RESUMO,REGRAS_REAGENDAMENTO,'Alguém responsável te responde no próximo dia útil, a partir das 8h.',...linksOficiais(Object.values(TEMPLATES_OFICIAIS).map(t=>t.texto))]});
         if(faltando.length){
           await atualizarConversa(db,id,x=>reterRespostaNaoVerificada(x,r.mensagem,faltando,messageId));
           await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'secretariaFatos',p_resumo:`Resposta retida: dado sem fonte verificada (${faltando.length})`,p_status:'bloqueado'});

@@ -22,9 +22,15 @@ describe('prompt da Ana de 04/11/2026', () => {
     expect(slots).toHaveLength(2);
     expect(slots.every(s=>partesAgenda(s)['weekday']==='Fri'&&Number(partesAgenda(s)['hour'])>=13)).toBe(true);
   });
-  it('novo cliente nunca recebe sexta, sábado ou domingo', () => {
-    const slots=selecionarOpcoesAna([],new Date('2026-11-06T12:00:00Z'),'novo').slots;
-    expect(slots.every(s=>!['Fri','Sat','Sun'].includes(String(partesAgenda(s)['weekday'])))).toBe(true);
+  // Desde 10/12/2026 a sexta conta como qualquer dia para cliente novo (pedido da Dra. Carolina); fim de semana, nunca.
+  it('novo cliente recebe a sexta livre e nunca sábado ou domingo', () => {
+    const slots=selecionarOpcoesAna([],new Date('2026-11-06T09:00:00Z'),'novo').slots; // sexta 6h SP: sexta 9h e 17h30
+    expect(slots.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Fri']);
+    // Sexta 9h SP: o restante da sexta (só tarde) e a manhã do próximo dia útil, a segunda (regra de 07/12).
+    const tarde=selecionarOpcoesAna([],new Date('2026-11-06T12:00:00Z'),'novo').slots;
+    expect(tarde.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Mon']);
+    const sabado=selecionarOpcoesAna([],new Date('2026-11-07T12:00:00Z'),'novo').slots;
+    expect(sabado.every(s=>!['Sat','Sun'].includes(String(partesAgenda(s)['weekday'])))).toBe(true);
   });
   it('"de manhã" e "à tarde" escolhem o horário oferecido do período', () => {
     expect(escolherHorarioAna([manha,tarde],'de manhã')).toBe(manha);

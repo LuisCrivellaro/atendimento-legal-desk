@@ -188,7 +188,7 @@ describe('proteção contra alucinação e manipulação', () => {
     expect(pedidoForaDoEscopo('ok, confirmado')).toBe(false);
   });
   it('não deixa sair horário, data, valor ou número que não está em fonte verificada', () => {
-    const fontes = { horarios: [INICIO], textos: ['Regras: novo segunda a quinta 09:00–17:30'] };
+    const fontes = { horarios: [INICIO], textos: ['Regras: novo segunda a sexta 09:00–17:30'] };
     expect(dadosNaoVerificados('Sua consulta continua hoje, 26/11, às 14h.', fontes)).toEqual([]);
     expect(dadosNaoVerificados('Sua consulta é às 15h30.', fontes)).toEqual(['horario 15:30']);
     expect(dadosNaoVerificados('O valor é R$ 500,00', fontes)).toEqual(['valor 500']);

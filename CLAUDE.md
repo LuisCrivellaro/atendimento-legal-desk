@@ -436,6 +436,23 @@ aprovação. Registro em `docs/TRATO_FEITO_CONFIRMACAO_2026-12-10.md`; regra té
 - Status em 10/12/2026: testado localmente (suíte, tipos, build e demonstração), commit na `main` local a pedido da
   Dra., **não enviado ao GitHub e não publicado**.
 
+## Horários mais próximos da Anne (10/12/2026)
+
+Pedido da Dra.: numa quinta com horários livres na quinta e na sexta, a Anne ofereceu só a segunda. Registro em
+`docs/ANNE_HORARIOS_PROXIMOS_2026-12-10.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em
+diante:
+- Cliente novo marca de segunda a sexta (`diaDeConsulta`); a sexta conta como qualquer dia. Cadastrado continua só na
+  sexta à tarde. As regras dadas ao modelo saem de um texto só (`REGRAS_AGENDA_RESUMO`).
+- A oferta segue a ordem da agenda: hoje (agora + 3 h, horário de Brasília), amanhã, o próximo dia com horário livre.
+  Nenhum dia livre é pulado (`ofertaSemPularDiaAna`). "Nenhum desses" tira só os horários já oferecidos; os dias só
+  saem quando o cliente pede outro dia.
+- "Tem algo mais cedo/mais próximo?", "nada antes de segunda?", "tem hoje?": o servidor relê a agenda e manda os
+  primeiros horários livres ("Estes são os horários livres mais próximos na agenda:"); o modelo não responde isso.
+- Continuam: 2 opções (decisão da Dra. se passam a 3), leitura do ProJuris ao vivo, cópia de 15 min, janelas de 15/30/45
+  dias úteis, saudação oficial e o resto do fluxo.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos e build), commit na `main` local, **não enviado ao
+  GitHub e não publicado**; não testado com o ProJuris nem o WhatsApp reais; seis decisões da Dra. no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

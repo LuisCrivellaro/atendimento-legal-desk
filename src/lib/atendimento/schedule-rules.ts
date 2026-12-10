@@ -14,15 +14,31 @@ function partes(iso: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
   return { data: `${p['year']}-${p['month']}-${p['day']}`, minutos: Number(p['hour']) * 60 + Number(p['minute']), segundos: Number(p['second']) };
 }
+/**
+ * Dias de consulta por carteira (0 = domingo). Cliente novo: segunda a sexta, desde 10/12/2026 (pedido da Dra. Carolina:
+ * "As sextas-feiras devem ser consideradas normalmente"); de 03/11 até então era segunda a quinta, e numa quinta à tarde
+ * a Anne pulava a sexta livre e oferecia a segunda-feira. Cliente cadastrado: só sexta, das 13h30, sem mudança.
+ */
+export function diaDeConsulta(diaSemana: number, tipo: TipoCliente) {
+  return tipo === 'cadastrado' ? diaSemana === 5 : diaSemana >= 1 && diaSemana <= 5;
+}
+/** Resumo das regras da agenda dado ao modelo e às conferências de resposta (um texto só para todos). */
+export const REGRAS_AGENDA_RESUMO = '30 minutos; novo segunda a sexta 09:00–17:30; cadastrado sexta 13:30–17:30';
+export const REGRAS_AGENDA_CONTEXTO = `${REGRAS_AGENDA_RESUMO}; sem feriados; sem CPF`;
 /** Feriados nacionais brasileiros em `feriados-nacionais.ts`; bloqueios locais extras são datas YYYY-MM-DD. */
 export function horarioPermitido(iso: string, tipo: TipoCliente, bloqueios: string[] = []) {
   const p = partes(iso);
   if (!p || bloqueios.includes(p.data) || feriadoNacional(p.data)) return false;
   const dia = new Date(`${p.data}T12:00:00Z`).getUTCDay();
-  const diaValido = tipo === 'cadastrado' ? dia === 5 : dia >= 1 && dia <= 4;
+  const diaValido = diaDeConsulta(dia, tipo);
   const inicio = tipo === 'cadastrado' ? 13 * 60 + 30 : 9 * 60;
   return diaValido && p.minutos >= inicio && p.minutos <= 17 * 60 + 30 && !(p.minutos + DURACAO_REUNIAO > 12 * 60 + 30 && p.minutos < 13 * 60 + 30) && p.minutos % 30 === 0 && p.segundos === 0;
 }
+/**
+ * Horários livres em ordem cronológica, a partir do DIA SEGUINTE a `now` (o dia de `now` nunca entra). Quem precisa do
+ * restante de hoje (a Anne, `selecionarOpcoesAna`) passa a véspera e filtra pela antecedência; os atalhos da equipe
+ * ("/consulta" começa amanhã) usam assim de propósito.
+ */
 export function gerarHorarios(ocupados: { start: string; end: string }[], now: Date, tipo: TipoCliente, quantidade = 3, dias = 14, bloqueios: string[] = []) {
   const p = partes(now.toISOString());
   if (!p) return [];
@@ -31,7 +47,7 @@ export function gerarHorarios(ocupados: { start: string; end: string }[], now: D
   for (let i = 0; i < dias && slots.length < quantidade; i++) {
     day.setUTCDate(day.getUTCDate() + 1);
     const weekday = day.getUTCDay();
-    if (tipo === 'cadastrado' ? weekday !== 5 : weekday < 1 || weekday > 4) continue;
+    if (!diaDeConsulta(weekday, tipo)) continue;
     const data = day.toISOString().slice(0, 10);
     if (feriadosNacionais(day.getUTCFullYear()).has(data) || bloqueios.includes(data)) continue;
     for (let minutes = tipo === 'cadastrado' ? 810 : 540; minutes <= 1050 && slots.length < quantidade; minutes += 30) {

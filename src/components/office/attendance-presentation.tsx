@@ -226,7 +226,7 @@ export function AttendanceDetails({ c, nomeExibicao, contato, update, summary, r
                   <SelectTrigger aria-label="Carteira de agendamento" disabled={busy}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="desconhecido" disabled>A confirmar</SelectItem>
-                    <SelectItem value="novo">Novo cliente · seg–qui</SelectItem>
+                    <SelectItem value="novo">Novo cliente · seg–sex</SelectItem>
                     <SelectItem value="cadastrado">Cadastrado · sexta à tarde</SelectItem>
                   </SelectContent>
                 </Select>

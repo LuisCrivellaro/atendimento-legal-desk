@@ -11,15 +11,18 @@ const diaSemana = (iso: string) => {
 };
 
 describe('agendamento por tipo de cliente (Dra. Carolina, 03/11/2026)', () => {
-  it('1. lead novo recebe somente opções de segunda a quinta', () => {
-    const slots = gerarHorarios([], AGORA, 'novo', 12, 21);
+  // Desde 10/12/2026 a sexta é dia de cliente novo como qualquer outro dia útil.
+  it('1. lead novo recebe opções de segunda a sexta, nunca no fim de semana', () => {
+    const slots = gerarHorarios([], AGORA, 'novo', 200, 21);
     expect(slots.length).toBeGreaterThan(0);
     for (const s of slots) {
       const dia = diaSemana(s);
       expect(dia).toBeGreaterThanOrEqual(1);
-      expect(dia).toBeLessThanOrEqual(4);
+      expect(dia).toBeLessThanOrEqual(5);
     }
-    expect(horarioPermitido('2026-11-06T14:00:00-03:00', 'novo')).toBe(false); // sexta
+    expect(slots.some((s) => diaSemana(s) === 5)).toBe(true);
+    expect(horarioPermitido('2026-11-06T14:00:00-03:00', 'novo')).toBe(true); // sexta
+    expect(horarioPermitido('2026-11-07T14:00:00-03:00', 'novo')).toBe(false); // sábado
   });
 
   it('2. cliente ativo recebe somente opções de sexta-feira', () => {

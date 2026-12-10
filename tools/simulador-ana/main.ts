@@ -313,7 +313,7 @@ function renderAgenda() {
   nova.onclick = () => { const daAna = sim.agenda.filter(e => e.daAna); sim.agenda = [...agendaFicticia(new Date(), Math.floor(Math.random() * 9999)), ...daAna].sort((a, b) => a.inicio.localeCompare(b.inicio)); renderAgenda(); };
   topo.append(falha, nova);
   box.append(topo);
-  box.append(el('p', 'sub', 'Agenda fictícia. Regras reais: novos seg–qui 9h–17h30, clientes sexta 13h30–17h30, 30 min, sem feriados nacionais. Em verde, o que a Ana marcou.'));
+  box.append(el('p', 'sub', 'Agenda fictícia. Regras reais: novos seg–sex 9h–17h30, clientes sexta 13h30–17h30, 30 min, sem feriados nacionais. Em verde, o que a Ana marcou.'));
   const agora = Date.now();
   const futuros = sim.agenda.filter(e => Date.parse(e.fim) > agora).slice(0, 60);
   let dia = '';
