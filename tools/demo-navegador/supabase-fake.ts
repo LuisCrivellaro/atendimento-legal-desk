@@ -66,6 +66,17 @@ function seedDb(): Record<string, Row[]> {
   db.files.push({ path: vozEquipe, type: 'audio/wav', b64: audioFicticio(4.2, [392, 440, 349, 392, 330]) });
   const paulo = db.casos[3]!.dados; paulo.mensagens = paulo.mensagens.map((m: Row) => m.tipo === 'audio' ? { ...m, arquivo: '[audio recebido pelo WhatsApp]', path: vozPaulo, duracaoSeg: 6.4 } : m);
   const helena = db.casos[2]!.dados; helena.mensagens = [...helena.mensagens, { id: 'm4', de: 'escritorio', texto: '', tipo: 'audio', arquivo: 'Áudio 0:04', path: vozEquipe, duracaoSeg: 4.2, hora: 'Ontem', autor: 'Dra. Carolina Santos', status: 'lida' }];
+  // Áudios mandados pelo celular do escritório (10/12/2026): um guardado (toca), um anexo antigo sem o tipo gravado
+  // ("Buscar áudio no WhatsApp") e um áudio que não foi guardado ("Tentar de novo"). Na demonstração não há WhatsApp,
+  // então a busca responde que ele não está configurado.
+  const vozCelular = `${USER}/${caseId(3)}/demo-voz/audio-celular_2026-10-18-18-30-00.wav`;
+  db.files.push({ path: vozCelular, type: 'audio/wav', b64: audioFicticio(5.1, [330, 392, 349, 294, 330, 262]) });
+  const doCelular = { de: 'escritorio', texto: '[arquivo enviado pelo celular do escritório]', canal: 'ultramsg', autor: 'Equipe · celular do escritório', status: 'lida' };
+  paulo.mensagens = [...paulo.mensagens,
+    { ...doCelular, id: 'cel-1', idExterno: 'true_demo@c.us_CEL1', tipo: 'audio', tipoWhatsApp: 'ptt', path: vozCelular, duracaoSeg: 5.1, hora: '18/10' },
+    { ...doCelular, id: 'cel-2', idExterno: 'true_demo@c.us_CEL2', hora: '18/10' },
+    { ...doCelular, id: 'cel-3', idExterno: 'true_demo@c.us_CEL3', tipo: 'audio', tipoWhatsApp: 'ptt', hora: '18/10', erroArquivo: 'Áudio não guardado (o WhatsApp não devolveu o arquivo do áudio). Use "Tentar de novo" ou ouça no celular do escritório.' },
+  ];
   // Cópia do ProJuris fictícia (A18): a Helena tem vínculo confirmado, a Mariana tem cadastro sugerido pelo telefone.
   const lidoEm = new Date(Date.now() - 42 * 60000).toISOString();
   const pj = (codigo: number, nome: string, telefone: string) => ({ codigo, nome, tipo: 'FISICA', cpfCnpj: null, telefone, email: null, endereco: null, cidade: 'Belo Horizonte', estado: 'MG', nascimento: null, classificacoes: null, habilitado: true, incluidoEm: null });

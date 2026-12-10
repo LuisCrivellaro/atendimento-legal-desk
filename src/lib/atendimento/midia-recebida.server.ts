@@ -99,19 +99,33 @@ export const textoErroArquivo = (f: FalhaArquivo) => f.final
   ? `Arquivo não guardado (${f.erro}).`
   : `Arquivo não guardado (${f.erro}). Use "Tentar de novo" ou peça ao cliente para reenviar.`;
 
-type MensagemChat = { id?: unknown; fromMe?: unknown; media?: unknown; filename?: unknown };
+type MensagemChat = { id?: unknown; fromMe?: unknown; media?: unknown; filename?: unknown; type?: unknown };
+
+/**
+ * Mensagem lida de novo no chat do próprio contato (`/chats/messages`, só leitura), pelo id exato e por quem mandou:
+ * do cliente (`fromMe` diferente de true) ou do escritório (`fromMe` true, 10/12/2026). Devolve o tipo e o link do
+ * arquivo quando o WhatsApp manda; undefined quando a mensagem não volta mais.
+ */
+export async function mensagemNoWhatsApp(idExterno: string, contato: string, cred: { instancia: string; token: string }, de: 'cliente' | 'escritorio' = 'cliente'): Promise<{ tipo?: string | undefined; url?: string | undefined; nome?: string | undefined } | undefined> {
+  if (!cred.instancia || !cred.token) throw new Error('WhatsApp não configurado. Nada foi alterado.');
+  const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/chats/messages?${new URLSearchParams({ token: cred.token, chatId: `${numeroWhatsApp(contato)}@c.us`, limit: '300' })}`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`Não foi possível ler a conversa no WhatsApp (HTTP ${r.status}). Tente de novo em alguns minutos.`);
+  const rows: unknown = await r.json().catch(() => null);
+  if (!Array.isArray(rows)) throw new Error('O WhatsApp não devolveu a conversa. Tente de novo em alguns minutos.');
+  const m = (rows as MensagemChat[]).find(x => x.id === idExterno && (de === 'escritorio' ? x.fromMe === true : x.fromMe !== true));
+  if (!m) return undefined;
+  return {
+    tipo: typeof m.type === 'string' && m.type ? m.type : undefined,
+    url: typeof m.media === 'string' && /^https:\/\//.test(m.media) ? m.media : undefined,
+    nome: typeof m.filename === 'string' && m.filename ? m.filename : undefined,
+  };
+}
 
 /**
  * Link do arquivo de uma mensagem recebida, lido de novo no chat do próprio contato (`/chats/messages`), só pelo id
  * exato da mensagem. Undefined quando o WhatsApp não devolve mais a mensagem ou o link.
  */
 export async function midiaNoWhatsApp(idExterno: string, contato: string, cred: { instancia: string; token: string }): Promise<{ url: string; nome?: string | undefined } | undefined> {
-  if (!cred.instancia || !cred.token) throw new Error('WhatsApp não configurado. Nada foi alterado.');
-  const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/chats/messages?${new URLSearchParams({ token: cred.token, chatId: `${numeroWhatsApp(contato)}@c.us`, limit: '300' })}`, { signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`Não foi possível ler a conversa no WhatsApp (HTTP ${r.status}). Tente de novo em alguns minutos.`);
-  const rows: unknown = await r.json().catch(() => null);
-  if (!Array.isArray(rows)) throw new Error('O WhatsApp não devolveu a conversa. Tente de novo em alguns minutos.');
-  const m = (rows as MensagemChat[]).find(x => x.id === idExterno && x.fromMe !== true);
-  const url = typeof m?.media === 'string' && /^https:\/\//.test(m.media) ? m.media : undefined;
-  return url ? { url, nome: typeof m?.filename === 'string' && m.filename ? m.filename : undefined } : undefined;
+  const m = await mensagemNoWhatsApp(idExterno, contato, cred, 'cliente');
+  return m?.url ? { url: m.url, nome: m.nome } : undefined;
 }

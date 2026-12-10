@@ -199,11 +199,14 @@ export function ImagemConversa({ m, arquivo, meta }: { m: Mensagem; arquivo?: Ca
   </>;
 }
 
-/** "Tentar de novo" num arquivo do cliente que o servidor não conseguiu guardar. */
-export function TentarGuardarDeNovo({ m, onTentar }: { m: Mensagem; onTentar: (m: Mensagem) => Promise<unknown> }) {
+/**
+ * "Tentar de novo" num arquivo que o servidor não conseguiu guardar (do cliente, ou áudio do escritório). `rotulo` e
+ * `dica` trocam o texto do botão, como em "Buscar áudio no WhatsApp" nos anexos antigos do celular do escritório.
+ */
+export function TentarGuardarDeNovo({ m, onTentar, rotulo = 'Tentar de novo', buscandoTexto = 'Buscando o arquivo no WhatsApp…', dica }: { m: Mensagem; onTentar: (m: Mensagem) => Promise<unknown>; rotulo?: string; buscandoTexto?: string; dica?: string }) {
   const [buscando, setBuscando] = useState(false);
-  return <button type="button" disabled={buscando} onClick={async () => { setBuscando(true); try { await onTentar(m); } finally { setBuscando(false); } }}
+  return <button type="button" disabled={buscando} title={dica} onClick={async () => { setBuscando(true); try { await onTentar(m); } finally { setBuscando(false); } }}
     className="mt-0.5 inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline disabled:cursor-wait disabled:no-underline disabled:opacity-70 pointer-coarse:min-h-11">
-    {buscando ? <Loader2 className="size-3 animate-spin" /> : <RotateCw className="size-3" />}{buscando ? 'Buscando o arquivo no WhatsApp…' : 'Tentar de novo'}
+    {buscando ? <Loader2 className="size-3 animate-spin" /> : <RotateCw className="size-3" />}{buscando ? buscandoTexto : rotulo}
   </button>;
 }

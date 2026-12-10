@@ -406,6 +406,22 @@ esse agendamento?". Registro em `docs/ANNE_INTENCAO_CONSULTA_2026-12-10.md`; reg
 - Status em 10/12/2026: testado localmente (suíte completa, tipos e build) e enviado à `main` do GitHub (publicação, a
   pedido da equipe); não testado com o WhatsApp nem o ProJuris reais; cinco decisões da Dra. no fim do registro.
 
+## Áudio enviado pelo celular do escritório (10/12/2026)
+
+Pedido da Dra.: "só consigo escutar dos clientes mas não os que eu mandei pelo celular". O eco do celular era gravado
+só com o texto "[arquivo enviado pelo celular do escritório]", sem tipo nem arquivo. Registro em
+`docs/ATENDIMENTO_AUDIO_CELULAR_2026-12-10.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em
+diante:
+- Áudio do celular do escritório segue as regras do áudio do cliente: guardado no `case-documents` (caminho de
+  `nome-arquivo.ts`), tocado por URL assinada de 5 min, nunca no Drive, em Documentos ou na Anne. O link vem do evento
+  ou, sem ele, da leitura do chat do contato pelo id exato, só entre as mensagens do escritório (nada é enviado).
+- O texto gravado continua o mesmo (a Anne e o relatório o leem): o áudio do escritório não conta como mensagem do
+  cliente, não gera o aviso de áudio do cliente e o envio pelo celular continua pausando a Anne.
+- Falha fica escrita na mensagem com "Tentar de novo"; anexo antigo do celular (sem tipo gravado) tem "Buscar áudio no
+  WhatsApp", que só guarda se for áudio. Foto, vídeo e documento do celular não mudaram.
+- Status em 10/12/2026: testado localmente (suíte completa, tipos, build e demonstração), commit na `main` local a
+  pedido da Dra., **não enviado ao GitHub e não publicado**; não testado com o WhatsApp real.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

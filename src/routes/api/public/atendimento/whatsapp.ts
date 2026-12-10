@@ -16,6 +16,7 @@ import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { analisavel } from '@/lib/atendimento/arquivos-drive';
 import { nomeDeExibicao } from '@/lib/nome-arquivo';
+import { AUTOR_CELULAR, TEXTO_ANEXO_CELULAR, tipoAudioWhatsApp } from '@/lib/atendimento/audio';
 import { emColeta } from '@/lib/atendimento/coleta';
 import { analiseDepoisDaResposta, medidorEtapas, protegerTurno, turnoNoModoAnterior } from '@/lib/atendimento/turno-tempo';
 
@@ -49,7 +50,7 @@ type Admin = Parameters<typeof import('@/lib/atendimento/ana.server').atualizarC
  * Mensagens do próprio sistema (Ana ou envio pelo Manager) também chegam aqui e são reconhecidas pelo texto;
  * como podem chegar antes de serem gravadas, a conferência é repetida uma vez após alguns segundos.
  */
-async function registrarRespostaManual(admin: Admin, contato: { conversa_id: string | null; contato_externo: string; status: string } | undefined, data: { id: string; body?: string; type?: string; timestamp?: string | number | undefined }, auditar: (acao: string, resumo: string, status: string) => unknown) {
+async function registrarRespostaManual(admin: Admin, contato: { conversa_id: string | null; contato_externo: string; status: string } | undefined, data: { id: string; body?: string; type?: string; media?: string | undefined; timestamp?: string | number | undefined }, auditar: (acao: string, resumo: string, status: string) => unknown) {
   if (!contato || contato.status !== 'liberado' || !contato.conversa_id) return Response.json({ ok: true, ignorado: true });
   const conversaId = contato.conversa_id;
   const msgId = `ultramsg:${contato.contato_externo}:${data.id}`;
@@ -121,14 +122,22 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
   }
   const agora = new Date(timestampWhatsApp(data.timestamp));
   const aviso = 'Equipe respondeu pelo celular do escritório; Ana pausada nesta conversa. Use "Retomar Ana" para devolver.';
+  // Áudio mandado pelo celular (10/12/2026): a mensagem já nasce como áudio (o texto gravado continua o mesmo, que é o
+  // que a Anne e o relatório leem) e o arquivo é guardado logo depois, para a equipe ouvir no MANAGER ADV.
+  const audio = tipoAudioWhatsApp(data.type);
   await atualizarConversa(admin, conversaId, c => c.mensagens.some(m => m.id === msgId) ? c : {
     ...c,
-    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || '[arquivo enviado pelo celular do escritório]', hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: 'Equipe · celular do escritório', status: 'enviada' }],
+    mensagens: [...c.mensagens, { id: msgId, de: 'escritorio', texto: texto || TEXTO_ANEXO_CELULAR, hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }), dataHora: agora.toISOString(), canal: 'ultramsg', idExterno: data.id, autor: AUTOR_CELULAR, status: 'enviada', ...(audio ? { tipo: 'audio' as const, tipoWhatsApp: data.type } : {}) }],
     agenteAna: { ...c.agenteAna, humano: true, controleHumanoEm: new Date().toISOString(), proximoPasso: aviso },
     timeline: [...(c.timeline ?? []), { data: agora.toISOString(), evento: aviso }],
   });
   await auditar('respostaManualWhatsApp', 'Resposta pelo celular do escritório; Ana pausada na conversa', 'sucesso');
-  return Response.json({ ok: true, pausada: true });
+  if (!audio) return Response.json({ ok: true, pausada: true });
+  const { guardarAudioCelularDaMensagem } = await import('@/lib/atendimento/audio-celular.server');
+  const r = await guardarAudioCelularDaMensagem(admin, conversaId, msgId, { idExterno: data.id, contato: contato.contato_externo, media: data.media }).catch(() => undefined);
+  const guardado = r?.situacao === 'guardado';
+  await auditar('anexoRecebido', guardado ? 'Áudio enviado pelo celular do escritório guardado para ouvir no MANAGER ADV' : 'Áudio enviado pelo celular do escritório não pôde ser guardado', guardado ? 'sucesso' : 'erro');
+  return Response.json({ ok: true, pausada: true, audio: guardado ? 'guardado' : 'nao_guardado' });
 }
 
 /** Recibo de entrega/leitura de mensagem do escritório: uma leitura e, só se o status avançar, uma gravação. */

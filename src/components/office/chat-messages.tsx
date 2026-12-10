@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { RotuloOrigem } from './anne-secretaria';
 import { textoFiltroComercial } from '@/lib/atendimento/filtro-comercial';
 import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
-import { duracaoAudio, duracaoDaMensagem, ehAudio } from '@/lib/atendimento/audio';
+import { duracaoAudio, duracaoDaMensagem, ehAudio, marcacaoDeAnexo, motivoNaoBuscaAudioEscritorio } from '@/lib/atendimento/audio';
 import { PlayerAudio, type FonteAudio } from './audio-player';
 import { DocumentoConversa, ImagemConversa, TentarGuardarDeNovo } from './arquivo-conversa';
 import { codigoVersao } from '@/lib/treinamento';
@@ -109,10 +109,10 @@ function MenuMensagem({ m, aberto, onAberto, gestor, onDelete, onEdit }: { m: Me
 const JANELA_MENSAGENS = 80;
 
 /** `janela`: quantas mensagens desenhar ao abrir (padrão 80; as medições usam Infinity para reproduzir o comportamento antigo). */
-type PropsMensagens = { c: Conversa; /** Nome de exibição do contato (salvo na agenda ou número) e foto, para o avatar ao lado dos balões. */nomeCliente?: string | undefined; fotoCliente?: string | undefined; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;/** Busca de novo no WhatsApp um arquivo do cliente que não foi guardado. */onGuardarDeNovo?:(m:Mensagem)=>Promise<unknown>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
+type PropsMensagens = { c: Conversa; /** Nome de exibição do contato (salvo na agenda ou número) e foto, para o avatar ao lado dos balões. */nomeCliente?: string | undefined; fotoCliente?: string | undefined; arquivos?: CaseFile[] | undefined;userId?:string;/** Advogada sênior ou administrador: apagar para todos e editar. */canDeleteForEveryone?:boolean;onDelete?:(m:Mensagem,paraTodos:boolean)=>void;/** Editar mensagem de texto da equipe (abre o texto no campo de resposta). */onEdit?:(m:Mensagem)=>void;onEnviarAnexo?:(m:Mensagem)=>void;onReenviar?:(m:Mensagem)=>void;/** URL assinada curta para tocar um áudio (o servidor confere o acesso). */obterUrlAudio?:(m:Mensagem)=>Promise<string>;/** Busca de novo no WhatsApp um arquivo do cliente que não foi guardado. */onGuardarDeNovo?:(m:Mensagem)=>Promise<unknown>;/** Busca no WhatsApp o áudio mandado pelo celular do escritório que ficou sem arquivo. */onBuscarAudio?:(m:Mensagem)=>Promise<unknown>;janela?:number;/** Secretaria digital: rótulo interno Anne / Automação / Equipe. */mostrarOrigem?:boolean };
 
 // memo: digitar no campo de texto não redesenha a conversa (as props só mudam quando a conversa muda).
-export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCliente, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,onGuardarDeNovo,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
+export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCliente, arquivos = [],userId,canDeleteForEveryone=false,onDelete,onEdit,onEnviarAnexo,onReenviar,obterUrlAudio,onGuardarDeNovo,onBuscarAudio,janela=JANELA_MENSAGENS,mostrarOrigem=false }: PropsMensagens) {
   const todos = useMemo(() => agruparMensagens(c.mensagens.filter(m=>!userId||!m.ocultaPara?.includes(userId))), [c.mensagens, userId]);
   // Menu aberto (id da mensagem): um por vez, aberto pela seta ou pelo botão direito sobre o balão.
   const [menuAberto, setMenuAberto] = useState<string | null>(null);
@@ -143,6 +143,12 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
     if (m.de === 'sistema') return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-center py-1.5', nova)}><p className="zap-pill max-w-[85%] text-center">{m.texto}{(m.dataHora || m.hora) && <span className="ml-1.5 opacity-80">· {horaMensagem(m)}</span>}</p></div></div>;
     const out = m.de === 'escritorio';
     const audio = ehAudio(m);
+    // No balão do áudio o player já diz o que é: "[áudio]" e "[arquivo enviado pelo celular do escritório]" não aparecem.
+    const texto = audio && marcacaoDeAnexo(m.texto) ? '' : m.texto;
+    // Áudio do escritório sem arquivo (celular ou importado) e anexo antigo do celular: busca no WhatsApp. O áudio que
+    // acabou de chegar fica sem o botão por 2 minutos, enquanto o servidor ainda o guarda.
+    const recente = audio && !m.erroArquivo && Date.now() - Date.parse(m.dataHora ?? '') < 2 * 60000;
+    const buscaAudio = !!onBuscarAudio && out && !recente && motivoNaoBuscaAudioEscritorio(m) === null;
     const imagem = !audio && !!m.arquivo && (m.tipo === 'imagem' || /\.(jpe?g|png|webp|heic|gif)$/i.test(m.arquivo));
     const arquivo = porId.get(m.id) ?? (m.path ? porId.get(m.path) : undefined);
     const status = out ? m.status : undefined;
@@ -164,13 +170,16 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
         {comMenu && onDelete && <MenuMensagem m={m} aberto={menuAberto === m.id} onAberto={v => setMenuAberto(v ? m.id : null)} gestor={canDeleteForEveryone} onDelete={onDelete} onEdit={onEdit} />}
         {emissor && <p title={m.geracaoIA ? `Resposta do modelo ${m.geracaoIA.modelo}, treinamento ${codigoVersao(m.geracaoIA.treinamento)}` : undefined} className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground', imagem && 'px-1.5 pt-0.5')}>{emissor}{mostrarOrigem && <> <RotuloOrigem m={m} /></>}</p>}
         {audio ? <Audio m={m} obterUrl={obterUrlAudio} /> : imagem ? <ImagemConversa m={m} arquivo={arquivo} meta={meta} /> : m.arquivo && <DocumentoConversa m={m} arquivo={arquivo} />}
-        {m.texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{m.texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
+        {texto && <p className={cn('whitespace-pre-wrap px-0.5', m.arquivo && 'mt-1.5', imagem && 'px-1.5 pb-1')}>{texto}<span aria-hidden="true" className="invisible ml-3 inline-block text-2xs">{meta}</span></p>}
         {m.tipoIdentificado && <p className="mt-1 px-0.5 text-xs text-primary">{m.tipoIdentificado}</p>}
         {m.filtroComercial && <p className="mt-1 px-0.5 text-2xs italic text-muted-foreground" title={m.filtroComercial.motivos.join(', ')}>{textoFiltroComercial(m.filtroComercial)}</p>}
         {m.pdfStart && <div className="mt-1 min-w-0 px-0.5 text-2xs"><a href={m.pdfStart.url} target="_blank" rel="noreferrer" className="break-all text-primary underline">PDF em Start · {m.pdfStart.nome}</a><p className="text-muted-foreground">Tipo: {m.pdfStart.tipoDocumento} · Descrição: {m.pdfStart.descricao}</p></div>}
         {m.pendenciaPdf && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaPdf}</p>}
         {m.pendenciaDrive && !m.driveUrl && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaDrive}</p>}
-        {m.erroArquivo && !m.path && <div className="mt-1 px-0.5 text-2xs text-pending-foreground"><p>{m.erroArquivo}</p>{onGuardarDeNovo && m.de === 'cliente' && !m.erroArquivoFinal && <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} />}</div>}
+        {(m.erroArquivo && !m.path || buscaAudio) && <div className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.erroArquivo && !m.path && <p>{m.erroArquivo}</p>}{onGuardarDeNovo && m.de === 'cliente' && m.erroArquivo && !m.erroArquivoFinal && <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} />}
+          {buscaAudio && onBuscarAudio && (audio
+            ? <TentarGuardarDeNovo m={m} onTentar={onBuscarAudio} buscandoTexto="Buscando o áudio no WhatsApp…" />
+            : <TentarGuardarDeNovo m={m} onTentar={onBuscarAudio} rotulo="Buscar áudio no WhatsApp" buscandoTexto="Buscando no WhatsApp…" dica="Se esta mensagem for um áudio, ele fica guardado para ouvir aqui. Foto, vídeo e documento continuam só no celular do escritório." />)}</div>}
         {m.confirmarTipo && <p className="mt-1 inline-block rounded-sm border border-pending-border bg-pending px-1.5 text-xs font-medium text-pending-foreground">Confirmar tipo de documento</p>}
         {/* Só anexos guardados pela equipe neste fluxo (Storage + "Start"), ainda sem recibo do canal. */}
         {out && m.arquivo && m.path && m.salvoStart && !m.idExterno && !m.status && <p className="mt-1 flex flex-wrap items-center gap-x-2 px-0.5 text-2xs">
@@ -186,7 +195,7 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
           <span className="text-destructive">Envio não confirmado · pode ter chegado ao cliente, confira antes</span>
           {onReenviar && <button type="button" className="text-primary underline" onClick={() => onReenviar({ ...m, envio: { ...m.envio!, ambiguo: true } })}>Conferi, enviar de novo</button>}
         </p>}
-        {temMeta && !metaNaFoto && <span className={cn('text-2xs text-[var(--zap-meta)]', m.texto && !m.tipoIdentificado && !m.confirmarTipo ? 'absolute bottom-1 right-2' : cn('mt-1 flex justify-end', imagem && 'px-1.5 pb-0.5'))}>{meta}</span>}
+        {temMeta && !metaNaFoto && <span className={cn('text-2xs text-[var(--zap-meta)]', texto && !buscaAudio && !m.tipoIdentificado && !m.confirmarTipo ? 'absolute bottom-1 right-2' : cn('mt-1 flex justify-end', imagem && 'px-1.5 pb-0.5'))}>{meta}</span>}
       </div>
     </div></div>;
   })}</div>;

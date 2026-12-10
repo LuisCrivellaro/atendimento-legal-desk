@@ -4,6 +4,7 @@
 // telefone vai para log; a Anne continua sem receber áudio (processarAna retorna antes, regra de AGENTS.md).
 import { BUCKET_AUDIO } from './audio';
 import { LIMITE_AUDIO_BYTES, lerOggOpus, tipoDeAudio } from './ogg-opus';
+import { caminhoArquivoCaso } from '../nome-arquivo';
 
 /** Tipos aceitos quando o provedor informa o tipo e os bytes não bastam para reconhecer. */
 const AUDIO = ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr', 'audio/webm', 'audio/wav', 'audio/x-wav'];
@@ -55,25 +56,43 @@ export async function baixarAudio(url: string, o: { tentativas?: number; esperaM
 }
 
 export type AudioGuardado = { path: string; mime: string; bytes: number; duracaoSeg?: number | undefined };
+/** Áudio não guardado: o motivo vai para a mensagem; `final` quando outra tentativa não resolve (tipo, tamanho). */
+export type FalhaAudio = { erro: string; final: boolean };
+
+const MOTIVO: Record<'link' | 'http' | 'tipo' | 'grande' | 'rede', FalhaAudio> = {
+  link: { erro: 'link do áudio inválido', final: false },
+  http: { erro: 'o WhatsApp não entregou o áudio', final: false },
+  rede: { erro: 'falha de rede ao baixar o áudio', final: false },
+  tipo: { erro: 'o arquivo não é um áudio reconhecido', final: true },
+  grande: { erro: 'áudio acima de 16 MB', final: true },
+};
 
 /**
- * Guarda o original no bucket privado do caso (pasta do dono/conversa). Não entra em Documentos, no Drive nem na
- * Anne. A duração é lida do próprio arquivo quando ele é OGG/Opus (nota de voz do WhatsApp).
+ * Baixa e guarda o original no bucket privado do caso (pasta do dono/conversa), com o caminho montado por
+ * `nome-arquivo.ts`. Não entra em Documentos, no Drive nem na Anne. A duração é lida do próprio arquivo quando ele é
+ * OGG/Opus (nota de voz do WhatsApp). `origem` só muda o nome do arquivo: "audio" (cliente) ou "audio-celular"
+ * (enviado pelo celular do escritório, 10/12/2026).
  */
-export async function guardarAudioRecebido(admin: ArmazenamentoAdmin, url: string, caso: { id: string; owner_id: string }, o: { tentativas?: number; esperaMs?: number } = {}): Promise<AudioGuardado | undefined> {
+export async function guardarAudio(admin: ArmazenamentoAdmin, url: string, caso: { id: string; owner_id: string }, o: { tentativas?: number; esperaMs?: number; origem?: 'audio' | 'audio-celular' } = {}): Promise<AudioGuardado | FalhaAudio> {
   const baixado = await baixarAudio(url, o);
   if (!('bytes' in baixado)) {
-    console.log(JSON.stringify({ evento: 'audio_recebido', fase: 'nao_baixado', motivo: baixado.erro }));
-    return undefined;
+    console.log(JSON.stringify({ evento: 'audio_recebido', fase: 'nao_baixado', motivo: baixado.erro, ...(o.origem === 'audio-celular' ? { origem: 'celular' } : {}) }));
+    return MOTIVO[baixado.erro];
   }
   const { bytes, mime } = baixado;
   const ext = EXTENSAO[mime] ?? 'ogg';
-  const path = `${caso.owner_id}/${caso.id}/${crypto.randomUUID()}/audio_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`;
+  const path = caminhoArquivoCaso(caso.owner_id, caso.id, `${o.origem ?? 'audio'}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${ext}`);
   const up = await admin.storage.from(BUCKET_AUDIO).upload(path, bytes, { upsert: false, contentType: mime });
   if (up.error) {
-    console.log(JSON.stringify({ evento: 'audio_recebido', fase: 'nao_guardado' }));
-    return undefined;
+    console.log(JSON.stringify({ evento: 'audio_recebido', fase: 'nao_guardado', ...(o.origem === 'audio-celular' ? { origem: 'celular' } : {}) }));
+    return { erro: 'o armazenamento recusou o áudio', final: false };
   }
   const lido = mime === 'audio/ogg' ? lerOggOpus(bytes) : undefined;
   return { path, mime, bytes: bytes.length, ...(lido?.ok ? { duracaoSeg: Math.round(lido.duracaoSeg * 10) / 10 } : {}) };
+}
+
+/** Áudio do cliente (webhook): o mesmo `guardarAudio`, sem o motivo (a falha fica na auditoria e no log). */
+export async function guardarAudioRecebido(admin: ArmazenamentoAdmin, url: string, caso: { id: string; owner_id: string }, o: { tentativas?: number; esperaMs?: number } = {}): Promise<AudioGuardado | undefined> {
+  const r = await guardarAudio(admin, url, caso, o);
+  return 'path' in r ? r : undefined;
 }
