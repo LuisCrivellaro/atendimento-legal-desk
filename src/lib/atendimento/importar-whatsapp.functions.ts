@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { contaDoEscritorio } from '@/lib/escritorio';
 import type { Mensagem } from '@/lib/mock-data';
 import { timestampWhatsAppReal } from './conversation-order';
+import { aplicarExclusoesWhatsApp, APAGADA_PELO_WHATSAPP, exclusoesDoChat, tipoApagadaParaTodos } from './exclusao-whatsapp';
 
 const POR_CLIQUE = 20;
 const AVISO = 'Conversa importada do WhatsApp; Ana pausada. Use "Retomar Ana" para ativar.';
@@ -70,17 +71,24 @@ export const importarConversasWhatsApp = createServerFn({ method: 'POST' })
           const dataHora = timestampWhatsAppReal(m.timestamp);
           const quando = dataHora ? new Date(dataHora) : undefined;
           const t = m.type ?? 'chat';
-          const tipo: Mensagem['tipo'] = t === 'chat' ? 'texto' : t === 'image' ? 'imagem' : t === 'ptt' || t === 'audio' ? 'audio' : 'documento';
-          const texto = tipo === 'texto' ? (m.body ?? '') : tipo === 'imagem' ? '[imagem]' : tipo === 'audio' ? '[áudio]' : '[documento]';
+          // Apagada para todos no WhatsApp (11/12/2026): entra no lugar dela, só como "🚫 Esta mensagem foi apagada".
+          const apagada = tipoApagadaParaTodos(t);
+          const tipo: Mensagem['tipo'] = apagada || t === 'chat' ? 'texto' : t === 'image' ? 'imagem' : t === 'ptt' || t === 'audio' ? 'audio' : 'documento';
+          const texto = apagada ? '' : tipo === 'texto' ? (m.body ?? '') : tipo === 'imagem' ? '[imagem]' : tipo === 'audio' ? '[áudio]' : '[documento]';
           return {
             id: `ultramsg:${externo}:${m.id}`, de: m.fromMe ? 'escritorio' : 'cliente', texto, tipo,
             hora: quando?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) ?? '',
             dataHora, canal: 'ultramsg', idExterno: m.id, iaProcessada: true,
             ...(m.fromMe ? { autor: 'Equipe · importado do WhatsApp', status: 'enviada' as const } : {}),
+            ...(apagada ? { apagadaParaTodos: { em: new Date().toISOString(), por: APAGADA_PELO_WHATSAPP } } : {}),
           };
         });
+        const lista = Array.isArray(brutas) ? brutas : [];
+        const exclusoes = exclusoesDoChat(lista);
         let adicionadas = 0;
-        await atualizarConversa(supabaseAdmin, contato.conversa_id, c => {
+        await atualizarConversa(supabaseAdmin, contato.conversa_id, atual => {
+          // Mensagem já gravada que o WhatsApp agora mostra apagada para todos: marcada, e nunca volta a aparecer.
+          const c = aplicarExclusoesWhatsApp(atual, exclusoes, new Date().toISOString(), lista).conversa;
           const ids = new Set(c.mensagens.map(m => m.id));
           const externos = new Set(c.mensagens.filter(m => m.canal === 'ultramsg' && m.idExterno).map(m => `${m.de}:${m.idExterno}`));
           const faltam = novas.filter(m => {

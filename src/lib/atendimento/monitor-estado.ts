@@ -57,6 +57,7 @@ export const ROTULOS_ETAPA: Record<string, string> = {
   'andamentos-projuris': 'Andamentos do ProJuris (sincronização automática por prioridade)',
   'agenda-assessor': 'Prazos e compromissos do ProJuris para o Assessor (leitura a cada 30 min)',
   'pendencias-processo': 'Notícias processuais pendentes',
+  'exclusoes-whatsapp': 'Mensagens apagadas para todos no WhatsApp (conversas das últimas 72 h)',
   'recuperar-ana': 'Recuperação de respostas da Anne',
   'consulta-processual-pendentes': 'Pedidos de andamento sem resposta (consulta processual)',
   coleta: 'Contrato e documentos pendentes',

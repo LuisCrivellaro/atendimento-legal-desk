@@ -14,8 +14,12 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export function cobraRetorno(texto: string) {
   return !/processo|pensao|trabalhista|andamento|audiencia/.test(fold(texto)) && /alguma novidade|(?:ficou|ficaram|ficamos).{0,35}retorno|(?:estou|to|continuo).{0,15}aguardando|conseguiu verificar|(?:iria|ia|vai).{0,20}consultar.{0,20}(?:doutora|dra)|sobre aquilo|aguardando.{0,20}retorno|me dar um retorno/.test(fold(texto));
 }
+/**
+ * Histórico do contato que a Anne e as rotinas leem. Mensagem apagada para todos (no WhatsApp ou pelo MANAGER ADV)
+ * fica de fora, de qualquer lado: o cliente não a vê mais, e a Anne não a usa (11/12/2026). O texto continua guardado.
+ */
 export function historicoContato(c: Conversa, canal: string): Mensagem[] {
-  const filtradas = (c.mensagens ?? []).filter(m => (!m.canal || m.canal === canal) && m.de !== 'sistema' && m.status !== 'simulada');
+  const filtradas = (c.mensagens ?? []).filter(m => (!m.canal || m.canal === canal) && m.de !== 'sistema' && m.status !== 'simulada' && !m.apagadaParaTodos);
   // Ordem cronológica real: entregas fora de ordem ou repetidas do webhook não podem embaralhar o contexto.
   return filtradas.map((m, i) => ({ m, i, t: Date.parse(m.dataHora ?? '') }))
     .sort((a, b) => ((Number.isFinite(a.t) && Number.isFinite(b.t)) ? a.t - b.t : 0) || a.i - b.i)
@@ -49,7 +53,8 @@ export function contextoPersistente(c: Conversa, canal: string) {
   return {
     // `origem` separa cliente, equipe (pessoa do escritório), anne (resposta da Anne) e automacao (rotinas).
     // Áudio do cliente fica fora (07/12/2026): a Anne nunca o responde nem fala dele, e o modelo não o vê.
-    historico: historicoContato(c, canal).filter(m => !audioDoCliente(m)).map(m => ({ id: m.id, data_hora: m.dataHora ?? null, de: m.de, origem: origemMensagem(m), texto: m.apagadaParaTodos ? '[Mensagem apagada]' : m.texto, arquivo: m.apagadaParaTodos ? '' : m.arquivo ?? '', autor: m.autor ?? '' })),
+    // Mensagem apagada para todos também fica fora (11/12/2026): antes ia como "[Mensagem apagada]".
+    historico: historicoContato(c, canal).filter(m => !audioDoCliente(m)).map(m => ({ id: m.id, data_hora: m.dataHora ?? null, de: m.de, origem: origemMensagem(m), texto: m.texto, arquivo: m.arquivo ?? '', autor: m.autor ?? '' })),
     continuidade: {
       nome_conhecido: nomeConhecido(c, canal), proximo_passo: c.agenteAna?.proximoPasso ?? '',
       assunto: c.agenteAna?.dados?.assunto ?? '', tarefas_retorno: c.tarefasRetorno ?? [],

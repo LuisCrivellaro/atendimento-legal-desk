@@ -16,6 +16,8 @@ import { leituraParaCopia, ocupadosDaCopia } from '@/lib/atendimento/copia-agend
 /**
  * Horários mais próximos da Anne (pedido da Dra. Carolina, 10/12/2026). Caso real: numa quinta com horários livres hoje e
  * na sexta, a Anne ofereceu só a segunda. Relógio fixo em horário de Brasília (-03:00). 10/12/2026 é quinta-feira.
+ * Desde 11/12/2026 a oferta é exatamente os 3 primeiros horários livres, em ordem (sem par manhã/tarde nem um horário por
+ * dia); as expectativas abaixo seguem essa regra.
  */
 type Ocupado = { start: string; end: string };
 const brt = (s: string) => new Date(`${s}-03:00`);
@@ -24,7 +26,7 @@ const MEIA_HORA = 1800000;
 
 /**
  * Conta independente dos horários livres, meia hora a meia hora, a partir de agora + antecedência mínima. Para no 1º
- * horário do 3º dia com horário livre (basta para conferir uma oferta de 2 horários).
+ * horário do 3º dia com horário livre (basta para conferir uma oferta de 3 horários).
  */
 function livres(busy: Ocupado[], now: Date, tipo: TipoCliente = 'novo', dias = 25) {
   const out: string[] = [];
@@ -43,55 +45,55 @@ const oferta = (busy: Ocupado[], agora: string, tipo: TipoCliente = 'novo', text
 const diaInteiro = (data: string): Ocupado => ({ start: iso(`${data}T00:00:00`), end: iso(`${data}T23:59:00`) });
 
 describe('ordem da oferta: hoje, amanhã, próximo dia com horário (10/12/2026)', () => {
-  it('mesmo dia de manhã: primeiro horário de hoje e o fim da tarde de hoje', () => {
-    expect(oferta([], '2026-12-10T06:00:00')).toEqual([iso('2026-12-10T09:00:00'), iso('2026-12-10T17:30:00')]);
+  it('mesmo dia de manhã: os 3 primeiros horários de hoje (sem guardar o fim da tarde)', () => {
+    expect(oferta([], '2026-12-10T06:00:00')).toEqual([iso('2026-12-10T09:00:00'), iso('2026-12-10T09:30:00'), iso('2026-12-10T10:00:00')]);
   });
-  it('mesmo dia à tarde: o restante de hoje e a manhã de amanhã (sexta)', () => {
-    expect(oferta([], '2026-12-10T11:00:00')).toEqual([iso('2026-12-10T14:00:00'), iso('2026-12-11T09:00:00')]);
+  it('mesmo dia à tarde: o restante de hoje, em ordem', () => {
+    expect(oferta([], '2026-12-10T11:00:00')).toEqual([iso('2026-12-10T14:00:00'), iso('2026-12-10T14:30:00'), iso('2026-12-10T15:00:00')]);
   });
-  it('perto do fim do expediente: o último horário de hoje e a sexta', () => {
-    expect(oferta([], '2026-12-10T14:30:00')).toEqual([iso('2026-12-10T17:30:00'), iso('2026-12-11T09:00:00')]);
+  it('perto do fim do expediente: o último horário de hoje e os primeiros da sexta', () => {
+    expect(oferta([], '2026-12-10T14:30:00')).toEqual([iso('2026-12-10T17:30:00'), iso('2026-12-11T09:00:00'), iso('2026-12-11T09:30:00')]);
   });
   it('caso da Dra.: quinta depois das 14h30 oferece a sexta, nunca a segunda', () => {
     const r = oferta([], '2026-12-10T15:00:00');
-    expect(r).toEqual([iso('2026-12-11T09:00:00'), iso('2026-12-11T17:30:00')]);
+    expect(r).toEqual([iso('2026-12-11T09:00:00'), iso('2026-12-11T09:30:00'), iso('2026-12-11T10:00:00')]);
     expect(r.some(s => dataAgenda(s) === '2026-12-14')).toBe(false);
   });
   it('dia seguinte: segunda depois do expediente oferece a terça', () => {
-    expect(oferta([], '2026-12-14T16:00:00').map(dataAgenda)).toEqual(['2026-12-15', '2026-12-15']);
+    expect(oferta([], '2026-12-14T16:00:00').map(dataAgenda)).toEqual(['2026-12-15', '2026-12-15', '2026-12-15']);
   });
   it('sexta depois do expediente, sábado e domingo: segunda', () => {
     for (const agora of ['2026-12-11T15:00:00', '2026-12-12T10:00:00', '2026-12-13T20:00:00']) {
-      expect(oferta([], agora)).toEqual([iso('2026-12-14T09:00:00'), iso('2026-12-14T17:30:00')]);
+      expect(oferta([], agora)).toEqual([iso('2026-12-14T09:00:00'), iso('2026-12-14T09:30:00'), iso('2026-12-14T10:00:00')]);
     }
   });
   it('véspera de feriado: quinta 24/12 à tarde pula o Natal (sexta) e oferece a segunda 28/12', () => {
-    expect(oferta([], '2026-12-24T15:00:00')).toEqual([iso('2026-12-28T09:00:00'), iso('2026-12-28T17:30:00')]);
-    expect(oferta([], '2026-12-24T08:00:00')).toEqual([iso('2026-12-24T11:00:00'), iso('2026-12-24T17:30:00')]);
+    expect(oferta([], '2026-12-24T15:00:00')).toEqual([iso('2026-12-28T09:00:00'), iso('2026-12-28T09:30:00'), iso('2026-12-28T10:00:00')]);
+    expect(oferta([], '2026-12-24T08:00:00')).toEqual([iso('2026-12-24T11:00:00'), iso('2026-12-24T11:30:00'), iso('2026-12-24T12:00:00')]);
   });
   it('véspera de Ano-Novo: quinta 31/12 à tarde vai para a segunda 04/01/2027', () => {
-    expect(oferta([], '2026-12-31T15:00:00').map(dataAgenda)).toEqual(['2027-01-04', '2027-01-04']);
+    expect(oferta([], '2026-12-31T15:00:00').map(dataAgenda)).toEqual(['2027-01-04', '2027-01-04', '2027-01-04']);
   });
 });
 
 describe('sexta livre nunca é pulada', () => {
   it('quinta toda ocupada: a sexta vem primeiro', () => {
-    expect(oferta([diaInteiro('2026-12-10')], '2026-12-10T08:00:00').map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11']);
+    expect(oferta([diaInteiro('2026-12-10')], '2026-12-10T08:00:00').map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11', '2026-12-11']);
   });
   it('sexta só com a tarde livre: a tarde da sexta vem antes da segunda', () => {
     const busy = [{ start: iso('2026-12-11T09:00:00'), end: iso('2026-12-11T12:30:00') }];
-    expect(oferta(busy, '2026-12-10T15:00:00')).toEqual([iso('2026-12-11T13:30:00'), iso('2026-12-14T09:00:00')]);
+    expect(oferta(busy, '2026-12-10T15:00:00')).toEqual([iso('2026-12-11T13:30:00'), iso('2026-12-11T14:00:00'), iso('2026-12-11T14:30:00')]);
   });
   it('sexta com um único horário livre: esse horário e depois a segunda', () => {
     const busy = [{ start: iso('2026-12-11T09:00:00'), end: iso('2026-12-11T16:00:00') }, { start: iso('2026-12-11T16:30:00'), end: iso('2026-12-11T18:00:00') }];
-    expect(oferta(busy, '2026-12-10T15:00:00')).toEqual([iso('2026-12-11T16:00:00'), iso('2026-12-14T09:00:00')]);
+    expect(oferta(busy, '2026-12-10T15:00:00')).toEqual([iso('2026-12-11T16:00:00'), iso('2026-12-14T09:00:00'), iso('2026-12-14T09:30:00')]);
   });
   it('hoje e sexta ocupados: segunda (sem inventar horário)', () => {
-    expect(oferta([diaInteiro('2026-12-10'), diaInteiro('2026-12-11')], '2026-12-10T08:00:00').map(dataAgenda)).toEqual(['2026-12-14', '2026-12-14']);
+    expect(oferta([diaInteiro('2026-12-10'), diaInteiro('2026-12-11')], '2026-12-10T08:00:00').map(dataAgenda)).toEqual(['2026-12-14', '2026-12-14', '2026-12-14']);
   });
   it('cliente cadastrado continua só na sexta à tarde', () => {
     const r = oferta([], '2026-12-10T08:00:00', 'cadastrado');
-    expect(r).toEqual([iso('2026-12-11T13:30:00'), iso('2026-12-11T14:00:00')]);
+    expect(r).toEqual([iso('2026-12-11T13:30:00'), iso('2026-12-11T14:00:00'), iso('2026-12-11T14:30:00')]);
   });
 });
 
@@ -122,8 +124,8 @@ describe('trava da ordem em qualquer hora da semana', () => {
       for (const now of lista) {
         const r = selecionarOpcoesAna(busy, now, 'novo').slots;
         const l = livres(busy, now);
-        expect(r, now.toISOString()).toHaveLength(2);
-        expect(r[0], now.toISOString()).toBe(l[0]);
+        // Exatamente os 3 primeiros livres da conta independente (11/12/2026).
+        expect(r, now.toISOString()).toEqual(l.slice(0, 3));
         expect(ofertaSemPularDiaAna(r, l), now.toISOString()).toBe(true);
         expect(r.every(s => Date.parse(s) >= now.getTime() + ANTECEDENCIA_MINIMA_MS), now.toISOString()).toBe(true);
       }
@@ -170,11 +172,11 @@ describe('pedido de horário mais próximo relê a agenda e não tira nada', () 
   it('depois de uma oferta da segunda, "nada antes de segunda?" traz a sexta livre', () => {
     const segunda = [iso('2026-12-14T09:00:00'), iso('2026-12-14T17:30:00')];
     const r = oferta([], '2026-12-10T15:00:00', 'novo', 'Nada antes de segunda?', segunda, true);
-    expect(r.map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11']);
+    expect(r.map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11', '2026-12-11']);
   });
   it('a janela ampliada mantém a mesma ordem', () => {
     const r = selecionarOpcoesAmpliadasAna([], brt('2026-12-10T15:00:00'), 'novo', 'tem algo mais próximo?', [], true);
-    expect(r.slots).toEqual([iso('2026-12-11T09:00:00'), iso('2026-12-11T17:30:00')]);
+    expect(r.slots).toEqual([iso('2026-12-11T09:00:00'), iso('2026-12-11T09:30:00'), iso('2026-12-11T10:00:00')]);
     expect(r.diasUteis).toBe(15);
   });
   it('linha de abertura fixa da lista', () => {
@@ -185,19 +187,20 @@ describe('pedido de horário mais próximo relê a agenda e não tira nada', () 
 describe('recusa e outro dia', () => {
   it('"nenhum desses" tira só os horários oferecidos: hoje continua primeiro', () => {
     const primeira = oferta([], '2026-12-10T08:00:00');
-    expect(primeira).toEqual([iso('2026-12-10T11:00:00'), iso('2026-12-10T17:30:00')]);
+    expect(primeira).toEqual([iso('2026-12-10T11:00:00'), iso('2026-12-10T11:30:00'), iso('2026-12-10T12:00:00')]);
     const r = oferta([], '2026-12-10T08:00:00', 'novo', 'Nenhum desses horários funciona', primeira, true);
-    expect(r).toEqual([iso('2026-12-10T11:30:00'), iso('2026-12-10T17:00:00')]);
+    // Almoço (12h30–13h30) fora: o próximo livre de hoje é 13h30.
+    expect(r).toEqual([iso('2026-12-10T13:30:00'), iso('2026-12-10T14:00:00'), iso('2026-12-10T14:30:00')]);
   });
   it('"outro dia" tira os dias oferecidos e segue para o próximo dia com horário (sexta)', () => {
     const primeira = oferta([], '2026-12-10T08:00:00');
-    expect(oferta([], '2026-12-10T08:00:00', 'novo', 'Prefiro outro dia', primeira, true).map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11']);
+    expect(oferta([], '2026-12-10T08:00:00', 'novo', 'Prefiro outro dia', primeira, true).map(dataAgenda)).toEqual(['2026-12-11', '2026-12-11', '2026-12-11']);
   });
   it('"outro dia" sem outro dia livre fica com os horários ainda não oferecidos', () => {
     const busy = [{ start: iso('2026-12-11T00:00:00'), end: iso('2027-02-28T00:00:00') }];
     const primeira = oferta(busy, '2026-12-10T08:00:00');
     const r = oferta(busy, '2026-12-10T08:00:00', 'novo', 'tem outra data?', primeira, true);
-    expect(r).toHaveLength(2);
+    expect(r).toHaveLength(3);
     expect(r.every(s => dataAgenda(s) === '2026-12-10' && !primeira.includes(s))).toBe(true);
   });
   it.each(['Prefiro outro dia', 'Tem outra data?', 'nenhum desses dias', 'esses dias não dão', 'dias diferentes'])('outro dia: %s', texto => {

@@ -69,13 +69,13 @@ const pessoa = (codigo: number, numero: string, nome = `Pessoa ${codigo}`): Pess
 const OUTRAS = [pessoa(1, '(11) 99999-0001'), pessoa(2, '+55 21 98888-0002')];
 
 describe('caso real: número de Portugal pedindo consulta gratuita', () => {
-  it('recebe a mensagem institucional com 2 horários reais (antes: passagem para a equipe)', async () => {
+  it('recebe a mensagem institucional com os 3 horários reais mais próximos (antes: passagem para a equipe)', async () => {
     const h = setup(PORTUGAL, OUTRAS);
     await h.receber(TEXTO_CASO);
     expect(mocks.indice).toHaveBeenCalledWith(PORTUGAL, undefined, expect.objectContaining({ prazoLeituraMs: 20000 }));
     expect(mocks.gerar).not.toHaveBeenCalled();
     const oferecidos = h.saved.agenteAna?.horariosTeste ?? [];
-    expect(oferecidos).toHaveLength(2);
+    expect(oferecidos).toHaveLength(3);
     expect(h.enviados()).toEqual([primeiraMensagemAna(oferecidos, AGORA)]);
     expect(h.enviados()[0]).not.toContain(PASSAGEM);
     expect(h.saved.agenteAna?.humano).not.toBe(true);

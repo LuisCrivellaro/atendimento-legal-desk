@@ -14,19 +14,33 @@ export function pedidoHumano(texto:string) {
   const t=fold(texto);
   return /pessoa de verdade|(?:falar|conversar|passa\w*|atendimento).{0,65}(?:alguem|pessoa|humano|equipe|advogad|carolina|doutora|\bdra\b|responsavel|atendente)|(?:quero|preciso).{0,20}(?:atendente|responsavel|pessoa de verdade)|(?:pessoa|humano).{0,25}(?:falar|atender)/.test(t);
 }
-export function bloqueiaAgenda(texto:string,intencao:string) {
+/**
+ * A mensagem não leva à agenda. Pedido de horários ("não recebi os horários", "pode ser agora", 11/12/2026) nunca é
+ * bloqueado pela leitura do modelo (reclamação, documento...): antes "Não recebi os horários" lido como reclamação
+ * ficava sem horários. `ofertaAnterior`: a última mensagem do escritório oferecia horários.
+ */
+export function bloqueiaAgenda(texto:string,intencao:string,ctx:{ofertaAnterior?:boolean}={}) {
   const t=fold(texto).trim();
-  return pedidoHumano(texto)||/\bnao\s+(?:quero|desejo|vou|preciso)\s+(?:mais\s+)?(?:agendar|marcar)\b/.test(t)||/^(?:ola|oi|bom dia|boa tarde|boa noite|tudo bem)[!?.,\s]*$/.test(t)||(['reclamacao','processo','documento','novo_caso'].includes(intencao)&&!pedidoOutrasOpcoesAna(texto));
+  return pedidoHumano(texto)||/\bnao\s+(?:quero|desejo|vou|preciso)\s+(?:mais\s+)?(?:agendar|marcar)\b/.test(t)||/^(?:ola|oi|bom dia|boa tarde|boa noite|tudo bem)[!?.,\s]*$/.test(t)||(['reclamacao','processo','documento','novo_caso'].includes(intencao)&&!pedidoOutrasOpcoesAna(texto)&&!pedidoHorariosAgoraAna(texto,ctx));
 }
 /** Normaliza escolhas digitadas às pressas: "As9:30" → "as 9:30", "9.30"/"9 e meia" → "9:30", "9hs" → "9h". */
 export function normalizarEscolhaHorario(texto:string) {
   return fold(texto).trim().replace(/\b(\d{1,2})\s*[vjg]\s*(\d{2})\b/g,'$1h$2').replace(/([a-gi-z])(\d)/g,'$1 $2').replace(/\b(\d{1,2})\s*horas?\b/g,'$1h').replace(/\b(as|pode ser|prefiro|quero|fico com)\s+(\d{1,2})(?![\d:h.,\/])\b/g,'$1 $2h').replace(/\b(\d{1,2})\s*(?:h|:)?\s*e\s+meia\b/g,'$1:30').replace(/\b(\d{1,2})[.,](\d{2})\b/g,'$1:$2').replace(/\b(\d{1,2})\s*hs?\b/g,'$1h').replace(/\b(\d{1,2})h\s+(\d{2})\b/g,'$1h$2').replace(/\s+/g,' ');
 }
 export function escolherHorarioAna(slots:string[],texto:string,now=new Date()) {
+  const c=candidatosEscolhaAna(slots,texto,now);
+  return c.length===1?c[0]:undefined;
+}
+/**
+ * Opções oferecidas que a mensagem aponta (11/12/2026). Uma só é a escolha (`escolherHorarioAna`, mesma leitura de
+ * antes). Mais de uma ("Sexta" + "De manhã" com sexta às 9h30 e às 10h oferecidas) ainda não é escolha. Pergunta, recusa,
+ * pedido de outras opções ou mensagem sem dia, período, horário ou posição: lista vazia.
+ */
+export function candidatosEscolhaAna(slots:string[],texto:string,now=new Date()):string[] {
   const t=normalizarEscolhaHorario(texto);
-  // Oferta oficial: um horário de manhã e um à tarde; "de manhã"/"à tarde" escolhe o respectivo.
+  // "de manhã"/"à tarde" sozinho aponta as opções daquele período.
   const per=t.match(/^(?:(?:o|a|pode ser|prefiro|quero|fico com|melhor)\s+)*(?:(?:de|da|a|pela|na|o da|o de)\s+)?(manha|tarde)[.!\s]*$/);
-  if(per){const m=slots.filter(s=>per[1]==='manha'?Number(partesAgenda(s)['hour'])<12:Number(partesAgenda(s)['hour'])>=12);return m.length===1?m[0]:undefined;}
+  if(per)return slots.filter(s=>per[1]==='manha'?Number(partesAgenda(s)['hour'])<12:Number(partesAgenda(s)['hour'])>=12);
   // "Hoje"/"amanhã" são datas (30/11/2026: "14h" + "Hoje" não era lido; "hoje às 9h" pegava o 9h de outro dia).
   const hoje=/\bhoje\b/.test(t),amanha=/\bamanha\b/.test(t);
   const dia=dias.findIndex(d=>new RegExp(`\\b${d}(?:-feira)?\\b`).test(t));
@@ -35,26 +49,42 @@ export function escolherHorarioAna(slots:string[],texto:string,now=new Date()) {
   // Dia + período ("terça de manhã", "amanhã à tarde") escolhe a opção daquele período; não é pedido de outras opções.
   const periodo=/\bmais\s+(?:tarde|cedo)\b/.test(t)?undefined:/\bmanha\b/.test(t)?(/\btarde\b/.test(t)?undefined:'manha' as const):/\btarde\b/.test(t)?'tarde' as const:undefined;
   const outrasExplicitas=/(?:outr[oa]s?.{0,25}(?:horario|opco|dia)|nenhum.{0,20}serve|nao posso nesses|mais tarde|mais cedo)/.test(t)||frustracaoHorariosAna(texto);
-  if((comDia&&periodo?outrasExplicitas:pedidoOutrasOpcoesAna(texto))||/\?|\b(?:tem|livre|disponivel)\b/.test(t))return undefined;
+  if((comDia&&periodo?outrasExplicitas:pedidoOutrasOpcoesAna(texto))||/\?|\b(?:tem|livre|disponivel)\b/.test(t))return [];
   const temHorario=/\b\d{1,2}(?:h\d{0,2}|:\d{2})\b/.test(t)||/\b\d{1,2}\/\d{1,2}\b/.test(t);
   // Recusa ("hoje não dá", "quinta não posso") nunca vira escolha; correção com horário explícito continua valendo.
-  if(hoje&&amanha||/\bnao\s+(?:posso|consigo|da|vou|quero|serve|tenho como)\b/.test(t)||/\bnao\b/.test(t)&&comDia&&!temHorario)return undefined;
+  if(hoje&&amanha||/\bnao\s+(?:posso|consigo|da|vou|quero|serve|tenho como)\b/.test(t)||/\bnao\b/.test(t)&&comDia&&!temHorario)return [];
   // Data/horário explícitos têm prioridade sobre a posição na lista: "Segunda-feira (09/11) às 17h30"
   // é dia da semana + horário, nunca "a segunda opção" (erro real de 05/11/2026: registrou 9h).
   const semFeira=t.replace(/\b(?:segunda|terca|quarta|quinta|sexta)\s*-?\s*feira\b/g,' ');
   let ordem=temHorario||hoje||amanha?null:semFeira.match(/\b(primeir[ao]|segund[ao]|terceir[ao]|ultim[ao])\b/);
   // "Segunda" sem artigo nem "opção", com uma segunda-feira entre as opções, é o dia da semana.
   if(ordem?.[1]==='segunda'&&!/\b(?:a|o)\s+segunda\b|\bsegunda\s+(?:opcao|alternativa)\b/.test(semFeira)&&slots.some(s=>new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===1))ordem=null;
-  if(ordem){const pos=ordem[1]?.startsWith('primeir')?0:ordem[1]?.startsWith('segund')?1:ordem[1]?.startsWith('terceir')?2:slots.length-1;return slots[pos];}
+  const um=(s:string|undefined)=>s?[s]:[];
+  if(ordem){const pos=ordem[1]?.startsWith('primeir')?0:ordem[1]?.startsWith('segund')?1:ordem[1]?.startsWith('terceir')?2:slots.length-1;return um(slots[pos]);}
   const numero=t.match(/^(?:(?:a|o|opcao|numero|escolho|quero)(?:\s+(?:a|o|opcao))?\s*)?([1-9])\s*[.!]?$/);
-  if(numero)return slots[Number(numero[1])-1];
+  if(numero)return um(slots[Number(numero[1])-1]);
   const time=t.match(/\b(?:as\s+)?(\d{1,2})(?:h(\d{2})?|:(\d{2}))\b/);
   if(comDia||time) {
     const dataHoje=dataAgenda(now.toISOString()),dataAmanha=dataAgenda(new Date(now.getTime()+86400000).toISOString());
     const matches=slots.filter(s=>{const p=partesAgenda(s),h=Number(p['hour']);return (dia<0||new Date(`${dataAgenda(s)}T12:00:00Z`).getUTCDay()===dia)&&(!dm||Number(p['day'])===Number(dm[1])&&Number(p['month'])===Number(dm[2]))&&(!day||Number(p['day'])===Number(day[1]))&&(!time||h===Number(time[1])&&Number(p['minute'])===Number(time[2]??time[3]??0))&&(!hoje||dataAgenda(s)===dataHoje)&&(!amanha||dataAgenda(s)===dataAmanha)&&(!periodo||(periodo==='manha'?h<12:h>=12));});
-    return matches.length===1?matches[0]:undefined;
+    return matches;
   }
-  return undefined;
+  return [];
+}
+// Palavras de quem só indica dia, período ou aceite ("Sexta", "pode ser amanhã de manhã"). Fora delas (por exemplo
+// "sexta eu trabalho") a mensagem não é lida como preferência entre as opções.
+const VOCABULARIO_PREFERENCIA=new Set(['segunda','terca','quarta','quinta','sexta','feira','hoje','amanha','manha','tarde','de','da','do','a','o','as','na','no','pela','pelo','em','dia','pode','ser','prefiro','melhor','quero','fico','com','entao','sim','ok','pra','para','mim','fica','bom','boa','otimo','otima','perfeito','perfeita','isso','esse','essa','periodo','por','favor','seria','ficaria']);
+/**
+ * Preferência que ainda deixa mais de uma opção oferecida (11/12/2026): "Sexta", "Amanhã", "De manhã", "Sexta" +
+ * "De manhã" com dois ou três horários daquele dia ou período na oferta. A Anne pergunta só entre essas opções; antes,
+ * "de manhã" era pedido de outras opções e tirava da oferta justamente os horários mais próximos que o cliente aceitou.
+ * Vazia quando a mensagem tem outra palavra, aponta uma opção só (escolha) ou nenhuma.
+ */
+export function opcoesDaPreferenciaAna(slots:string[],texto:string,now=new Date()):string[] {
+  const palavras=normalizarEscolhaHorario(texto).split(/[^a-z0-9:/]+/).filter(Boolean);
+  if(!palavras.length||palavras.some(p=>!VOCABULARIO_PREFERENCIA.has(p)&&!/^\d/.test(p)))return [];
+  const c=candidatosEscolhaAna(slots,texto,now);
+  return c.length>1?c:[];
 }
 export function dataAgenda(iso:string) {const p=partesAgenda(iso);return `${p['year']}-${p['month']}-${p['day']}`;}
 export const hora=(iso:string)=>{const p=partesAgenda(iso);return `${Number(p['hour'])}h${p['minute']==='00'?'':p['minute']}`;};
@@ -75,30 +105,16 @@ export function opcaoHorarioAna(iso:string) {
   return `${nome}, ${p['day']}/${p['month']}, às ${hora(iso)}`;
 }
 /**
- * Regra dos 2 horários (Dra. Carolina, 04/11/2026): o mais próximo da manhã e o mais próximo da tarde,
- * cada um o mais próximo disponível. Sem um dos períodos (ex.: sexta de cadastrados, só tarde), os 2 primeiros.
+ * Quantas opções a Anne oferece (11/12/2026, pedido da Dra. Carolina: "Apresentar preferencialmente os dois ou três
+ * horários válidos mais próximos", com o exemplo "amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às
+ * 10h30 ou às 17h"). São sempre os primeiros horários livres em ordem de data e hora, sem distribuir entre manhã e tarde
+ * nem entre dias. Até 10/12/2026 valia a regra dos 2 horários (`parManhaTardeAna`: a manhã mais próxima e o fim da
+ * tarde do mesmo dia, ou o restante de hoje e um horário do dia seguinte), que pulava horários livres do próprio dia.
  */
-export function parManhaTardeAna(slots:string[]) {
-  const ord=[...slots].sort((a,b)=>Date.parse(a)-Date.parse(b));
-  const h=(s:string)=>Number(partesAgenda(s)['hour']);
-  const dia=(s:string)=>dataAgenda(s);
-  const manha=(s:string)=>h(s)<12,tarde=(s:string)=>h(s)>=13;
-  // Sem manhã (ex.: sexta de cadastrados, só tarde): os 2 primeiros.
-  if(!ord.some(manha))return ord.slice(0,2);
-  const primeiro=ord[0];
-  if(!primeiro)return [];
-  const d1=ord.filter(s=>dia(s)===dia(primeiro));
-  // Espaçamento amigo: manhã mais próxima + tarde mais para o final do dia.
-  const m1=d1.find(manha),t1=[...d1].reverse().find(tarde);
-  if(m1&&t1)return [m1,t1];
-  // Dois dias: o horário restante do 1º dia + 1 do 2º dia, do outro período ("hoje às 14h ou amanhã às 10h"). Sempre 2
-  // opções (pedido da equipe, 07/12/2026); de 04/11 até então eram 3 (o restante do 1º dia + manhã e fim de tarde do 2º).
-  const d2=ord.filter(s=>dia(s)!==dia(primeiro));
-  const outroDia=d2[0]?dia(d2[0]):undefined;
-  const seg=d2.filter(s=>dia(s)===outroDia);
-  const m2=seg.find(manha),t2=[...seg].reverse().find(tarde);
-  const segundo=manha(primeiro)?t2??m2:m2??t2;
-  return segundo?[primeiro,segundo]:ord.slice(0,2);
+export const QUANTIDADE_OPCOES_ANA=3;
+/** Os `quantidade` primeiros horários em ordem cronológica (data e hora). */
+export function horariosMaisProximosAna(slots:string[],quantidade=QUANTIDADE_OPCOES_ANA) {
+  return [...new Set(slots)].filter(s=>Number.isFinite(Date.parse(s))).sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(0,quantidade);
 }
 /** Primeira linha da lista quando o cliente pergunta por horário mais próximo (a agenda foi relida neste turno). */
 export const TEXTO_HORARIOS_MAIS_PROXIMOS_ANA='Estes são os horários livres mais próximos na agenda:';
@@ -192,14 +208,81 @@ export function pedidoHorarioMaisProximoAna(texto:string) {
   const verbo='(?:tem|teria|tera|existe|ha|haveria|consegue|conseguiria|rola|sobrou|sobra|abriu)',quando='(?:ainda hoje|hoje|ess[ae] semana|est[ae] semana|ness[ae] semana|nest[ae] semana)';
   return deAgenda&&!/\bnao\b/.test(t)&&(new RegExp(`\\b${verbo}\\b.{0,40}\\b${quando}\\b`).test(t)||new RegExp(`\\b${quando}\\b.{0,15}\\b${verbo}\\b`).test(t));
 }
+const textoPedido=(texto:string)=>fold(texto).replace(/[!?.,;:]+/g,' ').replace(/\b(?:bom dia|boa tarde|boa noite|ola|oi|por favor|pf|pfv|desculpa|desculpe)\b/g,' ').replace(/\s+/g,' ').trim();
+/** O texto fala de horário de consulta (e não do horário de funcionamento do escritório). */
+const FALA_DE_HORARIO=/\b(?:hora|horas|horario|horarios|opcao|opcoes|datas?|lista|agenda|vagas?|disponibilidade)\b/;
+const FALA_DE_AGENDA=/\b(?:consultas?|hora|horas|horario|horarios|agendar|agendamento|agenda|marcar|marcacao|atendimento|atender|reuniao|vagas?|opcao|opcoes|datas?|disponibilidade|encaix\w*)\b/;
+const FUNCIONAMENTO=/\bhorarios? de (?:funcionamento|atendimento|expediente|trabalho)\b|\bque horas? (?:voces |o escritorio )?(?:abre|abrem|fecha|fecham|funciona)\b|\bfunciona(?:m)? ate que horas?\b/;
+/** Outra coisa a reenviar (documento, link, contrato...): não é pedido de horários. */
+const OUTRO_OBJETO=/\b(?:document\w*|arquivo\w*|fotos?|comprovante\w*|contrato\w*|pdf|rg|cpf|cnh|audios?|videos?|link|links|procuracao|prints?|imagem|imagens|e ?mail|endereco|boleto\w*|pix|processo|peticao|senha|codigo)\b/;
+/** "Vou mandar de novo", "eu envio": é o cliente quem vai mandar algo, não um pedido. */
+const PRIMEIRA_PESSOA=/\b(?:vou|irei|vamos|eu|ja)\s+(?:te\s+|lhe\s+|vos\s+|lhes\s+)?(?:re ?envi|repet|mand|envi|pass|mostr|escrev|coloc)\w*/;
+const VERBO_REENVIO=/\b(?:re ?envi(?:a|e|ar|ando)|repet(?:e|ir|ia)|repita|mand(?:a|e|ar)|envi(?:a|e|ar)|pass(?:a|e|ar)|mostr(?:a|e|ar)|escrev(?:e|er)|coloc(?:a|ar)|informa|informe|informar)\b/;
+const DE_NOVO=/\b(?:de novo|denovo|novamente|outra vez|mais uma vez)\b/;
+/** Não viu ou não recebeu: "não apareceu", "não recebi", "não consegui visualizar", "veio em branco". */
+const NAO_VIU=[
+  /\bnao\s+(?:me\s+)?(?:apareceu|apareceram|aparece|aparecem|chegou|chegaram|chega|veio|vieram|carregou|carregaram|carrega|abriu|abre|mostrou|mostra)\b/,
+  /\bnao\s+(?:recebi|vi|vejo|estou vendo|to vendo|achei|encontrei|encontro)\b/,
+  /\bnao\s+(?:consegui|consigo|deu pra|da pra|tem como)\s+(?:ver|visualizar|abrir|ler|enxergar|clicar|selecionar)\b/,
+  /\b(?:veio|chegou|apareceu|ficou|esta|ta)\s+(?:em branco|vazi[ao]|cortad[ao]|bugad[ao])\b|\bmensagem\s+(?:em branco|vazia|cortada)\b/,
+];
+/** Pergunta pelos horários: "quais são os horários?", "qual horário tem disponível?", "tem horário?". */
+const PERGUNTA_HORARIOS=[
+  /\b(?:quais|qual|que)\s+(?:(?:sao|seriam|eram|seria|e|os|as|o|a|mesmo|entao|voces tem|vcs tem|tem)\s+)*(?:horarios?|opcoes|opcao|datas|dias e horarios|horas)\b/,
+  /\b(?:tem|teria|ha|existe|possui|voces tem|vcs tem)\s+(?:algum\s+|alguma\s+|um\s+|uma\s+)?(?:horarios?|vagas?|disponibilidade)\b/,
+  /\bhorarios?\s+(?:disponive(?:l|is)|livres?|vagos?)\b/,
+];
+/**
+ * Pedido de reenvio ou da lista de horários (11/12/2026, pedido da Dra. Carolina): "Não apareceu a hora", "Não recebi os
+ * horários", "Quais são os horários?", "Pode mandar novamente?", "Não consegui visualizar", "Qual horário tem
+ * disponível?". O servidor relê a agenda do ProJuris e manda os horários na própria resposta, em texto simples; a Anne
+ * nunca responde só "vou enviar novamente" nem pergunta qual dos horários anteriores fica melhor.
+ * Frase que cita horário, hora, opções ou agenda vale sempre; frase genérica ("não apareceu", "pode mandar novamente?",
+ * "não consegui visualizar") só quando a última mensagem do escritório oferecia horários (`ofertaAnterior`). Documento,
+ * link ou contrato a reenviar, horário citado ("tem às 16h?"), recusa e horário de funcionamento do escritório ficam de
+ * fora.
+ */
+export function pedidoReenvioHorariosAna(texto:string,ctx:{ofertaAnterior?:boolean}={}) {
+  const t=textoPedido(texto);
+  if(!t||pedidoHorarioEspecifico(texto)||recusaOpcoesAna(texto)||FUNCIONAMENTO.test(t)||OUTRO_OBJETO.test(t))return false;
+  const objeto=FALA_DE_HORARIO.test(t);
+  const naoViu=NAO_VIU.some(p=>p.test(t));
+  const reenvio=VERBO_REENVIO.test(t)&&(DE_NOVO.test(t)||objeto)&&!PRIMEIRA_PESSOA.test(t);
+  if((naoViu||reenvio)&&(objeto||ctx.ofertaAnterior))return true;
+  if(/\bnao\b/.test(t))return false;
+  return PERGUNTA_HORARIOS.some(p=>p.test(t));
+}
+/**
+ * Pedido de atendimento imediato (11/12/2026): "Pode ser agora", "Quero agora", "Qualquer horário serve", "estou livre
+ * agora", "o primeiro horário que tiver". O servidor relê a agenda e oferece o horário livre mais próximo (respeitando a
+ * antecedência mínima e as regras da agenda); a Anne nunca diz que não há horário sem ler a agenda. Vale numa conversa
+ * de agendamento (`ofertaAnterior`) ou quando a frase fala de consulta ou horário. "Agora não posso", "agora estou no
+ * trabalho", "agora sim" e "qualquer dúvida" não são pedido.
+ */
+export function pedidoAtendimentoImediatoAna(texto:string,ctx:{ofertaAnterior?:boolean}={}) {
+  const t=textoPedido(texto);
+  if(!t||pedidoHorarioEspecifico(texto)||/\bnao\b/.test(t)||OUTRO_OBJETO.test(t))return false;
+  if(!ctx.ofertaAnterior&&!FALA_DE_AGENDA.test(t))return false;
+  if(/^(?:(?:pode ser|pode|quero|queria|prefiro|seria|ok|sim|entao|consulta|a consulta)\s+)*(?:agora|ja|agora mesmo|agorinha|imediatamente)(?:\s+(?:mesmo|pode|da|serve|seria possivel|tem como|consegue|e possivel))*$/.test(t))return true;
+  if(/\b(?:pode ser|quero|queria|gostaria|prefiro|seria|consigo|posso|da pra|tem como|serve|estou disponivel|to disponivel|estou livre|to livre|tenho tempo|disponivel)\b.{0,25}\b(?:agora|agorinha|imediatamente|neste momento|nesse momento)\b/.test(t))return true;
+  if(/\b(?:agora|neste momento|nesse momento)\b.{0,15}\b(?:estou|to|fico)\s+(?:disponivel|livre)\b/.test(t))return true;
+  if(/\bqualquer\s+(?:um|uma|horario|hora|dia|data|opcao|momento)\b/.test(t)&&!/\bqualquer\s+(?:duvida|coisa|problema|pergunta)\b/.test(t))return true;
+  if(/\b(?:o que|oque|o horario que|o dia que)\s+(?:tiver|houver|for possivel|der)\b|\bo primeiro (?:horario |dia )?(?:que (?:tiver|houver|der|vagar)|disponivel|livre)\b/.test(t))return true;
+  return false;
+}
+/** Pedido que exige reler a agenda e mandar os horários agora (reenvio, lista ou atendimento imediato). */
+export function pedidoHorariosAgoraAna(texto:string,ctx:{ofertaAnterior?:boolean}={}):'reenvio'|'imediato'|undefined {
+  return pedidoReenvioHorariosAna(texto,ctx)?'reenvio':pedidoAtendimentoImediatoAna(texto,ctx)?'imediato':undefined;
+}
 /** Recusa que fala do dia ("quero outro dia", "outra data", "esses dias não dão"): os dias já oferecidos saem da oferta. */
 export function pedidoOutroDiaAna(texto:string) {
   return /\boutr[oa]s? (?:dia|data)s?\b|\bdias? diferentes?\b|\bdata diferente\b|\b(?:nenhum|nenhuma) (?:desses|destes|dessas|destas) (?:dias|datas)\b|\b(?:esses|estes|essas|estas) (?:dias|datas) (?:nao|n)\b/.test(fold(texto).replace(/\s+/g,' '));
 }
 /**
  * Trava da ordem (10/12/2026): a oferta nunca pula dia. O 1º horário oferecido é o primeiro livre e os dias oferecidos
- * são os primeiros dias com horário livre, em ordem (hoje, amanhã, próximo dia com horário...). Dentro do dia vale a
- * regra dos 2 horários (`parManhaTardeAna`). `disponiveis`: os horários aptos depois dos filtros do pedido.
+ * são os primeiros dias com horário livre, em ordem (hoje, amanhã, próximo dia com horário...). Desde 11/12/2026 a
+ * oferta é exatamente o começo da lista (`horariosMaisProximosAna`), que sempre passa nesta trava; ela continua nos
+ * testes. `disponiveis`: os horários aptos depois dos filtros do pedido.
  */
 export function ofertaSemPularDiaAna(oferta:string[],disponiveis:string[]) {
   const ord=[...disponiveis].sort((a,b)=>Date.parse(a)-Date.parse(b));
@@ -219,6 +302,7 @@ export function ofertaSemPularDiaAna(oferta:string[],disponiveis:string[]) {
  * tira só os horários já oferecidos; os dias deles só saem quando o cliente pede outro dia (`pedidoOutroDiaAna`). Antes,
  * qualquer oferta depois da primeira tirava todos os dias já oferecidos e a Anne pulava hoje, amanhã e a sexta livres.
  * Pedido de horário mais próximo nunca tira nada nem lê "mais cedo" como manhã.
+ * A oferta são os `QUANTIDADE_OPCOES_ANA` primeiros horários dessa lista (11/12/2026), sem escolher manhã e tarde.
  */
 export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false,diasUteis=15) {
   // `gerarHorarios` começa no dia seguinte ao que recebe: a véspera faz a lista começar hoje.
@@ -239,14 +323,13 @@ export function selecionarOpcoesAna(busy:{start:string;end:string}[],now:Date,ti
   const diasOferecidos=new Set(anteriores.map(dataAgenda));
   const outroDia=evitar&&pedidoOutroDiaAna(texto)?pedidos.filter(s=>!diasOferecidos.has(dataAgenda(s))):[];
   const disponiveis=outroDia.length?outroDia:pedidos;
-  // Regra dos 2 horários (1 manhã + 1 tarde, ou o restante do 1º dia + 1 do dia seguinte), conferida pela trava da ordem.
-  const par=parManhaTardeAna(disponiveis);
-  return {slots:ofertaSemPularDiaAna(par,disponiveis)?par:disponiveis.slice(0,2),semPeriodo};
+  // Os primeiros horários livres, em ordem (11/12/2026): nenhuma distribuição entre manhã, tarde ou dias.
+  return {slots:horariosMaisProximosAna(disponiveis),semPeriodo};
 }
 /**
- * Mesma seleção, ampliando a janela (15, 30 e 45 dias úteis) até achar as 2 opções que a Anne sempre oferece
- * (pedido da equipe, 07/12/2026). Os ocupados precisam cobrir a maior janela (`janelaLeituraAgendaAna`).
- * `diasUteis` diz em qual janela a oferta foi encontrada. Só um horário livre em 45 dias úteis: esse um.
+ * Mesma seleção, ampliando a janela (15, 30 e 45 dias úteis) até achar pelo menos 2 opções (pedido da equipe,
+ * 07/12/2026). Os ocupados precisam cobrir a maior janela (`janelaLeituraAgendaAna`). `diasUteis` diz em qual janela a
+ * oferta foi encontrada. Só um horário livre em 45 dias úteis: esse um.
  */
 export function selecionarOpcoesAmpliadasAna(busy:{start:string;end:string}[],now:Date,tipo:TipoCliente,texto='',anteriores:string[]=[],evitarRepeticao=false) {
   let melhor={slots:[] as string[],semPeriodo:false,diasUteis:JANELAS_OFERTA_UTEIS[0] as number};

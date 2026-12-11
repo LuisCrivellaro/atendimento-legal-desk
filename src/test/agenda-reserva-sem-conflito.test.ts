@@ -175,6 +175,13 @@ describe('reserva provisória com o ProJuris fora', () => {
     const { p } = portas();
     await expect(reservarAgenda(banco({ [ID_COPIA_AGENDA]: copia }).db, 'conta', 'conversa-a', INICIO, AGORA, CLIENTE, p)).rejects.toThrow('Esse horário acabou de ficar ocupado.');
   });
+  it('sem provisória (Anne e secretaria, 11/12/2026): ProJuris fora, nada de reserva sem o ProJuris; o erro segue e o Meet é apagado', async () => {
+    const { db, linhas } = banco();
+    const { p, apagados } = portas({ semProvisoria: true });
+    await expect(reservarAgenda(db, 'conta', 'conversa-a', INICIO, AGORA, CLIENTE, p)).rejects.toThrow('ProJuris fora do ar.');
+    expect(apagados).toEqual(['meet-1']);
+    expect(lerProvisorias(linhas.get(ID_RESERVAS_PROVISORIAS))).toEqual([]);
+  });
   it('Google sem resposta: não vale como provisória e o erro do ProJuris segue para quem chamou', async () => {
     const { p, apagados } = portas({ eventosGoogle: async () => null });
     await expect(reservarAgenda(banco().db, 'conta', 'conversa-a', INICIO, AGORA, CLIENTE, p)).rejects.toThrow('ProJuris fora do ar.');

@@ -103,6 +103,10 @@ export async function executarCenario(c: Cenario, modo: ModoExecucao): Promise<R
       atual = p;
       if (p.avancarMin) { relogio.avancarMin(p.avancarMin); transcricao.push({ conversa: '-', de: 'sistema', texto: `(relógio: ${relogio.agora().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })})` }); }
       if (p.sistema === 'confirmacao40') sims[p.conversa ?? 'A']!.rotinaConfirmacao40(new Date());
+      if (p.agendaFalhando !== undefined) {
+        for (const s of Object.values(sims)) s.agendaFalhando = p.agendaFalhando;
+        transcricao.push({ conversa: '-', de: 'sistema', texto: p.agendaFalhando ? '(agenda do ProJuris sem resposta)' : '(agenda do ProJuris de volta)' });
+      }
       if (p.instrucao) {
         // A equipe ativa uma instrução operacional no meio da conversa: vale para todas as conversas do cenário.
         const sim = sims[p.conversa ?? 'A']!;

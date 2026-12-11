@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { primeiraMensagemAna, nomePrimeiroContatoAna, PEDIDO_NOME_AGENDA_ANA, resumoTransbordoAna } from '@/lib/atendimento/ana-rules';
-import { escolherHorarioAna, parManhaTardeAna, selecionarOpcoesAna, partesAgenda } from '@/lib/atendimento/ana-scheduling';
+import { escolherHorarioAna, horariosMaisProximosAna, selecionarOpcoesAna, partesAgenda } from '@/lib/atendimento/ana-scheduling';
 import { mensagemLembreteAna, respostaLembreteAna, lembreteAtivo } from '@/lib/atendimento/lembrete-consulta';
 
 const manha='2026-11-05T13:00:00.000Z'; // qui 10h SP
@@ -10,25 +10,24 @@ describe('prompt da Ana de 04/11/2026', () => {
   it('saudação inicial exata com 1 horário de manhã e 1 à tarde', () => {
     expect(primeiraMensagemAna([manha,tarde]).replace(/Temos horários [^\n]+/,'Temos horários X')).toBe('Olá!\n\nSeja bem vindo 😊\nÀ Equipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários X\n\nO que fica melhor para você?');
   });
-  it('apresenta só 2 opções: manhã e tarde mais próximas', () => {
-    const now=new Date('2026-11-04T09:00:00Z'); // qua 9h SP
+  // 11/12/2026: os 3 horários livres mais próximos, em ordem (antes 2: manhã e tarde mais próximas).
+  it('apresenta os 3 horários livres mais próximos, em ordem', () => {
+    const now=new Date('2026-11-04T09:00:00Z'); // qua 6h SP: primeiro horário às 9h (3 h de antecedência)
     const slots=selecionarOpcoesAna([],now,'novo').slots;
-    expect(slots).toHaveLength(2);
-    expect(Number(partesAgenda(slots[0]!)['hour'])).toBeLessThan(12);
-    expect(Number(partesAgenda(slots[1]!)['hour'])).toBeGreaterThanOrEqual(13);
+    expect(slots).toEqual(['2026-11-04T12:00:00.000Z','2026-11-04T12:30:00.000Z','2026-11-04T13:00:00.000Z']);
   });
-  it('cliente cadastrado na sexta recebe 2 horários à tarde', () => {
+  it('cliente cadastrado na sexta recebe os 3 primeiros horários da tarde', () => {
     const slots=selecionarOpcoesAna([],new Date('2026-11-04T12:00:00Z'),'cadastrado').slots;
-    expect(slots).toHaveLength(2);
+    expect(slots).toHaveLength(3);
     expect(slots.every(s=>partesAgenda(s)['weekday']==='Fri'&&Number(partesAgenda(s)['hour'])>=13)).toBe(true);
   });
   // Desde 10/12/2026 a sexta conta como qualquer dia para cliente novo (pedido da Dra. Carolina); fim de semana, nunca.
   it('novo cliente recebe a sexta livre e nunca sábado ou domingo', () => {
-    const slots=selecionarOpcoesAna([],new Date('2026-11-06T09:00:00Z'),'novo').slots; // sexta 6h SP: sexta 9h e 17h30
-    expect(slots.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Fri']);
-    // Sexta 9h SP: o restante da sexta (só tarde) e a manhã do próximo dia útil, a segunda (regra de 07/12).
+    const slots=selecionarOpcoesAna([],new Date('2026-11-06T09:00:00Z'),'novo').slots; // sexta 6h SP: sexta 9h, 9h30 e 10h
+    expect(slots.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Fri','Fri']);
+    // Sexta 9h SP: o restante da sexta, em ordem (11/12/2026; antes o restante da sexta + a segunda).
     const tarde=selecionarOpcoesAna([],new Date('2026-11-06T12:00:00Z'),'novo').slots;
-    expect(tarde.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Mon']);
+    expect(tarde.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Fri','Fri']);
     const sabado=selecionarOpcoesAna([],new Date('2026-11-07T12:00:00Z'),'novo').slots;
     expect(sabado.every(s=>!['Sat','Sun'].includes(String(partesAgenda(s)['weekday'])))).toBe(true);
   });
@@ -37,7 +36,7 @@ describe('prompt da Ana de 04/11/2026', () => {
     expect(escolherHorarioAna([manha,tarde],'à tarde')).toBe(tarde);
     expect(escolherHorarioAna([manha,tarde],'14h30')).toBe(tarde);
   });
-  it('par sem manhã usa os 2 primeiros', () => expect(parManhaTardeAna([tarde,'2026-11-05T18:00:00.000Z'])).toEqual([tarde,'2026-11-05T18:00:00.000Z']));
+  it('só dois horários livres: os dois, em ordem', () => expect(horariosMaisProximosAna(['2026-11-05T18:00:00.000Z',tarde])).toEqual([tarde,'2026-11-05T18:00:00.000Z']));
   it('nome completo só é lido depois do pedido de nome, e "tarde" não vira nome', () => {
     expect(nomePrimeiroContatoAna('Maria da Silva',PEDIDO_NOME_AGENDA_ANA)).toBe('Maria da Silva');
     expect(nomePrimeiroContatoAna('à tarde',primeiraMensagemAna([manha,tarde]))).toBe('');

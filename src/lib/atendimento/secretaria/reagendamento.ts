@@ -1,5 +1,6 @@
 import { formatarHorarioCliente } from '../../atendimento';
-import { escolherHorarioAna, linhaHorarioAna, listaHorariosAna, pedidoHorarioEspecifico, pedidoHumano } from '../ana-scheduling';
+import { escolherHorarioAna, linhaHorarioAna, listaHorariosAna, pedidoHorarioEspecifico, pedidoHorariosAgoraAna, pedidoHumano } from '../ana-scheduling';
+import { perguntaOpcoesAbertasAna, TEXTO_ENCAMINHAMENTO_AGENDA_ANA } from '../ana-rules';
 import { textoAgendamentoConfirmado, textoReagendamentoHoje } from '../biblioteca/selecao';
 import type { BibliotecaSalva } from '../biblioteca/renderizar';
 
@@ -83,6 +84,11 @@ export function listaOpcoes(opcoes: string[]) {
   return listaHorariosAna(opcoes);
 }
 
+/** Pergunta com as opções escritas de novo (11/12/2026); sem opções, a frase aprovada de antes. */
+function repetirOpcoes(opcoes: string[]) {
+  return opcoes.length ? perguntaOpcoesAbertasAna(opcoes) : FRASES_APROVADAS.repetir;
+}
+
 export function iniciarReagendamento(consulta: { inicio: string; eventoId: string; nome?: string | undefined; origem?: EstadoReagendamento['origem'] }): { estado: EstadoReagendamento; acoes: AcaoReagendamento[] } {
   return {
     estado: { etapa: 'consultar_agenda', consultaAtual: consulta.inicio, eventoId: consulta.eventoId, opcoes: [], consultasAgenda: 0, naoReconhecidas: 0, ...(consulta.nome ? { nome: consulta.nome } : {}), ...(consulta.origem ? { origem: consulta.origem } : {}) },
@@ -143,11 +149,18 @@ export function passoReagendamento(estado: EstadoReagendamento, evento: EventoRe
   if (pedidoHumano(evento.texto)) return encaminhar(estado, 'cliente pediu atendimento da equipe');
   if (MANTER.test(t)) return { estado: { ...estado, etapa: 'concluido' }, acoes: [{ tipo: 'concluir', texto: FRASES_APROVADAS.mantida(estado.consultaAtual), mantida: true }] };
   const executar = (para: string) => ({ estado: { ...estado, etapa: 'executando' as const, escolhido: para, naoReconhecidas: 0 }, acoes: [{ tipo: 'executar' as const, de: { eventoId: estado.eventoId, inicio: estado.consultaAtual }, para }] });
+  // Pedido de reenvio, da lista ou de horário imediato ("não apareceu a hora", "quais são os horários?", "pode ser
+  // agora"), 11/12/2026: a agenda é consultada de novo e as opções saem lidas agora. Passou do limite de consultas, a
+  // conversa vai para a equipe com o texto aprovado (nunca promessa de reenviar).
+  if (!escolherHorarioAna(estado.opcoes, evento.texto) && pedidoHorariosAgoraAna(evento.texto, { ofertaAnterior: true })) {
+    if (estado.consultasAgenda >= MAX_CONSULTAS_AGENDA) return encaminhar(estado, 'pedido de horários depois do limite de consultas da agenda', TEXTO_ENCAMINHAMENTO_AGENDA_ANA);
+    return { estado: { ...estado, etapa: 'consultar_agenda', escolhido: undefined, naoReconhecidas: 0 }, acoes: [{ tipo: 'consultar_agenda', evitar: [estado.consultaAtual] }] };
+  }
   if (estado.etapa === 'aguardando_confirmacao') {
     if (SIM.test(t) && estado.escolhido) return executar(estado.escolhido);
     const outra = escolherHorarioAna(estado.opcoes, evento.texto);
     if (outra) return executar(outra);
-    if (NAO.test(t) && estado.opcoes.length) return { estado: { ...estado, etapa: 'aguardando_escolha', escolhido: undefined, naoReconhecidas: 0 }, acoes: [{ tipo: 'enviar', texto: FRASES_APROVADAS.repetir }] };
+    if (NAO.test(t) && estado.opcoes.length) return { estado: { ...estado, etapa: 'aguardando_escolha', escolhido: undefined, naoReconhecidas: 0 }, acoes: [{ tipo: 'enviar', texto: repetirOpcoes(estado.opcoes) }] };
     return encaminhar(estado, 'aceite não reconhecido');
   }
   // Aguardando escolha: escolha clara de uma opção oferecida autoriza a remarcação (a reserva revalida a agenda).
@@ -156,5 +169,5 @@ export function passoReagendamento(estado: EstadoReagendamento, evento: EventoRe
   const especifico = pedidoHorarioEspecifico(evento.texto, evento.agora);
   if (especifico && Date.parse(especifico) > evento.agora.getTime()) return { estado, acoes: [{ tipo: 'consultar_horario', horario: especifico }] };
   if (estado.naoReconhecidas >= 1) return encaminhar(estado, 'escolha não reconhecida duas vezes');
-  return { estado: { ...estado, naoReconhecidas: estado.naoReconhecidas + 1 }, acoes: [{ tipo: 'enviar', texto: FRASES_APROVADAS.repetir }] };
+  return { estado: { ...estado, naoReconhecidas: estado.naoReconhecidas + 1 }, acoes: [{ tipo: 'enviar', texto: repetirOpcoes(estado.opcoes) }] };
 }

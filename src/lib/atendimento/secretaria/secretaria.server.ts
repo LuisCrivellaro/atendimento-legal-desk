@@ -99,7 +99,7 @@ export function portasSupabase(db: Db, ownerId: string, conversaId: string): Por
         if (!c) throw new Error('Conversa indisponível.');
         const [{ remarcarAgenda }, { revalidarInstrucoes }] = await Promise.all([import('../projuris-agenda.server'), import('../instrucoes-operacionais.server')]);
         // Reserva o novo antes de concluir o anterior, confirma por leitura e desfaz se a conclusão falhar.
-        return remarcarAgenda(db, ownerId, conversaId, atual, novo, true, new Date(), clienteAgenda(c), { revalidar: revalidarInstrucoes(db, ownerId, clienteAgenda(c).tipo) });
+        return remarcarAgenda(db, ownerId, conversaId, atual, novo, true, new Date(), clienteAgenda(c), { revalidar: revalidarInstrucoes(db, ownerId, clienteAgenda(c).tipo), semProvisoria: true });
       },
     },
     auditar: async (acao, resumo, status) => {

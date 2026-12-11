@@ -43,9 +43,10 @@ describe('Lista de horários do fluxo oficial (03/11/2026)', () => {
 });
 
 describe('Prioridade cronológica da primeira oferta',()=>{
- it('oferece 2 horários: a tarde mais próxima e a manhã mais próxima, ignorando bloqueio',()=>{
+ // 11/12/2026: os 3 horários livres mais próximos, em ordem (antes 2: a tarde mais próxima e a manhã seguinte).
+ it('oferece os 3 horários livres mais próximos, pulando o ocupado',()=>{
  const now=new Date('2026-11-03T14:55:00Z');
  const x=selecionarOpcoesAna([{start:'2026-11-03T18:00:00Z',end:'2026-11-03T18:30:00Z'}],now,'novo');
- expect(x.slots.map(s=>new Date(s).toISOString()).slice(0,2)).toEqual(['2026-11-03T18:30:00.000Z','2026-11-04T12:00:00.000Z']);expect(x.slots).toHaveLength(2);
+ expect(x.slots.map(s=>new Date(s).toISOString())).toEqual(['2026-11-03T18:30:00.000Z','2026-11-03T19:00:00.000Z','2026-11-03T19:30:00.000Z']);
  });
 });

@@ -65,12 +65,12 @@ function setup(o: { agora?: Date; canal?: 'ultramsg' | 'telegram'; rel?: unknown
   };
 }
 
-/** Mensagem institucional com 2 horários reais lidos antes do envio; sem modelo, sem frase proibida. */
-function conferirInstitucional(h: ReturnType<typeof setup>, agora = SEG_10H) {
+/** Mensagem institucional com os 3 horários reais mais próximos (11/12/2026; antes 2) lidos antes do envio; sem modelo, sem frase proibida. */
+function conferirInstitucional(h: ReturnType<typeof setup>, agora = SEG_10H, quantidade = 3) {
   expect(mocks.enviar).toHaveBeenCalledTimes(1);
   expect(mocks.gerar).not.toHaveBeenCalled();
   const oferecidos = h.saved.agenteAna?.horariosTeste ?? [];
-  expect(oferecidos).toHaveLength(2);
+  expect(oferecidos).toHaveLength(quantidade);
   expect(h.saved.agenteAna?.agendaReal).toBe(true);
   const texto = h.enviados()[0] ?? '';
   expect(texto).toBe(primeiraMensagemAna(oferecidos, agora));
@@ -94,7 +94,7 @@ describe('mensagem institucional no formato pedido', () => {
       { start: '2026-12-10T19:00:00.000Z', end: '2027-07-01T00:00:00.000Z' },
     ]);
     await h.message('Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.');
-    const { texto } = conferirInstitucional(h, agora);
+    const { texto } = conferirInstitucional(h, agora, 2);
     // O texto aprovado em 04/11/2026 tem um espaço invisível depois de "Equipe CS Advocacia"; fora isso, é idêntico.
     // 10/12/2026: "Seja bem vindo 😊" e "À Equipe CS Advocacia" (pedido da equipe).
     expect(texto.replace(/ +\n/g, '\n')).toBe('Olá!\n\nSeja bem vindo 😊\nÀ Equipe CS Advocacia\nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários amanhã (quarta-feira, 09/12) às 14h30 ou quinta-feira (10/12) às 15h30.\n\nO que fica melhor para você?');

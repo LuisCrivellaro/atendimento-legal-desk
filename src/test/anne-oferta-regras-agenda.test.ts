@@ -103,14 +103,14 @@ describe('janela ampliada da oferta', () => {
     expect(r.diasUteis).toBe(30);
     expect(r.slots.every(s => s >= sp('2027-01-11', '00:00'))).toBe(true);
   });
-  it('sempre 2 opções: um horário só em 15 dias úteis amplia a janela até achar o segundo', () => {
+  it('um horário só em 15 dias úteis amplia a janela até achar o segundo (e oferece os 3 mais próximos dela)', () => {
     const livre = sp('2026-12-09', '10:00');
     const busy = [
       { start: agora.toISOString(), end: livre },
       { start: new Date(Date.parse(livre) + 1800000).toISOString(), end: sp('2027-01-11', '00:00') },
     ];
     const r = selecionarOpcoesAmpliadasAna(busy, agora, 'novo');
-    expect(r.slots).toHaveLength(2);
+    expect(r.slots).toHaveLength(3);
     expect(r.diasUteis).toBe(30);
     expect(r.slots[0]).toBe(livre);
   });
@@ -230,33 +230,19 @@ describe('ocupadosAgenda: nova rodada, prazo e cópia', () => {
     expect(PRAZO_LEITURA_AGENDA_MS).toBeGreaterThan(TEMPO_RESPOSTA_AGENDA_MS);
   });
 
-  it('agenda de reserva da Anne: sem leitura nem cópia recente, cópia antiga + Google; só com a porta ligada', async () => {
+  it('leitura só ao vivo (Anne, secretaria e vendedor, 11/12/2026): falhou, null mesmo com cópia de 5 min ou de 3 h; sem o Google', async () => {
     vi.useFakeTimers(); vi.setSystemTime(SEG_10H);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.chamar.mockImplementation(async (op: string) => { if (op === 'tarefa.compromissoConsulta') throw Object.assign(new Error('401'), { tipo: 'autenticacao' }); return resposta([]); });
-    const tresHoras = atualizarCopiaAgenda(undefined, { compromissos: leituraParaCopia(new Date(SEG_10H.getTime() - 3 * 3600000), SEG_10H.getTime() + 75 * 86400000, [{ inicioMs: H(14), fimMs: H(15) }]) });
-    const google = [{ start: new Date(H(16)).toISOString(), end: new Date(H(17)).toISOString() }];
-    const fontes: unknown[] = [];
-    const lido = await ocupadosAgenda(banco(tresHoras).db, 'dono', SEG_10H, 14, { ocupadosGoogle: async () => google, fonteReserva: f => fontes.push(f) });
-    expect(lido).toEqual([{ start: new Date(H(14)).toISOString(), end: new Date(H(15)).toISOString() }, ...google]);
-    expect(fontes).toEqual([{ copiaIdadeMin: 180, google: true }]);
-    // Telas da equipe e demais usos (sem a porta): continua null, como antes.
-    expect(await ocupadosAgenda(banco(tresHoras).db, 'dono', SEG_10H, 14, { ocupadosGoogle: async () => google })).toBeNull();
-  });
-
-  it('agenda de reserva: só o Google responde; nada responde: null e nenhuma fonte informada', async () => {
-    vi.useFakeTimers(); vi.setSystemTime(SEG_10H);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mocks.chamar.mockImplementation(async (op: string) => { if (op === 'tarefa.compromissoConsulta') throw Object.assign(new Error('401'), { tipo: 'autenticacao' }); return resposta([]); });
-    const google = [{ start: new Date(H(16)).toISOString(), end: new Date(H(17)).toISOString() }];
-    const fontes: unknown[] = [];
-    expect(await ocupadosAgenda(banco().db, 'dono', SEG_10H, 14, { ocupadosGoogle: async () => google, fonteReserva: f => fontes.push(f) })).toEqual(google);
-    expect(fontes).toEqual([{ copiaIdadeMin: null, google: true }]);
-    const velha = atualizarCopiaAgenda(undefined, { compromissos: leituraParaCopia(new Date(SEG_10H.getTime() - 8 * 86400000), SEG_10H.getTime() + 75 * 86400000, []) });
-    expect(await ocupadosAgenda(banco(velha).db, 'dono', SEG_10H, 14, { ocupadosGoogle: async () => null, fonteReserva: f => fontes.push(f) })).toBeNull();
-    expect(fontes).toHaveLength(1);
+    const periodos = [{ inicioMs: H(14), fimMs: H(15) }];
+    const cinco = atualizarCopiaAgenda(undefined, { compromissos: leituraParaCopia(new Date(SEG_10H.getTime() - 5 * 60000), SEG_10H.getTime() + 75 * 86400000, periodos), audiencias: leituraParaCopia(new Date(SEG_10H.getTime() - 5 * 60000), SEG_10H.getTime() + 75 * 86400000, []) });
+    const tresHoras = atualizarCopiaAgenda(undefined, { compromissos: leituraParaCopia(new Date(SEG_10H.getTime() - 3 * 3600000), SEG_10H.getTime() + 75 * 86400000, periodos) });
+    expect(await ocupadosAgenda(banco(cinco).db, 'dono', SEG_10H, 14, { aoVivo: true })).toBeNull();
+    expect(await ocupadosAgenda(banco(tresHoras).db, 'dono', SEG_10H, 14, { aoVivo: true })).toBeNull();
+    expect(mocks.google).not.toHaveBeenCalled();
+    expect(erro.mock.calls.some(c => String(c[0]).includes('"ao_vivo":true'))).toBe(true);
+    // Telas da equipe (sem a porta): a cópia de 5 min continua valendo, como antes.
+    expect(await ocupadosAgenda(banco(cinco).db, 'dono', SEG_10H, 14)).toEqual([{ start: new Date(H(14)).toISOString(), end: new Date(H(15)).toISOString() }]);
   });
 
   it('ProJuris fora com cópia de 5 minutos: usa a cópia; com cópia de 20 minutos: null', async () => {

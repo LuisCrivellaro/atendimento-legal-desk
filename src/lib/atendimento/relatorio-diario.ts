@@ -20,7 +20,7 @@ export function itemRelatorio(c: Conversa, dia: string): ItemRelatorio | undefin
   // Nunca o nome de perfil do WhatsApp (10/12/2026): registrado → nome do caso que não veio do perfil → número.
   const nome = (nomeInternoSemAgenda(c) || 'Sem nome').trim();
   const telefone = a?.telefone || '';
-  const ultimaCliente = [...doDia].reverse().find(m => m.de === 'cliente')?.texto.replace(/\s+/g, ' ').slice(0, 140);
+  const ultimaCliente = [...doDia].reverse().find(m => m.de === 'cliente' && !m.apagadaParaTodos)?.texto.replace(/\s+/g, ' ').slice(0, 140);
   const pendProcesso = (a?.pedidosProcesso ?? []).some(p => p.status === 'pendente');
   const motivos = [
     a?.urgente && 'urgente',

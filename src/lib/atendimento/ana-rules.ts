@@ -4,7 +4,7 @@ import { forbiddenTopics, normalized, chosenSlot, formatarHorarioCliente } from 
 import { gerarHorarios } from './schedule-rules';
 import type { TipoCliente } from './intake-rules';
 import { validarTextoEnvio } from './canal-envio';
-import { bloqueiaAgenda, pedidoHumano, escolherHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, hora, dataAgenda, partesAgenda } from './ana-scheduling';
+import { bloqueiaAgenda, pedidoHumano, escolherHorarioAna, listaHorariosAna, pedidoOutrasOpcoesAna, pedidoHorariosAgoraAna, hora, dataAgenda, partesAgenda, QUANTIDADE_OPCOES_ANA } from './ana-scheduling';
 import { semPerguntaTriagemAna } from './ana-demanda';
 import { chaveTermo, nomeApresentado, nomeDePessoa, nomeNaResposta, pedidoDeNome } from './nome-cliente';
 
@@ -136,8 +136,10 @@ export function priorizarAgendamentoAna(r:AnaResult,texto:string,emAgendamento=f
   const folded=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   if(pedidoInformacoesConsultaAna(texto))return {...r,intencao:'duvida_geral',encaminhar_humano:false,mensagem:'Claro! Nossa consulta inicial com a Dra. Carolina é online e gratuita. Posso verificar os horários disponíveis para você?',motivo_aprovacao:''};
   if(aceiteConsultaAna(texto,anterior)&&!pedidoHumano(texto))return {...r,intencao:'agendamento',encaminhar_humano:false,motivo_aprovacao:''};
-  if(pedidoOutrasOpcoesAna(texto)&&!pedidoHumano(texto))return {...r,intencao:'agendamento',encaminhar_humano:false};
-  if(bloqueiaAgenda(texto,r.intencao))return {...r,intencao:pedidoHumano(texto)?'outro':r.intencao==='agendamento'?'duvida_geral':r.intencao};
+  // Pedido de reenvio, da lista ou de horário imediato (11/12/2026): é agendamento, mesmo que o modelo leia reclamação.
+  const ofertaAnterior=horariosCitadosAna(anterior).length>0;
+  if((pedidoOutrasOpcoesAna(texto)||pedidoHorariosAgoraAna(texto,{ofertaAnterior}))&&!pedidoHumano(texto))return {...r,intencao:'agendamento',encaminhar_humano:false};
+  if(bloqueiaAgenda(texto,r.intencao,{ofertaAnterior}))return {...r,intencao:pedidoHumano(texto)?'outro':r.intencao==='agendamento'?'duvida_geral':r.intencao};
   const pedido=/\b(?:quero|gostaria|preciso|podemos|vamos)\b.{0,35}\b(?:agendar|marcar|consulta)\b|\b(?:quais|tem|outros?)\b.{0,25}\bhorarios?\b|\b(?:remarcar|cancelar|reagendar)\b/.test(folded);
   return pedido?{...r,intencao:'agendamento',encaminhar_humano:false}:r;
 }
@@ -192,17 +194,41 @@ function diaOferta(data:string,hoje:string,amanha?:string){
   return data===hoje?`hoje (${sem}, ${dm})`:data===amanha?`amanhã (${sem}, ${dm})`:`${sem} (${dm})`;
 }
 function diaSeguinte(data:string){const d=new Date(`${data}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+/** "a", "a ou b", "a, b ou c". */
+function ouLista(itens:string[]) {
+  return itens.length<=2?itens.join(' ou '):`${itens.slice(0,-1).join(', ')} ou ${itens.at(-1)}`;
+}
+/** Horários agrupados por dia, em ordem: "amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 10h30 ou às 17h". */
+function opcoesPorDia(horarios:string[],now:Date,comAmanha=true) {
+  const hoje=dataAgenda(now.toISOString()),amanha=comAmanha?diaSeguinte(hoje):undefined;
+  const grupos:{data:string;horas:string[]}[]=[];
+  for(const s of [...horarios].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(0,QUANTIDADE_OPCOES_ANA)){const data=dataAgenda(s);const g=grupos.find(x=>x.data===data);if(g)g.horas.push(s);else grupos.push({data,horas:[s]});}
+  return ouLista(grupos.map(g=>`${diaOferta(g.data,hoje,amanha)} ${ouLista(g.horas.map(horaOferta))}`));
+}
 /**
- * Opção A (Dra. Carolina, 04/11/2026): dia em linha; mesmo dia "X às 10h ou às 14h30"; dois dias "X às 15h, ou Y às 10h
- * ou às 17h". Modelo de 07/12/2026: "hoje (segunda-feira, 07/12) às 14h ou amanhã (terça-feira, 08/12) às 10h" (um
- * horário em cada dia, sem vírgula). Com um horário só: "Temos horário amanhã (terça-feira, 08/12) às 10h".
+ * Linha dos horários, até `QUANTIDADE_OPCOES_ANA`, do mais próximo para o mais distante, agrupados por dia. Exemplo da
+ * Dra. Carolina (11/12/2026): "Temos horários amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 10h30 ou
+ * às 17h". Mesmo dia: "hoje (quinta-feira, 10/12) às 15h, às 15h30 ou às 16h". Com um horário só: "Temos horário amanhã
+ * (terça-feira, 08/12) às 10h". Até 10/12/2026 os dias se separavam por ", ou ".
  */
 export function linhaDoisHorariosAna(horarios:string[],now=new Date()) {
-  const hoje=dataAgenda(now.toISOString()),amanha=diaSeguinte(hoje);
-  const grupos:{data:string;horas:string[]}[]=[];
-  for(const s of horarios.slice(0,3)){const data=dataAgenda(s);const g=grupos.find(x=>x.data===data);if(g)g.horas.push(s);else grupos.push({data,horas:[s]});}
-  const sep=grupos.length===2&&grupos.every(g=>g.horas.length===1)?' ou ':', ou ';
-  return `Temos ${horarios.length===1?'horário':'horários'} ${grupos.map(g=>`${diaOferta(g.data,hoje,amanha)} ${g.horas.map(horaOferta).join(' ou ')}`).join(sep)}`;
+  return `Temos ${horarios.length===1?'horário':'horários'} ${opcoesPorDia(horarios,now)}`;
+}
+/**
+ * Pergunta com as opções em aberto escritas na própria mensagem (11/12/2026): "Qual horário fica melhor para você:
+ * amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 10h30?". Substitui "Qual dos horários enviados fica
+ * melhor para você?" e "Qual das opções já apresentadas…", que dependiam de o cliente ter visto a mensagem anterior.
+ */
+export function perguntaOpcoesAbertasAna(horarios:string[],now=new Date()) {
+  return horarios.length===1?`O horário livre é ${opcoesPorDia(horarios,now)}. ${PERGUNTA_HORARIO_UNICO_ANA}`:`Qual horário fica melhor para você: ${opcoesPorDia(horarios,now)}?`;
+}
+/**
+ * Resposta ao pedido de horários (11/12/2026): reenvio ("não apareceu a hora", "pode mandar novamente?"), lista ("quais
+ * são os horários?") ou atendimento imediato ("pode ser agora", "qualquer horário serve"). Os horários são os lidos agora
+ * no ProJuris, em texto simples na própria mensagem (o UltraMsg não tem lista interativa; o texto é o que o cliente vê).
+ */
+export function respostaPedidoHorariosAna(horarios:string[],now=new Date()) {
+  return `Claro! 😊 ${ofertaHorariosAna(horarios,now)}`;
 }
 /** Pergunta depois dos horários: "O que fica melhor para você?" (com um horário só, "Esse horário fica bom para você?"). */
 export const PERGUNTA_HORARIO_UNICO_ANA = 'Esse horário fica bom para você?';

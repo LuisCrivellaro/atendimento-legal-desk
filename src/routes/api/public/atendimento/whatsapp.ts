@@ -18,6 +18,7 @@ import { analisavel } from '@/lib/atendimento/arquivos-drive';
 import { nomeDeExibicao } from '@/lib/nome-arquivo';
 import { AUTOR_CELULAR, TEXTO_ANEXO_CELULAR, tipoAudioWhatsApp } from '@/lib/atendimento/audio';
 import { emColeta } from '@/lib/atendimento/coleta';
+import { exclusaoNoEvento } from '@/lib/atendimento/exclusao-whatsapp';
 import { analiseDepoisDaResposta, medidorEtapas, protegerTurno, turnoNoModoAnterior } from '@/lib/atendimento/turno-tempo';
 
 function seguroIgual(a: string, b: string) {
@@ -140,6 +141,20 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
   return Response.json({ ok: true, pausada: true, audio: guardado ? 'guardado' : 'nao_guardado' });
 }
 
+/**
+ * Exclusão "para todos" avisada pelo webhook (11/12/2026, `exclusao-whatsapp.ts`). O UltraMsg não documenta esse
+ * evento: quando chega uma mensagem com o tipo `revoked`, ela marca a mensagem já gravada com o mesmo id. Nunca grava
+ * mensagem nova (antes, um `revoked` desconhecido virava um "documento" vazio do cliente) e nunca pausa a Anne.
+ */
+async function registrarExclusao(admin: Admin, lidos: { ok: true; c: { conversa_id: string | null } | undefined } | { ok: false }, data: { id: string; fromMe?: boolean | undefined; timestamp?: string | number | undefined }) {
+  if (!lidos.ok) return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });
+  if (!lidos.c?.conversa_id) return Response.json({ ok: true, ignorado: true });
+  const { aplicarExclusoesNaConversa } = await import('@/lib/atendimento/exclusao-whatsapp.server');
+  const t = Number(data.timestamp);
+  const marcadas = await aplicarExclusoesNaConversa(admin, lidos.c.conversa_id, [{ id: data.id, fromMe: data.fromMe, timestamp: Number.isFinite(t) && t > 0 ? (t < 1e12 ? t * 1000 : t) : undefined }], 'webhook');
+  return Response.json({ ok: true, apagada: marcadas > 0, ...(marcadas ? {} : { ignorado: true }) });
+}
+
 /** Recibo de entrega/leitura de mensagem do escritório: uma leitura e, só se o status avançar, uma gravação. */
 async function registrarRecibo(admin: Admin, lidos: { ok: true; c: { conversa_id: string | null; status: string } | undefined } | { ok: false }, idWhatsApp: string, status: StatusRecibo) {
   if (!lidos.ok || !lidos.c || lidos.c.status !== 'liberado' || !lidos.c.conversa_id) return Response.json({ ok: true, ignorado: true });
@@ -175,15 +190,23 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         }
         if (instanceId !== undefined && String(instanceId).replace(/^instance/, '') !== instancia) return new Response('Unauthorized', { status: 401 });
         if (destinoIgnoradoWhatsApp(data.from) || (data.to && destinoIgnoradoWhatsApp(data.to))) return Response.json({ ok: true, ignorado: true });
+        // Mensagem apagada (11/12/2026, `exclusao-whatsapp.ts`): "para todos" marca a mensagem gravada; "para mim" não
+        // muda nada aqui, como no WhatsApp do outro lado. Vale antes de tudo: um `revoked` nunca vira mensagem nova.
+        const exclusao = exclusaoNoEvento(event_type, data);
+        if (exclusao === 'para_mim') return Response.json({ ok: true, ignorado: true, exclusao: 'para_mim' });
         // Mensagem criada no próprio número do escritório (celular ou envio do sistema): só serve para pausar a Ana.
-        const manual = event_type === 'message_create' && data.fromMe === true;
+        const manual = !exclusao && event_type === 'message_create' && data.fromMe === true;
         // Recibo de entrega/leitura: só "entregue" e "lida" mudam algo (a mensagem já nasce "enviada").
-        const ack = event_type === 'message_ack';
+        const ack = !exclusao && event_type === 'message_ack';
         const statusAck = ack ? statusDoAck((data as { ack?: unknown }).ack) : undefined;
         if (ack && (!statusAck || statusAck === 'enviada')) return Response.json({ ok: true, ignorado: true });
-        if (!manual && !ack && (event_type !== 'message_received' || data.fromMe)) return Response.json({ ok: true, ignorado: true });
+        if (!exclusao && !manual && !ack && (event_type !== 'message_received' || data.fromMe)) {
+          // Evento que o sistema não trata: só o nome vai ao log (sem conteúdo), para saber o que o UltraMsg manda.
+          if (!['message_received', 'message_create', 'message_ack'].includes(event_type)) console.log(JSON.stringify({ evento: 'webhook_whatsapp_evento_ignorado', tipo: event_type.slice(0, 60) }));
+          return Response.json({ ok: true, ignorado: true });
+        }
         // Mensagem do próprio número para ele mesmo (10/12/2026): nunca é cliente, e responder criaria um ciclo.
-        if (!manual && !ack && data.to && numeroWhatsApp(data.from) && numeroWhatsApp(data.from) === numeroWhatsApp(data.to)) return Response.json({ ok: true, ignorado: true });
+        if (!exclusao && !manual && !ack && data.to && numeroWhatsApp(data.from) && numeroWhatsApp(data.from) === numeroWhatsApp(data.to)) return Response.json({ ok: true, ignorado: true });
 
         const t0 = Date.now();
         const medidor = medidorEtapas();
@@ -194,7 +217,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const auditar = (acao: string, resumo: string, status: string) =>
           supabaseAdmin.rpc('registrar_audit_log', { p_ator: 'canal', p_perfil: 'whatsapp', p_acao: acao, p_resumo: resumo, p_status: status });
 
-        const numero = numeroWhatsApp(manual || ack ? data.to ?? '' : data.from);
+        // Do escritório (eco, recibo ou exclusão feita no celular do escritório): o contato é o destino.
+        const numero = numeroWhatsApp(manual || ack || (exclusao && data.fromMe === true) ? data.to ?? '' : data.from);
         const lerContatos = async () => {
           // Só os contatos que terminam com os mesmos 8 dígitos (a chave compara DDD + 8 finais). Antes lia a tabela
           // inteira, e acima de 1.000 contatos o banco corta a lista: o contato existente sumia e virava "novo".
@@ -225,8 +249,9 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         }).catch(() => [] as string[]);
 
         const config = await pConfig;
-        if (config.data?.canal_ativo !== 'ultramsg') { if (!ack) await auditar('mensagemRecebida', 'WhatsApp desligado · mensagem ignorada', 'bloqueado'); return Response.json({ ok: true, ignorado: true }); }
+        if (config.data?.canal_ativo !== 'ultramsg') { if (!ack && !exclusao) await auditar('mensagemRecebida', 'WhatsApp desligado · mensagem ignorada', 'bloqueado'); return Response.json({ ok: true, ignorado: true }); }
         if (ack && statusAck) return registrarRecibo(supabaseAdmin, await pContatos, data.id, statusAck);
+        if (exclusao) return registrarExclusao(supabaseAdmin, await pContatos, data);
 
         const { respostaAutorizada } = await import('@/lib/atendimento/consulta-processo');
         if (respostaAutorizada({ canal: 'whatsapp', contato: numero }, process.env['REVISORA_WHATSAPP'])) {
@@ -311,6 +336,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // Mensagens seguidas do cliente ("14h" + "Hoje") viram um turno só: cada webhook espera o cliente parar de
         // escrever (janela renovada a cada mensagem, com limite) e só o da mensagem mais nova chama a Anne.
         const conversaId = caso.data.id;
+        const contatoConversa = contato.contato_externo;
         const anneDoTurno = async (mensagemId: string, repetida: boolean) => {
           const { aguardarAgrupamento, janelaAgrupamento } = await import('@/lib/atendimento/turno-cliente');
           const ler = async () => {
@@ -321,6 +347,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           const ag = await aguardarAgrupamento({ ler, canal: 'ultramsg', mensagemId, opcoes: janelaAgrupamento() });
           console.log(JSON.stringify({ evento: 'anne_agrupamento', conversa: conversaId, decisao: ag.motivo, esperaMs: ag.esperouMs, mensagens: ag.mensagens, repetida }));
           if (!ag.mensagemId) return;
+          // Mensagem apagada para todos durante a espera (11/12/2026): uma leitura curta do chat antes da Anne, para ela
+          // nunca responder nem usar como contexto o que o cliente apagou. Falha ou demora não param a resposta.
+          const { conferirExclusoesConversa } = await import('@/lib/atendimento/exclusao-whatsapp.server');
+          const conferencia = await conferirExclusoesConversa(supabaseAdmin, conversaId, { contato: contatoConversa, limite: 20, timeoutMs: 2500, origem: 'antes da Anne' }).catch(() => undefined);
+          if (conferencia?.marcadas) console.log(JSON.stringify({ evento: 'anne_mensagem_apagada', conversa: conversaId, marcadas: conferencia.marcadas }));
           const { processarAna } = await import('@/lib/atendimento/ana.server');
           await processarAna(supabaseAdmin, conversaId, ag.mensagemId, request);
         };

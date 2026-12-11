@@ -19,10 +19,18 @@ export function audioDoCliente(m: Pick<Mensagem, 'de' | 'tipo'> | undefined): bo
   return !!m && m.de === 'cliente' && m.tipo === 'audio';
 }
 
-/** Última mensagem da conversa para as decisões da Anne: o áudio do cliente não conta, como se não existisse. */
-export function ultimaParaAnne<T extends Pick<Mensagem, 'de' | 'tipo'>>(mensagens: readonly T[] | undefined): T | undefined {
+/** Mensagem do cliente apagada para todos (no WhatsApp ou registrada aqui): para a Anne, não existe (11/12/2026). */
+export function apagadaDoCliente(m: (Pick<Mensagem, 'de'> & Partial<Pick<Mensagem, 'apagadaParaTodos'>>) | undefined): boolean {
+  return !!m && m.de === 'cliente' && !!m.apagadaParaTodos;
+}
+
+/**
+ * Última mensagem da conversa para as decisões da Anne: o áudio do cliente e a mensagem que ele apagou para todos não
+ * contam, como se não existissem. A mensagem do escritório apagada continua contando (a Anne não responde de novo).
+ */
+export function ultimaParaAnne<T extends Pick<Mensagem, 'de' | 'tipo'> & Partial<Pick<Mensagem, 'apagadaParaTodos'>>>(mensagens: readonly T[] | undefined): T | undefined {
   const lista = mensagens ?? [];
-  for (let i = lista.length - 1; i >= 0; i--) if (!audioDoCliente(lista[i])) return lista[i];
+  for (let i = lista.length - 1; i >= 0; i--) if (!audioDoCliente(lista[i]) && !apagadaDoCliente(lista[i])) return lista[i];
   return undefined;
 }
 

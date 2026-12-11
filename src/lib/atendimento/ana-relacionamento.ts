@@ -68,10 +68,10 @@ export function permiteAgendaRelacionamento(rel: RelacionamentoAna, texto: strin
   if (rel.consultaInicial) return true;
   if (rel.situacao === 'incerto' || rel.situacao === 'cadastro_anterior') return false;
   const pedido = /\b(?:quero|preciso|gostaria|podemos)\b.{0,35}\b(?:agendar|marcar|conversar)\b|\b(?:remarcar|reagendar|cancelar)\b/i;
-  const anteriores = c.mensagens.filter(m => m.de === 'cliente' && m.texto !== texto).slice(-5);
+  const anteriores = c.mensagens.filter(m => m.de === 'cliente' && !m.apagadaParaTodos && m.texto !== texto).slice(-5);
   const conviteValido = anteriores.some(m => pedido.test(m.texto)) && c.agenteAna?.resultado?.intencao === 'agendamento';
   const confirmarExistente = !!c.consultaAgendada && /^(?:sim|n[aã]o|confirmo|pode|vou manter)[.!\s]*$/i.test(texto.trim());
-  const anteriorEscritorio = c.mensagens.filter(m => m.de === 'escritorio').at(-1)?.texto ?? '';
+  const anteriorEscritorio = c.mensagens.filter(m => m.de === 'escritorio' && !m.apagadaParaTodos).at(-1)?.texto ?? '';
   return pedido.test(texto) || confirmarExistente || conviteValido && /\b(?:sexta|hor[aá]rio|primeir[oa]|segund[oa]|[12])\b|\d{1,2}[:h]\d{0,2}/i.test(texto) || aceiteConviteAtendimentoAna(texto, anteriorEscritorio);
 }
 /**

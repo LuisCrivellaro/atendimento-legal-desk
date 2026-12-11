@@ -453,6 +453,48 @@ diante:
 - Status em 10/12/2026: testado localmente (suíte completa, tipos e build), commit na `main` local, **não enviado ao
   GitHub e não publicado**; não testado com o ProJuris nem o WhatsApp reais; seis decisões da Dra. no fim do registro.
 
+## Horários reais mais próximos e reenvio (11/12/2026)
+
+Pedido da Dra.: "A Anne deve sempre oferecer os horários reais mais próximos disponíveis e nunca prometer consultar ou
+reenviar horários sem efetivamente fazê-lo." Registro em `docs/ANNE_REENVIO_HORARIOS_2026-12-11.md`; regras técnicas no
+fim de `src/lib/atendimento/AGENTS.md` e de `src/lib/projuris/AGENTS.md`. Valem daqui em diante (substituem as 2 opções
+de 07/12 e 10/12):
+- A oferta são os 3 primeiros horários livres em ordem (`horariosMaisProximosAna`, `QUANTIDADE_OPCOES_ANA`), agrupados
+  por dia numa linha só ("amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 10h30 ou às 17h"). Nada de
+  par manhã/tarde nem de um horário por dia.
+- Reenvio ou lista ("Não apareceu a hora", "Pode mandar novamente?", "Quais são os horários?"…) e pedido imediato ("Pode
+  ser agora", "Qualquer horário serve") são do servidor (`pedidoHorariosAgoraAna`): relê o ProJuris ao vivo antes de
+  responder e manda os horários em texto simples; o modelo não responde isso. Sem leitura ou sem horário, a conversa vai
+  de fato para a equipe. "Agora" nunca fura a antecedência de 3 horas.
+- A trava final barra "vou enviar/reenviar", "já envio", "Qual dos horários anteriores…" e "não temos horários" sem
+  leitura neste turno. Toda pergunta do servidor escreve de novo as opções em aberto.
+- Para o cliente só vale leitura ao vivo (`aoVivo`): a cópia de 15 min ficou só para as telas da equipe e a agenda de
+  reserva (cópia de 7 dias + Google) saiu. Reserva da Anne e da secretaria nunca é provisória (`semProvisoria`). Resposta
+  do ProJuris em formato desconhecido é falha, nunca agenda vazia.
+- Preferência que cabe em mais de uma opção oferecida ("Sexta de manhã") recebe a pergunta entre elas, sem nova leitura;
+  "NÃO" ao lembrete sem horário lido passa a conversa para a equipe.
+- Status em 11/12/2026: testado localmente (suíte completa, tipos e build), **não commitado e não publicado**; não
+  testado com o ProJuris, o WhatsApp nem o modelo reais; oito decisões da Dra. no fim do registro.
+
+## Mensagem apagada para todos no WhatsApp (11/12/2026)
+
+Pedido: mensagem apagada no WhatsApp com "Apagar para todos" continuava aparecendo na conversa do MANAGER ADV. Registro
+em `docs/ATENDIMENTO_MENSAGEM_APAGADA_2026-12-11.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem
+daqui em diante:
+- O UltraMsg não tem evento de webhook para mensagem apagada (só recebida, criada, recibo e download). A exclusão é
+  descoberta lendo o chat do contato (`chats/messages`, rota documentada) e procurando o tipo `revoked`: na conversa
+  aberta (ao abrir, a cada 30 s e na volta da aba), no monitor de 5 min (conversas das últimas 72 h) e antes de a Anne
+  responder. Um eventual evento de exclusão no webhook também marca. Ausência na leitura nunca apaga nada.
+- "Apagar para mim" não muda nada no MANAGER ADV, como no WhatsApp.
+- A mensagem fica no mesmo lugar, com horário e remetente, e mostra "🚫 Esta mensagem foi apagada" (também a apagada
+  pelo MANAGER ADV). O texto original continua guardado e não aparece na tela, na prévia, na busca, no relatório nem
+  para a Anne. Chave mestra `WHATSAPP_EXCLUSOES_DESLIGADA=1`.
+- A Anne nunca responde nem lê o que o cliente apagou; apagada antes ou durante a resposta, a resposta escrita com ela
+  não sai e o resto do turno é respondido uma vez.
+- Status em 11/12/2026: testado localmente (suíte completa, tipos, build e demonstração), **não commitado e não
+  publicado**; não testado com o WhatsApp real (que a leitura do chat traga `revoked` ainda precisa ser conferido);
+  quatro decisões da Dra. no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

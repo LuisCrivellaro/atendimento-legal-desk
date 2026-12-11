@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { ChevronDown, Pencil, Trash2, AlertCircle, UserRound } from 'lucide-react';
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 import { mensagemDaEquipe, motivoNaoApagaParaTodos, motivoNaoEdita, temMenuMensagem } from '@/lib/atendimento/apagar-mensagem';
+import { APAGADA_PELO_WHATSAPP, textoMensagemApagada } from '@/lib/atendimento/exclusao-whatsapp';
 import { cn } from '@/lib/utils';
 import { agruparMensagens, horaMensagem, rotuloStatus } from '@/lib/atendimento';
 import { readFile } from '@/lib/office-store';
@@ -158,7 +159,16 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
     const meta = <span className="inline-flex items-center gap-1">{m.correcaoDe && <span title="Texto corrigido pela equipe, enviado como mensagem nova no lugar da original">Corrigida</span>}<span>{horaMensagem(m)}</span>{status ? <StatusTique status={status} /> : envio?.estado === 'enviando' && !travada ? <Enviando /> : envio?.estado === 'falhou' || travada ? <AlertCircle role="img" aria-label="Não enviada" className="size-3.5 text-destructive" /> : null}</span>;
     const temMeta = !!(m.dataHora || m.hora || status || envio);
     const emissor = out ? nomeEmissor(m.autor) : undefined;
-    if(m.apagadaParaTodos)return <div key={m.id}>{sep}<div data-message="true" className={cn('flex justify-end py-2', nova)}><p className="zap-bubble zap-out px-3 py-2 text-sm italic text-muted-foreground">{m.corrigidaPor ? 'Mensagem apagada (corrigida abaixo)' : 'Mensagem apagada'} <span className="ml-2 text-2xs">{horaMensagem(m)}</span></p></div></div>;
+    // Apagada para todos (no WhatsApp ou aqui): fica no mesmo lugar, do mesmo lado, com remetente e horário, como no
+    // WhatsApp. O texto original continua guardado, mas não aparece (11/12/2026).
+    const origemApagada = m.apagadaParaTodos?.por === APAGADA_PELO_WHATSAPP ? 'Apagada para todos no WhatsApp' : 'Apagada para todos pelo MANAGER ADV';
+    if (m.apagadaParaTodos) return <div key={m.id}>{sep}<div data-message="true" data-apagada="true" className={cn('flex items-start gap-2', out ? 'justify-end' : 'justify-start', inicio ? 'pt-2' : 'pt-0.5', nova)}>
+      {!out && (inicio ? <ClienteAvatar nome={nomeCliente ?? c.nome} foto={fotoCliente} className="mt-0.5" /> : <span className="w-8 shrink-0" aria-hidden="true" />)}
+      <div title={origemApagada} className={cn('zap-bubble relative max-w-[78%] break-words px-2.5 pb-1.5 pt-1.5 text-sm leading-[1.45] lg:max-w-[65%]', out ? 'zap-out' : 'zap-in', inicio && 'zap-tail')}>
+        {emissor && <p className={cn('px-0.5 text-xs font-bold', emissor === 'ANNE' ? 'text-primary' : 'text-foreground')}>{emissor}</p>}
+        <p className="px-0.5 italic text-muted-foreground">{textoMensagemApagada(m)}<span className="sr-only">. {origemApagada}.</span><span className="ml-3 inline-block text-2xs not-italic text-[var(--zap-meta)]">{horaMensagem(m)}</span></p>
+      </div>
+    </div></div>;
     // Imagem sem legenda: horário vai por cima da foto, como no WhatsApp.
     const metaNaFoto = imagem && !m.texto && !!(m.path ?? arquivo?.path);
     const comMenu = !!onDelete && temMenuMensagem(m);

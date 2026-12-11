@@ -1,4 +1,5 @@
 import type { Conversa, Mensagem } from '../mock-data';
+import { TEXTO_MENSAGEM_APAGADA } from './exclusao-whatsapp';
 export function ultimaMensagem(mensagens: Mensagem[]): Mensagem | undefined {
   let last: Mensagem | undefined; let time = -Infinity;
   // Envio da equipe que falhou não conta como resposta: a conversa continua aguardando.
@@ -17,7 +18,8 @@ export function ordenarConversas(a: Conversa, b: Conversa) {
 }
 export function previaMensagem(m: Mensagem | undefined, userId?: string) {
   if (!m) return 'Sem mensagens';
-  if (m.apagadaParaTodos || userId && m.ocultaPara?.includes(userId)) return 'Mensagem apagada';
+  if (m.apagadaParaTodos) return TEXTO_MENSAGEM_APAGADA;
+  if (userId && m.ocultaPara?.includes(userId)) return 'Mensagem apagada';
   const media = m.tipo === 'audio' ? '[áudio]' : m.tipo === 'imagem' ? '[imagem]' : m.tipo === 'video' ? '[vídeo]' : m.tipo === 'documento' || m.arquivo ? '[documento]' : '';
   const autor = m.de === 'cliente' ? 'Cliente' : /ana|ia|assistente/i.test(m.autor ?? '') ? 'ANA' : 'Equipe';
   const texto = media && /^\[(?:audio|áudio|imagem|documento|arquivo|video|vídeo)/i.test(m.texto) ? '' : m.texto;

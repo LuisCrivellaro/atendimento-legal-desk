@@ -44,7 +44,8 @@ export async function enviarFollowupsVendedor(db: Db, agora = new Date(), limite
     const decisao = decidirFollowupVendedor({ ligado: true, conversa: c, modo: c.modoIA ?? state?.automations?.modoIA ?? defaultAutomations.modoIA }, agora);
     if (!decisao) continue;
     // Bloqueios/suspensões de agenda (ou de captação) das instruções vigentes: horário bloqueado nunca é oferecido.
-    const busy = aplicarInstrucoesAgenda(await ocupadosAgenda(db, row.owner_id, agora, horizonteAgendaAna()), instrucoes, agora, 30, 'novo');
+    // Só leitura ao vivo do ProJuris (11/12/2026): sem ela, nada é enviado (antes valia a cópia de até 15 min).
+    const busy = aplicarInstrucoesAgenda(await ocupadosAgenda(db, row.owner_id, agora, horizonteAgendaAna(), { aoVivo: true }), instrucoes, agora, 30, 'novo');
     if (!busy) continue;
     const slots = selecionarOpcoesAna(busy, agora, 'novo', '', c.agenteAna?.horariosApresentados ?? [], true).slots;
     if (!slots.length) continue;

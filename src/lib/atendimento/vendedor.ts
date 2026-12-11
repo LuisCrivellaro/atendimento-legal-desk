@@ -28,12 +28,14 @@ export function decidirFollowupVendedor(e: EntradaVendedor, agora = new Date()):
   if (c.etapa !== 'inicial' || c.tipoClienteAgenda === 'cadastrado' || c.agenteAna?.tipoCliente === 'cadastrado' || c.consultaAgendada) return undefined;
   if (c.agenteAna?.humano || c.agenteAna?.pausa || c.agenteAna?.horarioPendente) return undefined;
   if (!(c.agenteAna?.agendaReal && (c.agenteAna.horariosApresentados?.length ?? 0) > 0)) return undefined;
-  const ordenadas = c.mensagens.filter(m => m.dataHora && Number.isFinite(Date.parse(m.dataHora))).sort((a, b) => Date.parse(a.dataHora ?? '') - Date.parse(b.dataHora ?? ''));
+  // Apagada para todos não é a última mensagem (11/12/2026); uma recusa apagada ainda impede a cobrança (abaixo).
+  const todas = c.mensagens.filter(m => m.dataHora && Number.isFinite(Date.parse(m.dataHora)));
+  const ordenadas = todas.filter(m => !m.apagadaParaTodos).sort((a, b) => Date.parse(a.dataHora ?? '') - Date.parse(b.dataHora ?? ''));
   const ultima = ordenadas.at(-1);
   // A última mensagem é a oferta do escritório: o cliente não respondeu nada depois dela.
   if (!ultima || ultima.de !== 'escritorio' || !/Tenho estes horários livres|Temos horários|Qual (?:fica|desses)/i.test(ultima.texto)) return undefined;
   if (agora.getTime() - Date.parse(ultima.dataHora ?? '') < ESPERA_FOLLOWUP_MS) return undefined;
-  if (ordenadas.some(m => m.de === 'cliente' && recusaOuParar(m.texto))) return undefined;
+  if (todas.some(m => m.de === 'cliente' && recusaOuParar(m.texto))) return undefined;
   if (c.agenteAna?.followupVendedor?.ofertaEm === ultima.dataHora) return undefined;
   return { ofertaEm: ultima.dataHora ?? '' };
 }

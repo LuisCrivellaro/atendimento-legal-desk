@@ -91,7 +91,7 @@ export function turnoAnteriorDoCliente(c: Pick<Conversa, 'mensagens'>, canal: st
 export type DecisaoAgrupamento =
   | { acao: 'processar'; mensagemId: string; mensagens: number }
   | { acao: 'esperar'; ms: number }
-  | { acao: 'encerrar'; motivo: 'mais_nova' | 'respondida' | 'audio' };
+  | { acao: 'encerrar'; motivo: 'mais_nova' | 'respondida' | 'audio' | 'apagada' };
 
 export interface OpcoesAgrupamento { janelaMs?: number; maximoMs?: number }
 
@@ -117,7 +117,14 @@ export function decidirAgrupamento(c: Pick<Conversa, 'mensagens'>, canal: string
   if (!alvo) return { acao: 'processar', mensagemId, mensagens: 1 };
   // Áudio do cliente nunca chama a Anne; e, para ela, não é a mensagem mais nova (o texto antes dele continua na vez).
   if (audioDoCliente(alvo)) return { acao: 'encerrar', motivo: 'audio' };
-  const ultima = ultimaParaAnne(msgs)!;
+  const ultima = ultimaParaAnne(msgs);
+  // Apagada para todos (11/12/2026): nunca é respondida. O webhook dela cuida da mensagem real mais nova do cliente,
+  // ainda sem resposta, cujo próprio webhook pode já ter terminado esperando por esta.
+  if (alvo.apagadaParaTodos) {
+    if (!ultima || ultima.de !== 'cliente' || (ultima.canal && ultima.canal !== canal) || ultima.iaProcessada || ultima.iaExecucao) return { acao: 'encerrar', motivo: 'apagada' };
+    return decidirAgrupamento(c, canal, ultima.id, agora, o);
+  }
+  if (!ultima) return { acao: 'encerrar', motivo: 'respondida' };
   if (ultima.id !== mensagemId) {
     if (ultima.de !== 'cliente' || (ultima.canal && ultima.canal !== canal)) return { acao: 'encerrar', motivo: 'respondida' };
     const turno = turnoDoCliente(c, canal);
@@ -138,7 +145,7 @@ export function decidirAgrupamento(c: Pick<Conversa, 'mensagens'>, canal: string
   return { acao: 'esperar', ms: Math.max(100, Math.min(janela, restante)) };
 }
 
-export interface ResultadoAgrupamento { mensagemId?: string; motivo: 'processar' | 'mais_nova' | 'respondida' | 'audio' | 'leitura_falhou' | 'limite'; esperouMs: number; mensagens: number }
+export interface ResultadoAgrupamento { mensagemId?: string; motivo: 'processar' | 'mais_nova' | 'respondida' | 'audio' | 'apagada' | 'leitura_falhou' | 'limite'; esperouMs: number; mensagens: number }
 
 /**
  * Espera o cliente terminar de escrever (janela renovada a cada nova mensagem, com limite) e devolve a mensagem
@@ -165,6 +172,26 @@ export async function aguardarAgrupamento(p: {
     await dormir(d.ms);
   }
   return { mensagemId: p.mensagemId, motivo: 'limite', esperouMs: agora() - inicio, mensagens: 1 };
+}
+
+/**
+ * Mensagem do cliente apagada para todos antes da resposta (11/12/2026): a mensagem real mais nova do cliente que
+ * sobrou no turno, ainda sem resposta (livre ou só agrupada com a apagada), para a Anne responder ao que ficou.
+ * Nada quando não há o que responder (o escritório já falou depois, outra resposta está em andamento).
+ */
+export function substitutaDaApagada(c: Pick<Conversa, 'mensagens'>, canal: string, apagadaId: string): string | undefined {
+  const apagada = c.mensagens.find(m => m.id === apagadaId);
+  if (!apagada?.apagadaParaTodos || apagada.de !== 'cliente') return undefined;
+  const ultima = ultimaParaAnne(c.mensagens);
+  if (!ultima || ultima.id === apagadaId || ultima.de !== 'cliente' || (ultima.canal && ultima.canal !== canal) || ultima.tipo === 'audio') return undefined;
+  if (ultima.iaExecucao || (ultima.iaProcessada && ultima.agrupadaCom !== apagadaId)) return undefined;
+  return ultima.id;
+}
+
+/** Devolve à vez as mensagens do turno que estavam agrupadas com a apagada (elas voltam a ser respondidas). */
+export function soltarAgrupadasCom<T extends Pick<Conversa, 'mensagens'>>(c: T, apagadaId: string): T {
+  if (!c.mensagens.some(m => m.agrupadaCom === apagadaId && !m.iaExecucao)) return c;
+  return { ...c, mensagens: c.mensagens.map(m => { if (m.agrupadaCom !== apagadaId || m.iaExecucao) return m; const { iaProcessada: _p, agrupadaCom: _a, ...livre } = m; return livre; }) };
 }
 
 /**

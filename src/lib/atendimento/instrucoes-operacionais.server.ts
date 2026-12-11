@@ -2,7 +2,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { aplicarInstrucoesAgenda, ERRO_HORARIO_BLOQUEADO, horarioBloqueado, lerInstrucoes, type InstrucaoOperacional } from './instrucoes-operacionais';
 import type { TipoCliente } from './intake-rules';
-import type { FonteReservaAgenda } from './projuris-agenda.server';
 
 type Db = SupabaseClient<Database>;
 
@@ -17,13 +16,13 @@ export async function instrucoesDoDono(db: Db, owner: string): Promise<Instrucao
 }
 
 /**
- * Ocupados da agenda oficial + bloqueios das instruções vigentes (suspensão = horizonte inteiro).
- * ProJuris fora: cópia recente da agenda ou, como a Anne sempre oferece 2 horários, a agenda de reserva (cópia de até
- * 7 dias + Google Agenda), informada em `aoUsarReserva`; sem nenhuma fonte, null e nenhum horário é oferecido.
+ * Ocupados da agenda oficial + bloqueios das instruções vigentes (suspensão = horizonte inteiro), para o que vai ao
+ * cliente (Anne e secretaria). Só leitura ao vivo do ProJuris (11/12/2026): falhou, null e nenhum horário é oferecido.
+ * Antes valiam a cópia de até 15 min e, sem ela, a agenda de reserva (cópia de até 7 dias + Google Agenda).
  */
-export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente, aoUsarReserva?: (f: FonteReservaAgenda) => void): Promise<{ start: string; end: string }[] | null> {
+export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente): Promise<{ start: string; end: string }[] | null> {
   const { ocupadosAgenda } = await import('./projuris-agenda.server');
-  const [busy, instrucoes] = await Promise.all([ocupadosAgenda(db, owner, agora, dias, { fonteReserva: f => aoUsarReserva?.(f) }), instrucoesDoDono(db, owner)]);
+  const [busy, instrucoes] = await Promise.all([ocupadosAgenda(db, owner, agora, dias, { aoVivo: true }), instrucoesDoDono(db, owner)]);
   return aplicarInstrucoesAgenda(busy, instrucoes, agora, dias, tipo);
 }
 

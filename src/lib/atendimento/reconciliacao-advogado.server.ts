@@ -122,7 +122,7 @@ async function avaliarLinha(db: Db, linha: Linha, ctx: Contexto, passagem: Resum
         exemplo(passagem.exemplos.naoVerificadas, { conversaId: linha.id, motivo: 'cadastro do ProJuris (réplica local) indisponível', desde: av.desde });
       }
       if (av.tipo === 'pendente' || av.tipo === 'ambigua') {
-        const dados = { responsavel: cfg.responsavel, nomeCliente: local?.tipo === 'unico' ? local.pessoa.nome : nomeRegistrado(c), telefone, processo: processoRelacionado(processos, c.mensagens.filter(m => m.de === 'cliente').slice(-8).map(m => m.texto)) };
+        const dados = { responsavel: cfg.responsavel, nomeCliente: local?.tipo === 'unico' ? local.pessoa.nome : nomeRegistrado(c), telefone, processo: processoRelacionado(processos, c.mensagens.filter(m => m.de === 'cliente' && !m.apagadaParaTodos).slice(-8).map(m => m.texto)) };
         if (aplicarReconciliacao(c, av, dados, agora)) {
           let criada = false; let mudou = false;
           // Dentro do CAS: reavalia com a versão mais nova (mensagem nova ou resposta da equipe no meio).

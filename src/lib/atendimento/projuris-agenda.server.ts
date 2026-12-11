@@ -38,26 +38,23 @@ export interface PortasAgenda {
   /** Prazo total da leitura dos compromissos (testes); padrão `PRAZO_LEITURA_AGENDA_MS`. */
   prazoMs?: number;
   /**
-   * Liga a agenda de reserva (só a Anne): sem leitura ao vivo nem cópia recente, usa a cópia mais antiga (até 7 dias)
-   * somada aos ocupados do Google Agenda, e avisa por aqui qual fonte valeu.
+   * Só leitura ao vivo (11/12/2026, regra da Dra. Carolina para tudo o que vai ao cliente: Anne, secretaria e
+   * vendedor): falhou a leitura do ProJuris, null, sem a cópia da agenda. Até 11/12/2026 a Anne oferecia horários pela
+   * cópia de até 15 min e, sem ela, pela agenda de reserva (cópia de até 7 dias + Google Agenda).
    */
-  fonteReserva?: (f: FonteReservaAgenda) => void;
-  /** Ocupados do Google Agenda (testes); padrão: o Google real, só sem dublê do ProJuris. */
-  ocupadosGoogle?: (agora: Date, dias: number) => Promise<{ start: string; end: string }[] | null>;
+  aoVivo?: boolean;
+  /**
+   * Sem reserva provisória (11/12/2026, Anne e secretaria): com o ProJuris fora na hora de gravar, a reserva falha e o
+   * cliente não recebe confirmação; antes valia o evento do Google conferido pela cópia de até 7 dias (A06).
+   */
+  semProvisoria?: boolean;
   /** Testes: permite a reserva provisória com dublê do ProJuris (em produção ela vale sem dublê). */
   permitirProvisoria?: boolean;
   /** Eventos do Google no horário, sem o do próprio Meet (testes); padrão: `outrosEventosGoogle`. */
   eventosGoogle?: (inicio: string, fim: string, ignorarId: string) => Promise<number | null>;
 }
 
-/** Fonte usada quando o ProJuris não pôde ser lido ao vivo nem havia cópia recente. */
-export interface FonteReservaAgenda {
-  /** Idade da cópia usada, em minutos; null sem cópia. */
-  copiaIdadeMin: number | null;
-  google: boolean;
-}
-
-async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'fonteReserva' | 'ocupadosGoogle' | 'permitirProvisoria' | 'eventosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
+async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'aoVivo' | 'semProvisoria' | 'permitirProvisoria' | 'eventosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
   const google = await import('./google-calendar.server');
   return {
     cliente: p.cliente,
@@ -180,50 +177,19 @@ export async function listarCompromissosComCopia(db: Db, agora: Date, inicioMs: 
 /** Janela da cópia gravada pelo monitor: cobre a maior janela da oferta (45 dias úteis, com feriados). */
 export const JANELA_COPIA_MONITOR_DIAS = 75;
 
-/** Idade máxima da cópia na agenda de reserva da Anne (a reserva relê o ProJuris ao vivo antes de gravar). */
+/** Idade máxima da cópia na conferência da reserva provisória (A06, só telas da equipe desde 11/12/2026). */
 export const VALIDADE_COPIA_RESERVA_MS = 7 * 86400000;
-/** Prazo do Google Agenda na agenda de reserva. */
-export const PRAZO_GOOGLE_RESERVA_MS = 8000;
-
-/** Ocupados do Google Agenda com prazo; falha ou demora = sem Google. */
-async function googleComPrazo(agora: Date, dias: number, portas: PortasAgenda): Promise<{ start: string; end: string }[] | null> {
-  const ler = portas.ocupadosGoogle ?? (portas.cliente ? undefined : (await import('./google-calendar.server')).ocupadosGoogleCalendar);
-  if (!ler) return null;
-  let relogio: ReturnType<typeof setTimeout> | undefined;
-  const prazo = new Promise<null>(r => { relogio = setTimeout(() => r(null), PRAZO_GOOGLE_RESERVA_MS); });
-  try {
-    return await Promise.race([ler(agora, dias).catch(() => null), prazo]);
-  } finally {
-    clearTimeout(relogio);
-  }
-}
-
-/**
- * Agenda de reserva da Anne (07/12/2026), quando o ProJuris não responde ao vivo e não há cópia recente: a cópia mais
- * antiga (até 7 dias; o trecho que ela não cobre continua ocupado) somada aos ocupados do Google Agenda. Sem nenhuma
- * das duas, undefined.
- */
-async function agendaDeReserva(gravada: CopiaAgenda | undefined, agora: Date, dias: number, inicioMs: number, fimMs: number, portas: PortasAgenda): Promise<{ periodos: { start: string; end: string }[]; fonte: FonteReservaAgenda } | undefined> {
-  const antiga = ocupadosDaCopia(gravada, new Date(), inicioMs, fimMs, { compromissosMs: VALIDADE_COPIA_RESERVA_MS, audienciasMs: VALIDADE_COPIA_RESERVA_MS });
-  const google = await googleComPrazo(agora, dias, portas);
-  if (!antiga && !google) return undefined;
-  return {
-    periodos: [...(antiga?.periodos ?? []), ...(google ?? [])],
-    fonte: { copiaIdadeMin: antiga ? Math.round(antiga.idadeMs / 60000) : null, google: !!google },
-  };
-}
 
 /**
  * Períodos ocupados da agenda oficial (ProJuris): compromissos (dia inteiro e mínimo de 30 min, `intervaloOcupado`)
  * e audiências. Nunca oferecer horário sem leitura:
  * 1. leitura ao vivo, com nova rodada em falha passageira e prazo total (`PRAZO_LEITURA_AGENDA_MS`); a leitura boa
  *    atualiza a cópia da agenda;
- * 2. se falhar, a cópia da última leitura bem-sucedida (da Anne ou do monitor de 5 min), só se tiver até 15 minutos;
- * 3. só para a Anne (`portas.fonteReserva`), que sempre oferece 2 horários (pedido da equipe, 07/12/2026): a cópia
- *    mais antiga (até 7 dias) somada aos ocupados do Google Agenda, onde ficam os eventos do Meet de toda consulta
- *    marcada pelo MANAGER ADV. A reserva relê o ProJuris ao vivo antes de gravar; horário ocupado ali é recusado e a
- *    Anne oferece outros;
- * 4. sem nenhuma dessas fontes, null: quem chama não oferece horário (a Anne passa o atendimento à equipe).
+ * 2. se falhar, só nas telas da equipe: a cópia da última leitura bem-sucedida (da Anne ou do monitor de 5 min), se
+ *    tiver até 15 minutos. Com `portas.aoVivo` (Anne, secretaria e vendedor, desde 11/12/2026) a cópia não vale;
+ * 3. sem leitura, null: quem chama não oferece horário (a Anne passa o atendimento à equipe). A agenda de reserva da
+ *    Anne (cópia de até 7 dias + Google Agenda, 07/12/2026) saiu em 11/12/2026: falha de integração nunca vira oferta
+ *    de horário de antes.
  */
 export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), dias = 14, portas: PortasAgenda = {}): Promise<{ start: string; end: string }[] | null> {
   void owner; // a agenda oficial é uma só para o escritório
@@ -234,16 +200,14 @@ export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), di
     compromissos = await compromissosComPrazo(inicioMs, fimMs, portas.cliente, portas.prazoMs ?? PRAZO_LEITURA_AGENDA_MS);
   } catch (e) {
     const tipo = (e as { tipo?: string }).tipo ?? 'erro';
-    const gravada = await copiaGravada(db);
-    const copia = ocupadosDaCopia(gravada, new Date(), inicioMs, fimMs);
-    console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status: (e as { status?: number }).status ?? null, copia: copia ? { idade_s: Math.round(copia.idadeMs / 1000), audiencias: copia.audiencias } : null }));
-    if (copia) return copia.periodos;
-    if (!portas.fonteReserva) return null;
-    const reserva = await agendaDeReserva(gravada, now, dias, inicioMs, fimMs, portas);
-    console.warn(JSON.stringify({ evento: 'anne_agenda_fonte_reserva', copia_idade_min: reserva?.fonte.copiaIdadeMin ?? null, google: reserva?.fonte.google ?? false, usada: !!reserva }));
-    if (!reserva) return null;
-    portas.fonteReserva(reserva.fonte);
-    return reserva.periodos;
+    const status = (e as { status?: number }).status ?? null;
+    if (portas.aoVivo) {
+      console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status, ao_vivo: true, copia: null }));
+      return null;
+    }
+    const copia = ocupadosDaCopia(await copiaGravada(db), new Date(), inicioMs, fimMs);
+    console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status, copia: copia ? { idade_s: Math.round(copia.idadeMs / 1000), audiencias: copia.audiencias } : null }));
+    return copia ? copia.periodos : null;
   }
   const aud = await audiencias;
   const ocupados = compromissos.map(intervaloOcupado);
@@ -310,7 +274,7 @@ export async function reservarAgenda(
     // ProJuris fora (credencial/bloqueio/rede) antes de gravar: o evento do Google vale como reserva provisória, mas só
     // depois de conferir as outras provisórias, a cópia da agenda e o Google (A06, 08/12/2026). Antes não conferia nada.
     const tipo = (e as { tipo?: string }).tipo;
-    if (meet && (!portas.cliente || portas.permitirProvisoria) && (tipo === 'autenticacao' || tipo === 'configuracao' || tipo === 'indisponivel')) {
+    if (meet && !portas.semProvisoria && (!portas.cliente || portas.permitirProvisoria) && (tipo === 'autenticacao' || tipo === 'configuracao' || tipo === 'indisponivel')) {
       const meetId = meet.id;
       const inicioMs = Date.parse(inicio), fimMs = Date.parse(fim);
       const { conferirProvisoria } = await import('./reservas-provisorias.server');

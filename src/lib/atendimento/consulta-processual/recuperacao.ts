@@ -34,7 +34,8 @@ export function pedidoSemResposta(c: Conversa, agora: Date, canal = 'ultramsg'):
   const msgs = c.mensagens ?? [];
   let i = msgs.length - 1;
   while (i >= 0 && !respostaDoEscritorio(msgs[i]!, canal)) i--;
-  const turno = msgs.slice(i + 1).filter(m => m.de === 'cliente' && m.id.startsWith(`${canal}:`) && m.tipo !== 'audio');
+  // Apagada para todos pelo cliente (11/12/2026) não é pedido: o que ele apagou nunca é respondido.
+  const turno = msgs.slice(i + 1).filter(m => m.de === 'cliente' && m.id.startsWith(`${canal}:`) && m.tipo !== 'audio' && !m.apagadaParaTodos);
   const alvo = turno.at(-1);
   // Chegou com a Anne pausada (07/12/2026): ficou com a equipe, com aviso; a volta da Anne não a responde depois.
   if (!alvo?.dataHora || alvo.recebidaNaPausaAnne) return undefined;

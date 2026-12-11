@@ -209,6 +209,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     // adiadas, para não empurrar as outras etapas do monitor mais de um ciclo.
     { nome: 'agenda-assessor', quando: (_a, ant) => aCada(30)('agenda-assessor') ?? (ant?.adiadas?.length ? 'outras etapas adiadas no ciclo anterior' : undefined), limiteMs: 22000, executar: async () => (await import('../projuris/prazos.server')).sincronizarAgendaAssessor(db, agora) as unknown as Promise<Record<string, unknown>> },
     { nome: 'pendencias-processo', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), executar: async () => (await import('./consulta-processo.server')).executarPendenciasProcesso(db) as unknown as Promise<Record<string, unknown>> },
+    // Mensagens apagadas para todos no WhatsApp (11/12/2026): o UltraMsg não avisa a exclusão; a leitura do chat das
+    // conversas com mensagem nas últimas 72 h as marca, antes de a recuperação escolher o que a Anne responde.
+    { nome: 'exclusoes-whatsapp', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), limiteMs: 10000, executar: async limite => (await import('./exclusao-whatsapp.server')).conferirExclusoesRecentes(db, agora, { limiteMs: limite }) as unknown as Promise<Record<string, unknown>> },
     { nome: 'recuperar-ana', executar: async () => (await import('./ana-recovery.server')).recuperarAna(db, request) },
     // Pedido de andamento sem nenhuma resposta do escritório há 3 min a 3 h: uma tentativa por mensagem (03/12/2026).
     { nome: 'consulta-processual-pendentes', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), limiteMs: 18000, executar: async () => (await import('./consulta-processual/recuperacao.server')).recuperarPedidosSemResposta(db, agora) },

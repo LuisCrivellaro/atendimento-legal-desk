@@ -13,6 +13,7 @@ import type { IdOperacaoProjuris } from './operacoes';
 export type ClienteAgenda = { chamar: (op: IdOperacaoProjuris, c?: ChamadaProjuris) => Promise<unknown> };
 import {
   compromissosDaResposta,
+  lerRespostaCompromissos,
   corpoConsultaCompromissos,
   corpoCriacaoCompromisso,
   corpoAlteracaoCompromisso,
@@ -32,7 +33,9 @@ type Db = SupabaseClient<Database>;
 
 /** Compromissos (não concluídos) cujo período ocupado (`intervaloOcupado`: dia inteiro, mínimo de 30 min) cruza o
  *  intervalo, já normalizados. A API ignora o filtro de período (confirmado em 04/11/2026: mesma resposta com e sem
- *  datas), então a filtragem por intervalo é feita aqui, depois da leitura completa. */
+ *  datas), então a filtragem por intervalo é feita aqui, depois da leitura completa.
+ *  Resposta em formato desconhecido, ou com itens e nenhum legível, é falha da leitura (ErroProjuris 'resposta',
+ *  11/12/2026): antes virava agenda vazia, com todos os horários livres. */
 export async function listarCompromissos(
   inicioMs: number,
   fimMs: number,
@@ -40,7 +43,17 @@ export async function listarCompromissos(
   espera: Pick<ChamadaProjuris, 'timeoutMs' | 'tentativas'> = {},
 ): Promise<CompromissoPJ[]> {
   const raw = await cliente.chamar('tarefa.compromissoConsulta', { corpo: corpoConsultaCompromissos(inicioMs, fimMs), ...espera });
-  return compromissosDaResposta(raw).filter(c => {
+  const lida = lerRespostaCompromissos(raw);
+  if (!lida.formato) {
+    console.error(JSON.stringify({ evento: 'projuris_agenda_resposta_invalida', tipo: Array.isArray(raw) ? 'lista' : typeof raw }));
+    throw new ErroProjuris('resposta', 'A agenda do ProJuris respondeu em formato desconhecido.');
+  }
+  if (lida.itens > 0 && !lida.compromissos.length) {
+    console.error(JSON.stringify({ evento: 'projuris_agenda_resposta_invalida', tipo: 'itens_ilegiveis', itens: lida.itens }));
+    throw new ErroProjuris('resposta', 'Nenhum compromisso da agenda do ProJuris pôde ser lido.');
+  }
+  if (lida.ilegiveis) console.warn(JSON.stringify({ evento: 'projuris_agenda_itens_ilegiveis', itens: lida.itens, ilegiveis: lida.ilegiveis }));
+  return lida.compromissos.filter(c => {
     const o = intervaloOcupado(c);
     return !c.concluido && sobrepoe(inicioMs, fimMs, o.inicioMs, o.fimMs);
   });

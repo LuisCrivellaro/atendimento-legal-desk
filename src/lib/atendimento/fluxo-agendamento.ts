@@ -1,5 +1,5 @@
 import type { Conversa } from '../mock-data';
-import { dataAgenda, escolherHorarioAna, normalizarEscolhaHorario, pedidoHorarioEspecifico } from './ana-scheduling';
+import { dataAgenda, escolherHorarioAna, normalizarEscolhaHorario, opcoesDaPreferenciaAna, pedidoHorarioEspecifico } from './ana-scheduling';
 import { nomeRegistrado } from './nome-cliente';
 
 /**
@@ -148,6 +148,17 @@ export function escolhaDoTurno(slots: string[], textos: string[], agora = new Da
   if (!sozinho) return undefined;
   if (partes.slice(0, -1).every(f => compativel(sozinho, f, slots, agora))) return sozinho;
   return correcaoExplicita(ultimo) ? sozinho : undefined;
+}
+
+/**
+ * Preferência do turno que ainda deixa mais de uma opção oferecida ("Sexta" + "De manhã" com sexta às 9h30 e 10h):
+ * lida no turno inteiro e, se não der, na última mensagem (11/12/2026). Vazia quando há escolha ou nenhuma preferência.
+ */
+export function opcoesDaPreferenciaDoTurno(slots: string[], textos: string[], agora = new Date()): string[] {
+  const partes = textos.map(t => t.trim()).filter(Boolean);
+  if (!slots.length || !partes.length) return [];
+  const junto = opcoesDaPreferenciaAna(slots, partes.join('\n'), agora);
+  return junto.length ? junto : opcoesDaPreferenciaAna(slots, partes.at(-1)!, agora);
 }
 
 /** "Não quero mais agendar", "desisti": a escolha anterior deixa de valer. */

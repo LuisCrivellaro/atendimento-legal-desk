@@ -70,6 +70,24 @@ export function compromissosDaResposta(raw: unknown): CompromissoPJ[] {
   return itensDaResposta(raw).map(compromissoDe).filter((c): c is CompromissoPJ => !!c);
 }
 
+/**
+ * Leitura conferida da consulta de compromissos (11/12/2026). Formato conhecido: corpo vazio ou {} (nenhum
+ * compromisso), objeto com `tarefasAgrupadasDataTipoWs` (lista ou null) ou objeto com `tarefaConsultaWs`. Até
+ * 11/12/2026 qualquer outro formato (texto, lista solta, objeto de erro) virava agenda vazia e todos os horários
+ * pareciam livres, na oferta e na releitura antes de gravar. Agora devolve `formato: false`, e quem lê trata como
+ * falha. `ilegiveis`: itens que não viraram compromisso (sem código ou sem data).
+ */
+export function lerRespostaCompromissos(raw: unknown): { formato: boolean; compromissos: CompromissoPJ[]; itens: number; ilegiveis: number } {
+  const vazia = raw === null || raw === undefined || (typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw as object).length === 0);
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
+  const grupos = r?.['tarefasAgrupadasDataTipoWs'];
+  const formato = vazia || (!!r && ((('tarefasAgrupadasDataTipoWs' in r) && (grupos === null || Array.isArray(grupos))) || 'tarefaConsultaWs' in r));
+  if (!formato) return { formato: false, compromissos: [], itens: 0, ilegiveis: 0 };
+  const itens = itensDaResposta(raw);
+  const compromissos = itens.map(compromissoDe).filter((c): c is CompromissoPJ => !!c);
+  return { formato: true, compromissos, itens: itens.length, ilegiveis: itens.length - compromissos.length };
+}
+
 /** Corpo da consulta de compromissos entre dois instantes (ms).
  *  Confirmado contra a API real (04/11/2026): o filtro de período é dataInicio/dataFim;
  *  dataTarefaInicio/dataTarefaFim existe na especificação mas devolve lista vazia. */

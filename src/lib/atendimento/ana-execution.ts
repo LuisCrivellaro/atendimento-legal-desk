@@ -4,6 +4,8 @@ import { ultimaParaAnne } from './audio-anne';
 export type ExecucaoAna = { estado: 'executando' | 'aguardando' | 'enviando' | 'concluida' | 'incerta'; tentativas: number; desde: string; retryEm?: string };
 
 export function podeExecutarAna(m: Mensagem, agora = Date.now()) {
+  // Apagada para todos (11/12/2026): a Anne nunca responde nem retoma o que o cliente apagou.
+  if (m.apagadaParaTodos) return false;
   const e = m.iaExecucao;
   if (!e) return !m.iaProcessada;
   if (e.tentativas >= 3 || e.estado === 'enviando' || e.estado === 'incerta' || e.estado === 'concluida') return false;

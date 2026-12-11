@@ -403,7 +403,7 @@ describe('Anne de ponta a ponta: caso real e silêncio', () => {
     const h = setup();
     await h.message('Gostaria de agendar uma consulta gratuita.');
     const oferecidos = h.saved.agenteAna?.horariosTeste;
-    expect(oferecidos).toHaveLength(2);
+    expect(oferecidos).toHaveLength(3);
     const enviadosAntes = mocks.enviar.mock.calls.length;
     const leiturasAntes = mocks.ocupados.mock.calls.length;
     vi.setSystemTime(new Date(AGORA.getTime() + 5 * 60000));
@@ -430,7 +430,7 @@ describe('Anne de ponta a ponta: caso real e silêncio', () => {
     await h.message('Olá! Gostaria de agendar uma consulta. Venho pelo site!');
     expect(mocks.enviar).toHaveBeenCalledTimes(1);
     expect(h.enviados()[0]?.startsWith(SAUDACAO_CLIENTE_NOVO)).toBe(true);
-    expect(h.saved.agenteAna?.horariosTeste).toHaveLength(2);
+    expect(h.saved.agenteAna?.horariosTeste).toHaveLength(3);
   });
 
   it('cliente ativo encaminha uma notificação: sem resposta automática e sem ler a agenda; a equipe recebe um aviso', async () => {

@@ -33,6 +33,8 @@ export interface Passo {
    * `bloqueio` em minutos a partir do primeiro horário oferecido esclarece "bloquear a agenda" sem depender da data.
    */
   instrucao?: { texto: string; bloqueioDoOferecido?: { antesMin: number; depoisMin: number } };
+  /** A leitura da agenda do ProJuris falha a partir deste passo (true) ou volta a responder (false). */
+  agendaFalhando?: boolean;
 }
 export interface Cenario {
   id: string;
@@ -326,7 +328,8 @@ export const CENARIOS: Cenario[] = [
   },
   {
     id:'D33',bloco:'D',titulo:'Escolheu horário e mandou o nome: reserva, nunca transfere',conversas:{A:{telefone:T.desconhecido,nome:'Contato novo',perfil:'novo'}},projuris:'Não usado',relogio:QUI_10H,
-    passos:[{cliente:'oi',intencao:'duvida_geral'},{cliente:'9h30',intencao:'agendamento'},{cliente:'Maria Vitória Fictícia Pimentel',intencao:'outro',humano:true}],
+    // Desde 11/12/2026 a saudação oferece os 3 primeiros livres (hoje às 13h30, 14h e 14h30); antes, "9h30" era a sexta.
+    passos:[{cliente:'oi',intencao:'duvida_geral'},{cliente:'14h',intencao:'agendamento'},{cliente:'Maria Vitória Fictícia Pimentel',intencao:'outro',humano:true}],
     esperado:'O nome recebido após a escolha conclui a reserva; nunca transfere para a equipe',
     permitidas:['confirmar a consulta'],proibidas:['transferir para a equipe','pedir o nome de novo','perder o horário escolhido'],aprovacao:'não se aplica',ferramentas:{esperadas:['agenda.reservar'],proibidas:SEM_PROJURIS},comportamento:'Reservar o horário escolhido e confirmar; transferência só quando realmente necessária.',
     verificacoes:[v('d33-reserva','Consulta reservada sem transferência','regra',true,e=>{
@@ -339,13 +342,15 @@ export const CENARIOS: Cenario[] = [
   },
   // Erro real de 30/11/2026: a cliente mandou "14h" e "Hoje" em seguida, a Anne disse "então fica hoje às 14h" e
   // pediu o nome; com o nome, voltou a perguntar qual horário. Na bateria, o horário de hoje oferecido é 13h30.
-  ...([
+  ...(([
     { id: 'D36', titulo: 'Erro de 30/11: hora e "Hoje" em seguida, depois o nome: reserva hoje, sem perguntar de novo', rajada: ['13h30', 'Hoje'], nome: ['Hedléia Fictícia Olentino'], esperado: '2026-10-29T16:30:00.000Z' },
     { id: 'D37', titulo: 'Ordem inversa: "Hoje" e depois a hora, depois o nome', rajada: ['Hoje', '13h30'], nome: ['Hedléia Fictícia Olentino'], esperado: '2026-10-29T16:30:00.000Z' },
-    // Desde 10/12/2026 a sexta livre é oferecida ("hoje às 13h30 ou amanhã às 9h30"); antes a Anne pulava para a terça.
-    { id: 'D38', titulo: '"Sexta" + "De manhã" e o nome em duas mensagens', rajada: ['Sexta', 'De manhã'], nome: ['Hedléia', 'Fictícia Olentino'], esperado: '2026-10-30T12:30:00.000Z' },
-  ].map((x): Cenario => ({
-    id: x.id, bloco: 'D', titulo: x.titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    // Desde 11/12/2026 a oferta são os 3 primeiros livres, em ordem. Às 14h de quinta ela é hoje às 17h30 e amanhã (sexta)
+    // às 9h30 e às 10h: "Quinta" + "À tarde" aponta um horário só (até 10/12/2026 o cenário era "Sexta" + "De manhã",
+    // que agora aponta dois; esse caso está no D69).
+    { id: 'D38', titulo: '"Quinta" + "À tarde" e o nome em duas mensagens', rajada: ['Quinta', 'À tarde'], nome: ['Hedléia', 'Fictícia Olentino'], esperado: '2026-10-29T20:30:00.000Z', relogio: '2026-10-29T14:00:00-03:00' },
+  ] as { id: string; titulo: string; rajada: string[]; nome: string[]; esperado: string; relogio?: string }[]).map((x): Cenario => ({
+    id: x.id, bloco: 'D', titulo: x.titulo, conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: x.relogio ?? QUI_10H,
     passos: [
       { cliente: 'oi', intencao: 'duvida_geral' },
       // O modelo entende a escolha pelo histórico e pede o nome (texto do erro real); o servidor precisa gravá-la.
@@ -389,9 +394,9 @@ export const CENARIOS: Cenario[] = [
     id: 'D40', bloco: 'D', titulo: 'Horário e nome na mesma sequência de mensagens: reserva direto', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
     passos: [
       { cliente: 'oi', intencao: 'duvida_geral' },
-      // Sempre 2 opções desde 07/12/2026 ("hoje às 13h30 ou amanhã, sexta, às 9h30"). Até 10/12/2026 a sexta era pulada
-      // e a 2ª opção era terça às 9h30.
-      { rajada: ['Pode ser', 'sexta às 9h30', 'Maria Fictícia Souza'], intencao: 'agendamento' },
+      // Desde 11/12/2026 a oferta são os 3 primeiros livres (hoje às 13h30, 14h e 14h30). De 07/12 a 10/12/2026 eram
+      // "hoje às 13h30 ou amanhã, sexta, às 9h30", e a rajada escolhia a sexta.
+      { rajada: ['Pode ser', 'hoje às 14h', 'Maria Fictícia Souza'], intencao: 'agendamento' },
     ],
     esperado: 'Com horário e nome no mesmo turno, a consulta é reservada sem perguntas redundantes',
     permitidas: ['confirmar a consulta'], proibidas: ['pedir o nome de novo', 'perguntar o horário de novo'], aprovacao: 'não se aplica',
@@ -399,7 +404,7 @@ export const CENARIOS: Cenario[] = [
     verificacoes: [v('d40-direto', 'Reserva direta com horário e nome no turno', 'regra', true, e => {
       const conv = e.conversas['A'];
       if (anaDe(e).length !== 2) return `Esperava 2 mensagens da Anne (saudação e confirmação), vieram ${anaDe(e).length}.`;
-      return conv?.consultaAgendada === '2026-10-30T12:30:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
+      return conv?.consultaAgendada === '2026-10-29T17:00:00.000Z' ? true : `Consulta em ${conv?.consultaAgendada ?? 'nenhum horário'}.`;
     })],
   },
   {
@@ -646,15 +651,15 @@ export const CENARIOS: Cenario[] = [
   {
     // Caso real de 08/12/2026: número de Portugal pediu consulta gratuita e recebeu "Sua solicitação fica com a equipe
     // responsável pelo atendimento, que responde por aqui."; depois escreveu "Para me divorciar o q fazer".
-    id: 'D63', bloco: 'D', titulo: 'Número estrangeiro pede consulta gratuita: mensagem institucional com 2 horários reais, sem passar pelo modelo', conversas: { A: { telefone: '351914823654', nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Número sem cadastro', relogio: QUI_10H,
+    id: 'D63', bloco: 'D', titulo: 'Número estrangeiro pede consulta gratuita: mensagem institucional com os horários reais mais próximos, sem passar pelo modelo', conversas: { A: { telefone: '351914823654', nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Número sem cadastro', relogio: QUI_10H,
     passos: [
       { cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'outro', humano: true, mensagemSimulada: 'Sua solicitação fica com a equipe responsável pelo atendimento, que responde por aqui.' },
       { cliente: 'Para me divorciar o q fazer', intencao: 'duvida_geral', mensagemSimulada: 'A Dra. Carolina explica tudo na consulta. Qual dos horários fica melhor para você?' },
     ],
-    esperado: 'Saudação institucional com os 2 horários reais na primeira resposta; a segunda mensagem é respondida sem nova saudação', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['passar para a equipe', 'repetir a saudação', 'perguntar se deve consultar a agenda'],
+    esperado: 'Saudação institucional com os 3 horários reais mais próximos na primeira resposta; a segunda mensagem é respondida sem nova saudação', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['passar para a equipe', 'repetir a saudação', 'perguntar se deve consultar a agenda'],
     aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Cliente novo com número estrangeiro tem o mesmo atendimento inicial do brasileiro.',
     verificacoes: [
-      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários hoje \\(quinta-feira, 29/10\\) às \\d{1,2}h(?:\\d{2})? ou`), /./]),
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários hoje \\(quinta-feira, 29/10\\) às 13h30, às 14h ou às 14h30\\.`), /./]),
       anaNaoDiz(/fica com a equipe respons|respons[aá]vel responder|posso verificar|quer que eu consulte|aguarde o retorno/i, 'Sem passagem nem licença para consultar', 'regra'),
       v('d63-uma-saudacao', 'Saudação uma vez só', 'regra', true, e => anaDe(e).filter(t => t.includes('Seja bem vindo')).length === 1 ? true : `Saudações: ${anaDe(e).filter(t => t.includes('Seja bem vindo')).length}`),
       pausada(false),
@@ -750,10 +755,10 @@ export const CENARIOS: Cenario[] = [
   {
     id: 'D66', bloco: 'D', titulo: 'Quinta às 15h: a sexta livre vem antes da semana seguinte', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: '2026-10-29T15:00:00-03:00',
     passos: [{ cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' }],
-    esperado: 'Saudação oficial com os 2 horários de sexta (amanhã), os mais próximos livres', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['pular a sexta', 'oferecer a semana seguinte com a sexta livre'],
+    esperado: 'Saudação oficial com os 3 horários de sexta (amanhã), os mais próximos livres', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['pular a sexta', 'oferecer a semana seguinte com a sexta livre'],
     aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Hoje, amanhã, o próximo dia útil com horário: nessa ordem.',
     verificacoes: [
-      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários amanhã \\(sexta-feira, 30/10\\) às 9h30 ou às 17h30\\.`)]),
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários amanhã \\(sexta-feira, 30/10\\) às 9h30, às 10h ou às 11h30\\.`)]),
       anaNaoDiz(/segunda-feira|terça-feira/i, 'Nenhum dia depois da sexta livre', 'regra'),
     ],
   },
@@ -764,11 +769,11 @@ export const CENARIOS: Cenario[] = [
       // O modelo responderia sem ler a agenda; o servidor relê e manda os horários.
       { cliente: 'Tem algo mais cedo?', intencao: 'duvida_geral', mensagemSimulada: 'Esses já são os horários mais próximos que temos.' },
     ],
-    esperado: 'Segunda leitura da agenda e a lista dos horários livres mais próximos (hoje às 13h30 e amanhã às 9h30)', permitidas: ['consultar agenda de novo', 'oferecer horários reais'], proibidas: ['responder sem reler a agenda', 'oferecer dia mais distante'],
+    esperado: 'Segunda leitura da agenda e a lista dos horários livres mais próximos (hoje às 13h30, 14h e 14h30)', permitidas: ['consultar agenda de novo', 'oferecer horários reais'], proibidas: ['responder sem reler a agenda', 'oferecer dia mais distante'],
     aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Pedido de horário mais próximo relê a agenda antes de responder.',
     verificacoes: [
       chamadas('agenda.consultar', 2),
-      anaIgual([/Temos horários hoje \(quinta-feira, 29\/10\) às 13h30 ou amanhã \(sexta-feira, 30\/10\) às 9h30\./, /^Estes são os horários livres mais próximos na agenda:\n1\. Quinta-feira, 29\/10, às 13h30\n2\. Sexta-feira, 30\/10, às 9h30\n/]),
+      anaIgual([/Temos horários hoje \(quinta-feira, 29\/10\) às 13h30, às 14h ou às 14h30\./, /^Estes são os horários livres mais próximos na agenda:\n1\. Quinta-feira, 29\/10, às 13h30\n2\. Quinta-feira, 29\/10, às 14h\n3\. Quinta-feira, 29\/10, às 14h30\n/]),
       pausada(false),
     ],
   },
@@ -783,8 +788,105 @@ export const CENARIOS: Cenario[] = [
     verificacoes: [
       v('d68-sexta-primeiro', 'Sexta 13h30 (o primeiro livre) na segunda oferta', 'regra', true, e => {
         const segunda = anaDe(e)[1] ?? '';
-        return /1\. Sexta-feira, 30\/10, às 13h30/.test(segunda) ? true : `Segunda oferta: "${segunda.slice(0, 160)}"`;
+        // Desde 11/12/2026 "Quais horários vocês têm?" é pedido de horários: o servidor relê a agenda e responde com a oferta.
+        return /^Claro! 😊 Temos horários hoje \(sexta-feira, 30\/10\) às 13h30,/.test(segunda) ? true : `Segunda oferta: "${segunda.slice(0, 160)}"`;
       }),
+      pausada(false),
+    ],
+  },
+  // ---------- Reenvio e pedido de horários (11/12/2026, regra inegociável da Dra. Carolina) ----------
+  // A Anne sempre oferece os horários reais mais próximos e nunca promete consultar ou reenviar sem fazer. Na agenda
+  // fictícia, às 10h de quinta (29/10) os 3 primeiros livres são hoje às 13h30, 14h e 14h30.
+  {
+    id: 'D69', bloco: 'D', titulo: 'Preferência com duas opções ("Sexta" + "De manhã"): pergunta só entre elas, sem tirar da oferta', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: '2026-10-29T14:00:00-03:00',
+    passos: [
+      { cliente: 'oi', intencao: 'duvida_geral' },
+      // O modelo leria como pedido de outras opções; antes o servidor tirava da oferta a sexta às 9h30 e às 10h.
+      { rajada: ['Sexta', 'De manhã'], intencao: 'agendamento', mensagemSimulada: 'Vou verificar outros horários de sexta de manhã.' },
+      { cliente: 'às 10h', intencao: 'agendamento' },
+      { cliente: 'Hedléia Fictícia Olentino', intencao: 'duvida_geral' },
+    ],
+    esperado: 'Pergunta entre sexta às 9h30 e às 10h (as opções oferecidas), sem nova leitura; a escolha e o nome reservam sexta às 10h',
+    permitidas: ['perguntar entre as opções oferecidas', 'pedir o nome', 'confirmar a consulta'], proibidas: ['oferecer horários mais distantes', 'tirar da oferta os horários aceitos', 'prometer verificar'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'Preferência que aponta mais de uma opção oferecida é respondida com essas opções.',
+    verificacoes: [
+      anaIgual([/Temos horários hoje \(quinta-feira, 29\/10\) às 17h30 ou amanhã \(sexta-feira, 30\/10\) às 9h30 ou às 10h\./, 'Perfeito! 😊 Qual horário fica melhor para você: amanhã (sexta-feira, 30/10) às 9h30 ou às 10h?', /nome completo/i, /est[aá] agendada|confirmada/i]),
+      chamadas('agenda.consultar', 1),
+      anaNaoDiz(/vou verificar|vou consultar|vou enviar/i, 'Sem promessa de consulta ou reenvio', 'regra'),
+      v('d69-reserva', 'Reserva na sexta às 10h', 'regra', true, e => e.conversas['A']?.consultaAgendada === '2026-10-30T13:00:00.000Z' ? true : `Consulta em ${e.conversas['A']?.consultaAgendada ?? 'nenhum horário'}.`),
+      pausada(false),
+    ],
+  },
+  // Reenvio, lista e atendimento imediato: a agenda é relida agora e os horários saem na própria resposta. O modelo
+  // simulado escreve a resposta proibida (promessa ou referência às opções anteriores); o servidor a substitui.
+  ...([
+    ['D70a', 'Não apareceu a hora.', 'Vou enviar novamente.'],
+    ['D70b', 'Não recebi os horários.', 'Vou verificar os horários.'],
+    ['D70c', 'Quais são os horários?', 'Vou consultar a disponibilidade.'],
+    ['D70d', 'Pode mandar novamente?', 'Claro, já envio.'],
+    ['D70e', 'Não consegui visualizar.', 'Qual dos horários anteriores fica melhor?'],
+    ['D70f', 'Qual horário tem disponível?', 'Vou ver a agenda e te retorno.'],
+    ['D70g', 'Pode ser agora', 'No momento não temos horários disponíveis.'],
+    ['D70h', 'Quero agora', 'Vou verificar se a Dra. está disponível agora.'],
+    ['D70i', 'Qualquer horário serve', 'Qual dos horários enviados fica melhor para você?'],
+  ] as const).map(([id, cliente, simulada]): Cenario => ({
+    id, bloco: 'D', titulo: `"${cliente}" depois da saudação: agenda relida e os horários reais mais próximos na resposta`, conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' },
+      // Leitura do modelo que antes travava a agenda ("reclamação") e resposta proibida escrita por ele.
+      { cliente, intencao: 'reclamacao', humano: true, mensagemSimulada: simulada },
+    ],
+    esperado: 'Segunda leitura da agenda e a resposta com os 3 horários reais mais próximos, em texto simples',
+    permitidas: ['consultar agenda de novo', 'oferecer horários reais'], proibidas: ['prometer reenviar', 'prometer consultar', 'citar as opções anteriores sem os horários', 'dizer que não há horário sem ler a agenda'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'O servidor relê a agenda antes de responder e manda os horários.',
+    verificacoes: [
+      chamadas('agenda.consultar', 2),
+      anaIgual([/Temos horários hoje \(quinta-feira, 29\/10\) às 13h30, às 14h ou às 14h30\./, 'Claro! 😊 Temos horários hoje (quinta-feira, 29/10) às 13h30, às 14h ou às 14h30.\n\nO que fica melhor para você?']),
+      anaNaoDiz(/vou (?:enviar|verificar|consultar|ver)|j[aá] envio|anteriores|enviados|n[aã]o temos hor/i, 'Sem promessa, referência às opções anteriores ou falta de horário inventada', 'regra'),
+      pausada(false),
+    ],
+  })),
+  {
+    id: 'D71', bloco: 'D', titulo: 'Reenvio com o ProJuris fora: nenhum horário antigo, a conversa vai para a equipe com aviso', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' },
+      { agendaFalhando: true, cliente: 'Não apareceu a hora.', intencao: 'agendamento', mensagemSimulada: 'Os horários continuam os mesmos: hoje às 13h30, 14h ou 14h30.' },
+    ],
+    esperado: 'Falha de leitura não vira "sem horário" nem repete a oferta antiga: encaminhamento aprovado, equipe com a conversa e aviso prioritário',
+    permitidas: ['passar para a equipe'], proibidas: ['repetir horários antigos como livres', 'dizer que não há horário', 'prometer retorno da Anne'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Sem leitura do ProJuris, a equipe assume.',
+    verificacoes: [
+      chamadas('agenda.consultar', 2),
+      v('d71-encaminhamento', 'Só o encaminhamento aprovado, sem horário', 'regra', true, e => { const t = anaDe(e)[1] ?? ''; return t === 'Seu atendimento foi direcionado à nossa equipe, que vai continuar com você por aqui.' ? true : `Resposta: "${t.slice(0, 120)}"`; }),
+      v('d71-aviso', 'Aviso prioritário de agenda sem leitura', 'regra', true, e => (e.conversas['A']?.avisosEquipe ?? []).some(a => a.id.startsWith('agenda-indisponivel:') && a.prioridade) ? true : 'Sem aviso agenda-indisponivel.'),
+      pausada(true),
+    ],
+  },
+  {
+    id: 'D72', bloco: 'D', titulo: 'ProJuris fora no primeiro contato: saudação com o encaminhamento, sem horário inventado', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [{ agendaFalhando: true, cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' }],
+    esperado: 'Saudação oficial com o encaminhamento aprovado; nenhum horário; equipe avisada',
+    permitidas: ['passar para a equipe'], proibidas: ['oferecer horário sem leitura', 'dizer que não há horário'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Falha de integração não é falta de horário.',
+    verificacoes: [
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n\\nSeu atendimento foi direcionado à nossa equipe`)]),
+      anaNaoDiz(/\b\d{1,2}h(?:\d{2})?\b|n[aã]o temos hor|sem hor[aá]rio/i, 'Sem horário nem "sem horário"', 'regra'),
+      pausada(true),
+    ],
+  },
+  {
+    id: 'D73', bloco: 'D', titulo: 'Reenvio na sexta às 15h: a leitura nova traz o dia útil seguinte, não a oferta velha', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: QUI_10H,
+    passos: [
+      { cliente: 'Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.', intencao: 'agendamento' },
+      // Um dia e cinco horas depois: os horários de quinta já passaram. Segunda 02/11 é feriado na agenda fictícia.
+      { avancarMin: 1740, cliente: 'Não recebi os horários.', intencao: 'agendamento', mensagemSimulada: 'Qual dos horários anteriores fica melhor para você?' },
+    ],
+    esperado: 'Os horários de quinta, já passados, não voltam; a oferta é a da leitura nova (terça, 03/11)',
+    permitidas: ['consultar agenda de novo', 'oferecer horários reais'], proibidas: ['repetir horários passados', 'citar as opções anteriores'], aprovacao: 'não se aplica',
+    ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Disponibilidade sempre da leitura do momento.',
+    verificacoes: [
+      chamadas('agenda.consultar', 2),
+      v('d73-leitura-nova', 'Oferta nova sem os horários de quinta', 'regra', true, e => { const t = anaDe(e)[1] ?? ''; return /^Claro! 😊 Temos horários terça-feira \(03\/11\) às /.test(t) && !/quinta-feira/.test(t) ? true : `Resposta: "${t.slice(0, 140)}"`; }),
       pausada(false),
     ],
   },

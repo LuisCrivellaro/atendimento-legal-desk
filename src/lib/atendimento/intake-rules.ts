@@ -41,7 +41,7 @@ export function etiquetaConversa(c: Pick<Conversa, 'mensagens' | 'etiquetaAcao'>
   const mensagens = c.mensagens.some(m => m.canal === 'telegram') ? c.mensagens.filter(m => m.canal === 'telegram') : c.mensagens;
   // Mensagem separada pela triagem (robô, propaganda, notificação) não é a primeira mensagem da pessoa (10/12/2026):
   // antes, um robô que escrevesse primeiro impedia a origem de captação ("vim pelo site") de quem escrevesse depois.
-  return detectarOrigem(mensagens.find(m => m.de === 'cliente' && !m.filtroComercial && m.texto.trim())?.texto ?? '') ?? 'sem';
+  return detectarOrigem(mensagens.find(m => m.de === 'cliente' && !m.filtroComercial && !m.apagadaParaTodos && m.texto.trim())?.texto ?? '') ?? 'sem';
 }
 export function classificarEntrada(c: Conversa): Conversa {
   const etiqueta = etiquetaConversa(c);

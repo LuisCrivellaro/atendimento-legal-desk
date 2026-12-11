@@ -71,6 +71,7 @@ import { ChatMessages, ClienteAvatar } from '@/components/office/chat-messages';
 import { ProcessReviews, VinculoPendente } from '@/components/office/process-reviews';
 import { CentroAvisos } from '@/components/office/centro-avisos';
 import { apagarMensagemAgente, corrigirMensagemEquipe } from '@/lib/atendimento/apagar-mensagem.functions';
+import { useMensagensApagadas } from '@/hooks/use-mensagens-apagadas';
 import { problemaTextoEdicao } from '@/lib/atendimento/apagar-mensagem';
 import { lerPreferencia, guardarPreferencia, noCelular } from '@/components/office/atendimento-preferencias';
 
@@ -171,6 +172,8 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
  const [arrastando,setArrastando]=useState(false);const receberArquivos=(lista:FileList|File[]|null|undefined)=>{const arquivos=[...(lista??[])];const f=arquivos[0];if(!f)return false;if(arquivos.length>1)toast.info('Um arquivo por vez: guardando o primeiro.');if(busy){toast.warning('Aguarde a ação atual terminar.');return true;}void upload(f);return true;};
  const temArquivo=(e:React.DragEvent)=>[...e.dataTransfer.types].includes('Files');
  const [anexoEnviar,setAnexoEnviar]=useState<{m:Mensagem;bytes?:number}|null>(null);const [legendaAnexo,setLegendaAnexo]=useState('');const [reenvioConferido,setReenvioConferido]=useState(false);const enviarAnexoFn=useServerFn(enviarAnexoCanal);const canalReal=canalData?.config.canal_ativo==='ultramsg';
+ /* Mensagem apagada para todos no WhatsApp (11/12/2026): o UltraMsg não avisa; com a conversa aberta, confere ao abrir e a cada 30 s. */
+ useMensagensApagadas(c.id,canalReal);
  // Anexo como está agora na conversa (não a cópia de quando o diálogo abriu): depois de uma falha, o "envio não
  // confirmado" e a caixa "Conferi" aparecem; antes a nova tentativa era recusada pelo servidor sem fim.
  const anexoAtual=anexoEnviar?(c.mensagens.find(x=>x.id===anexoEnviar.m.id)??anexoEnviar.m):undefined;
