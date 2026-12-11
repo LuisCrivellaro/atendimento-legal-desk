@@ -41,6 +41,8 @@ export interface Mensagem {
   status?: StatusMensagem | undefined;
   /** Anexo da equipe: guardado até haver recibo do canal; reservado antes do envio para não duplicar. */
   envioAnexo?: { reservadoEm?: string | undefined; enviadoEm?: string | undefined; falhouEm?: string | undefined } | undefined;
+  /** Anexo enviado ao cliente com outro nome (11/12/2026): o nome com que foi guardado. `arquivo` é o nome que o cliente recebeu. */
+  arquivoOriginal?: string | undefined;
   /** Texto da equipe enviado pelo servidor: reservado com o id gerado no navegador antes de chamar o canal (nova tentativa nunca duplica). */
   envio?: { estado: 'enviando' | 'falhou'; reservadoEm: string; falhouEm?: string | undefined; erro?: string | undefined; ambiguo?: boolean | undefined } | undefined;
   /** Modelo da biblioteca oficial usado nesta mensagem (histórico de utilização). */

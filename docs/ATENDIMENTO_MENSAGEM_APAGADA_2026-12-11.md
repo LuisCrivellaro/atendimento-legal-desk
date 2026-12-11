@@ -8,8 +8,9 @@ texto (mesmo horário, remetente e posição), atualizar a tela sem recarregar, 
 mensagem voltar depois de recarregar ou sincronizar, impedir que a Anne use o texto apagado e separar "Apagar para
 todos" de "Apagar para mim".
 
-Status: testado localmente (testes novos, suíte completa com 2.894 testes, tipos, build e demonstração local), **não
-commitado e não publicado**; não testado com o WhatsApp real (lista do que conferir no fim).
+Status: testado localmente (testes novos, suíte completa com 2.894 testes, tipos, build e demonstração local), commit
+92a2344 enviado à `main` do GitHub em 11/12/2026 (publicação, a pedido da Dra.); não testado com o WhatsApp real
+(lista do que conferir no fim).
 
 ## Limitação do UltraMsg
 

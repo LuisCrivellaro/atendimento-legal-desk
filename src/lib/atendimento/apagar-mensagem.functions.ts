@@ -52,7 +52,9 @@ export const apagarMensagemAgente=createServerFn({method:'POST'})
    if(motivo)throw new Error(`${motivo} Nada foi apagado.`);
    const contato=await contatoDaConversa(db,data.conversaId);
    const {apagarNoWhatsApp}=await import('./apagar-mensagem.server');
-   await apagarNoWhatsApp(m,contato,credenciais());
+   // Ids do WhatsApp já ligados a outras mensagens desta conversa nunca servem para localizar esta.
+   const outrosIds=new Set(c.mensagens.filter(x=>x.id!==m.id).flatMap(x=>[x.idWhatsApp,x.idExterno]).filter((x):x is string=>!!x));
+   await apagarNoWhatsApp(m,contato,credenciais(),outrosIds);
   }
   const {atualizarConversa}=await import('./ana.server');
   const em=new Date().toISOString();

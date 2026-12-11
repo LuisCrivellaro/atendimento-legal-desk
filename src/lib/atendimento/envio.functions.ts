@@ -9,6 +9,7 @@ import { conferirWebhookWhatsApp, urlPublicaApp, urlWebhookWhatsApp } from './ur
 import { concluirEnvioEquipe, falhaAmbigua, falharEnvioEquipe, reservarEnvioEquipe, type DecisaoReserva } from './envio-equipe';
 import { BUCKET_AUDIO, GRAVACAO_MAX_SEGUNDOS, GRAVACAO_MIN_SEGUNDOS, URL_AUDIO_PROVEDOR_SEGUNDOS, caminhoAudioEquipeValido, caminhoDaConversa, duracaoAudio, rotuloAudio } from './audio';
 import { lerOggOpus } from './ogg-opus';
+import { nomeFinalAnexo, problemaNomeAnexo, separarNomeArquivo } from './nome-anexo';
 import { destinoTelegram, lerDestinoTelegram } from './telegram-bots';
 import { comAvisoGravacao, temAvisoGravacao } from '../lgpd';
 import type { Conversa, Mensagem } from '../mock-data';
@@ -166,7 +167,7 @@ export const enviarAudioEquipe = createServerFn({ method: 'POST' })
  */
 export const enviarAnexoCanal = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().min(1).max(120), legenda: z.string().max(1024).optional(), reenvioConferido: z.boolean().optional() }))
+  .inputValidator(z.object({ conversaId: z.string().uuid(), mensagemId: z.string().min(1).max(120), legenda: z.string().max(1024).optional(), nome: z.string().max(300).optional(), reenvioConferido: z.boolean().optional() }))
   .handler(async ({ data, context }) => {
     const ator = await atorDoUsuario(context.supabase, context.userId);
     const { atualizarConversa } = await import('./ana.server');
@@ -182,6 +183,13 @@ export const enviarAnexoCanal = createServerFn({ method: 'POST' })
     const legenda = data.legenda?.trim() ?? '';
     const problema = legenda ? validarTextoEnvio(legenda) : undefined;
     if (problema) throw new Error(problema);
+    // Nome que o cliente recebe (11/12/2026): só em documento (foto não tem nome no WhatsApp), com a extensão guardada.
+    const imagem = m.tipo === 'imagem' || /\.(jpe?g|png|webp)$/i.test(m.arquivo);
+    const { extensao } = separarNomeArquivo(m.arquivo);
+    const problemaNome = !imagem && data.nome !== undefined ? problemaNomeAnexo(data.nome, extensao) : null;
+    if (problemaNome) throw new Error(`${problemaNome} Nada foi enviado.`);
+    const nomeEnvio = !imagem && data.nome !== undefined ? nomeFinalAnexo(data.nome, extensao) : m.arquivo;
+    const renomeado = nomeEnvio !== m.arquivo;
     const config = await carregarConfig(context.supabase);
     if (config.canal_ativo !== 'ultramsg') throw new Error('WhatsApp não está ativo. O anexo continua guardado e não foi enviado ao cliente.');
     const { contato, entradaAberta } = await destinoUltramsg(context.supabase, ator, { conversaId: data.conversaId, acao: 'enviarAnexo' });
@@ -201,8 +209,7 @@ export const enviarAnexoCanal = createServerFn({ method: 'POST' })
     const assinada = await context.supabase.storage.from('case-documents').createSignedUrl(m.path, 600);
     if (assinada.error || !assinada.data?.signedUrl) { await marcar(m.envioAnexo?.falhouEm ? m.envioAnexo : undefined); throw new Error('Não foi possível preparar o arquivo. Nada foi enviado.'); }
     const { enviarArquivoUltramsg } = await import('./canais/ultramsg');
-    const imagem = m.tipo === 'imagem' || /\.(jpe?g|png|webp)$/i.test(m.arquivo);
-    const r = await enviarArquivoUltramsg(contato.contato_externo, { tipo: imagem ? 'imagem' : 'documento', url: assinada.data.signedUrl, nome: m.arquivo, legenda }, { instancia: process.env['ULTRAMSG_INSTANCE_ID'] ?? '', token: process.env['ULTRAMSG_TOKEN'] ?? '' }, entradaAberta);
+    const r = await enviarArquivoUltramsg(contato.contato_externo, { tipo: imagem ? 'imagem' : 'documento', url: assinada.data.signedUrl, nome: nomeEnvio, legenda }, { instancia: process.env['ULTRAMSG_INSTANCE_ID'] ?? '', token: process.env['ULTRAMSG_TOKEN'] ?? '' }, entradaAberta);
     if (!r.ok) {
       await marcar({ reservadoEm: agora, falhouEm: new Date().toISOString() });
       await auditar(context.supabase, ator, 'enviarAnexo', 'Falha no envio de anexo pelo WhatsApp', 'erro', r.erro);
@@ -210,8 +217,8 @@ export const enviarAnexoCanal = createServerFn({ method: 'POST' })
     }
     await atualizarConversa(context.supabase, data.conversaId, x => ({
       ...x,
-      mensagens: x.mensagens.map(y => y.id === data.mensagemId ? { ...y, ...(legenda ? { texto: legenda } : {}), canal: 'ultramsg', idExterno: r.idExterno, status: 'enviada' as const, envioAnexo: { reservadoEm: agora, enviadoEm: new Date().toISOString() } } : y),
-      timeline: [...x.timeline, { data: new Date().toISOString(), evento: `Anexo enviado ao cliente pelo WhatsApp: ${m.arquivo}` }],
+      mensagens: x.mensagens.map(y => y.id === data.mensagemId ? { ...y, ...(legenda ? { texto: legenda } : {}), ...(renomeado ? { arquivo: nomeEnvio, arquivoOriginal: y.arquivoOriginal ?? m.arquivo } : {}), canal: 'ultramsg', idExterno: r.idExterno, status: 'enviada' as const, envioAnexo: { reservadoEm: agora, enviadoEm: new Date().toISOString() } } : y),
+      timeline: [...x.timeline, { data: new Date().toISOString(), evento: `Anexo enviado ao cliente pelo WhatsApp: ${nomeEnvio}${renomeado ? ` (guardado como ${m.arquivo})` : ''}` }],
     }));
     await auditar(context.supabase, ator, 'enviarAnexo', resumoEnvio('whatsapp', contato.contato_externo, contato.telefone_ficticio, legenda.length), 'sucesso');
     return { ok: true as const, idExterno: r.idExterno };

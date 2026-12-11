@@ -473,8 +473,9 @@ de 07/12 e 10/12):
   do ProJuris em formato desconhecido é falha, nunca agenda vazia.
 - Preferência que cabe em mais de uma opção oferecida ("Sexta de manhã") recebe a pergunta entre elas, sem nova leitura;
   "NÃO" ao lembrete sem horário lido passa a conversa para a equipe.
-- Status em 11/12/2026: testado localmente (suíte completa, tipos e build), **não commitado e não publicado**; não
-  testado com o ProJuris, o WhatsApp nem o modelo reais; oito decisões da Dra. no fim do registro.
+- Status em 11/12/2026: testado localmente (suíte completa, tipos e build), commit 92a2344 enviado à `main` do GitHub
+  (publicação, a pedido da Dra.); não testado com o ProJuris, o WhatsApp nem o modelo reais; oito decisões da Dra. no
+  fim do registro.
 
 ## Mensagem apagada para todos no WhatsApp (11/12/2026)
 
@@ -491,9 +492,26 @@ daqui em diante:
   para a Anne. Chave mestra `WHATSAPP_EXCLUSOES_DESLIGADA=1`.
 - A Anne nunca responde nem lê o que o cliente apagou; apagada antes ou durante a resposta, a resposta escrita com ela
   não sai e o resto do turno é respondido uma vez.
-- Status em 11/12/2026: testado localmente (suíte completa, tipos, build e demonstração), **não commitado e não
-  publicado**; não testado com o WhatsApp real (que a leitura do chat traga `revoked` ainda precisa ser conferido);
-  quatro decisões da Dra. no fim do registro.
+- Status em 11/12/2026: testado localmente (suíte completa, tipos, build e demonstração), commit 92a2344 enviado à
+  `main` do GitHub (publicação, a pedido da Dra.); não testado com o WhatsApp real (que a leitura do chat traga
+  `revoked` ainda precisa ser conferido); quatro decisões da Dra. no fim do registro.
+
+## Apagar o PDF enviado e escolher o nome do arquivo (11/12/2026)
+
+Pedido da Dra.: a equipe não conseguia apagar os PDFs que mandava na conversa e quer escolher o nome do arquivo antes
+de enviar ao cliente. Registro em `docs/ATENDIMENTO_ANEXO_NOME_APAGAR_2026-12-11.md`; regra técnica no fim de
+`src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- Anexo guardado e ainda não enviado tem menu com "Apagar para mim" (sai da conversa para a conta, continua no caso e
+  em Documentos); "Apagar para todos" fica travado com o motivo.
+- O prazo de 2 dias para apagar para todos conta do envio ao cliente. Sem o id do eco, o anexo enviado é achado no chat
+  do contato só como a única mensagem nossa do mesmo tipo no intervalo do envio, com o mesmo nome quando o chat o traz;
+  na dúvida, nada é apagado.
+- Antes de enviar um documento, a equipe escreve o nome que o cliente recebe (`nome-anexo.ts`, extensão mantida, até
+  120 caracteres, conferido também no servidor). Foto não tem nome. O balão mostra o nome enviado e guarda o original
+  em `arquivoOriginal`; o arquivo do caso, Documentos e o Drive não mudam de nome.
+- Status em 11/12/2026: testado localmente (suíte completa, tipos, build e demonstração no computador e no celular) e
+  enviado à `main` do GitHub (publicação, a pedido da Dra.); não testado com o WhatsApp real; duas decisões da Dra. no
+  fim do registro.
 
 ## Identidade visual (obrigatória)
 

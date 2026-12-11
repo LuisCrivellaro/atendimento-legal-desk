@@ -28,14 +28,28 @@ export function mensagemDaEquipe(m: Mensagem): boolean {
   return m.de === 'escritorio' && !mensagemDoAgente(m);
 }
 
-/** Menu de opções da mensagem: toda mensagem da Anne e as da equipe que já têm resultado do canal. */
+/**
+ * Anexo que a equipe guardou na conversa e ainda não saiu pelo WhatsApp (sem recibo do canal). Só aparece aqui; por
+ * isso pode ser apagado para a conta atual, nunca "para todos" (11/12/2026).
+ */
+export function anexoGuardadoSemEnvio(m: Mensagem): boolean {
+  return mensagemDaEquipe(m) && !!m.arquivo && !!m.path && !!m.salvoStart && !m.status && !m.idExterno;
+}
+
+/** Menu de opções da mensagem: toda mensagem da Anne, as da equipe que já têm resultado do canal e o anexo guardado. */
 export function temMenuMensagem(m: Mensagem): boolean {
   if (m.apagadaParaTodos) return false;
-  return mensagemDoAgente(m) || (mensagemDaEquipe(m) && !!m.status);
+  return mensagemDoAgente(m) || (mensagemDaEquipe(m) && (!!m.status || anexoGuardadoSemEnvio(m)));
+}
+
+/** Momento em que a mensagem saiu: o anexo guardado antes pode ter sido enviado ao cliente bem depois. */
+function instanteEnvio(m: Mensagem): number {
+  const enviado = Date.parse(m.envioAnexo?.enviadoEm ?? '');
+  return Number.isFinite(enviado) ? enviado : Date.parse(m.dataHora ?? '');
 }
 
 function idade(m: Mensagem, agora: Date): number | undefined {
-  const t = Date.parse(m.dataHora ?? '');
+  const t = instanteEnvio(m);
   return Number.isFinite(t) ? agora.getTime() - t : undefined;
 }
 
@@ -49,6 +63,7 @@ function motivoSemEnvioVerificavel(m: Mensagem): string | null {
   if (m.de !== 'escritorio') return 'Só mensagens enviadas pelo escritório.';
   if (m.apagadaParaTodos) return 'Mensagem já apagada.';
   if (m.status === 'simulada') return 'Mensagem simulada: não saiu pelo WhatsApp.';
+  if (anexoGuardadoSemEnvio(m)) return 'Arquivo ainda não enviado ao cliente: só aparece aqui.';
   if (!m.status || !COM_RECIBO.has(m.status)) return 'Sem recibo de envio do WhatsApp.';
   if (m.canal !== 'ultramsg' || !(m.idWhatsApp || m.idExterno)) return 'Sem envio pelo WhatsApp que possa ser conferido.';
   if (idade(m, new Date(0)) === undefined) return 'Sem data de envio registrada.';

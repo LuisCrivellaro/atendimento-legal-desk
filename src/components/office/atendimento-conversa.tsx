@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { confirmar } from '@/components/confirmar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { PIPELINE, type Conversa, type Mensagem } from '@/lib/mock-data';
 import { n8n } from '@/services/integracoes';
@@ -72,7 +73,8 @@ import { ProcessReviews, VinculoPendente } from '@/components/office/process-rev
 import { CentroAvisos } from '@/components/office/centro-avisos';
 import { apagarMensagemAgente, corrigirMensagemEquipe } from '@/lib/atendimento/apagar-mensagem.functions';
 import { useMensagensApagadas } from '@/hooks/use-mensagens-apagadas';
-import { problemaTextoEdicao } from '@/lib/atendimento/apagar-mensagem';
+import { anexoGuardadoSemEnvio, problemaTextoEdicao } from '@/lib/atendimento/apagar-mensagem';
+import { NOME_ANEXO_MAX, nomeFinalAnexo, problemaNomeAnexo, separarNomeArquivo } from '@/lib/atendimento/nome-anexo';
 import { lerPreferencia, guardarPreferencia, noCelular } from '@/components/office/atendimento-preferencias';
 
 // Centro de avisos: "Notícias processuais" aparece para sênior/admin mesmo sem pedido; só conta com pedido a revisar ou erro.
@@ -177,7 +179,18 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
  // Anexo como está agora na conversa (não a cópia de quando o diálogo abriu): depois de uma falha, o "envio não
  // confirmado" e a caixa "Conferi" aparecem; antes a nova tentativa era recusada pelo servidor sem fim.
  const anexoAtual=anexoEnviar?(c.mensagens.find(x=>x.id===anexoEnviar.m.id)??anexoEnviar.m):undefined;
- const enviarAnexoAoCliente=()=>{const alvo=anexoEnviar;const reenvio=!!anexoAtual?.envioAnexo?.falhouEm;if(!alvo||!canalReal||(reenvio&&!reenvioConferido))return;setBusy(true);void executar('Enviar anexo ao cliente',async()=>{await enviarAnexoFn({data:{conversaId:c.id,mensagemId:alvo.m.id,...(legendaAnexo.trim()?{legenda:legendaAnexo.trim()}:{}),...(reenvio?{reenvioConferido:true}:{})}});await recarregarConversa(qc,c.id);setAnexoEnviar(null);setLegendaAnexo('');setReenvioConferido(false);toast.success('Anexo enviado ao cliente; recibo do WhatsApp registrado.');}).finally(()=>{setBusy(false);void recarregarConversa(qc,c.id).catch(()=>{});});};
+ // Nome que o cliente recebe (11/12/2026): a equipe escreve o nome e a extensão do arquivo guardado é mantida. Foto não
+ // tem nome no WhatsApp, por isso o campo só aparece em documento.
+ // A janela mantém o último anexo enquanto fecha (como a de apagar), sem a prévia e o campo sumirem na animação.
+ const ultimoAnexo=useRef(anexoEnviar);if(anexoEnviar)ultimoAnexo.current=anexoEnviar;const anexoVisivel=anexoEnviar??ultimoAnexo.current;
+ const [nomeAnexo,setNomeAnexo]=useState('');
+ const partesAnexo=separarNomeArquivo(anexoVisivel?.m.arquivo??'');
+ const anexoDocumento=!!anexoVisivel?.m.arquivo&&anexoVisivel.m.tipo!=='imagem'&&!/\.(jpe?g|png|webp)$/i.test(anexoVisivel.m.arquivo);
+ const problemaNome=anexoDocumento?problemaNomeAnexo(nomeAnexo,partesAnexo.extensao):null;
+ const nomeAnexoCliente=anexoDocumento&&!problemaNome?nomeFinalAnexo(nomeAnexo,partesAnexo.extensao):anexoVisivel?.m.arquivo;
+ // Cada abertura começa com o nome guardado; fechar não mexe no campo.
+ useEffect(()=>{if(anexoEnviar)setNomeAnexo(separarNomeArquivo(anexoEnviar.m.arquivo??'').base);},[anexoEnviar]);
+ const enviarAnexoAoCliente=()=>{const alvo=anexoEnviar;const reenvio=!!anexoAtual?.envioAnexo?.falhouEm;if(!alvo||!canalReal||(reenvio&&!reenvioConferido)||problemaNome)return;setBusy(true);void executar('Enviar anexo ao cliente',async()=>{await enviarAnexoFn({data:{conversaId:c.id,mensagemId:alvo.m.id,...(legendaAnexo.trim()?{legenda:legendaAnexo.trim()}:{}),...(anexoDocumento?{nome:nomeAnexo}:{}),...(reenvio?{reenvioConferido:true}:{})}});await recarregarConversa(qc,c.id);setAnexoEnviar(null);setLegendaAnexo('');setReenvioConferido(false);toast.success('Anexo enviado ao cliente; recibo do WhatsApp registrado.');}).finally(()=>{setBusy(false);void recarregarConversa(qc,c.id).catch(()=>{});});};
  const primary:AttendanceAction[]=c.etapa==='inicial'?['horarios','contrato','cobranca']:c.etapa==='documentos'?['docs','faltantes','provas']:['retorno','provas','cobranca'];
  const updateCase=async(fn:(c:Conversa)=>Conversa)=>{await save(fn(latest.current));};
  const refreshSummary=()=>void executar('Resumir conversa',async()=>{const r=await ai({data:{casoId:c.id,kind:'resumo'}});setSummary(r.texto);});
@@ -297,10 +310,18 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
       <p className="text-sm text-muted-foreground">O arquivo já está guardado no caso{c.pastaDrive?' e na pasta do Google Drive':''}. Ele só chega ao cliente se você confirmar o envio.</p>
       <section className="rounded-lg border bg-surface-subtle p-3 text-sm">
        <h3 className="mb-1 text-2xs font-semibold text-muted-foreground">Prévia</h3>
-       <p className="break-all font-medium">{anexoEnviar?.m.arquivo}</p>
-       {anexoEnviar?.bytes?<p className="text-xs text-muted-foreground">{(anexoEnviar.bytes/1024/1024).toFixed(1).replace('.',',')} MB</p>:null}
+       <p className="break-all font-medium">{nomeAnexoCliente}</p>
+       {anexoVisivel?.bytes?<p className="text-xs text-muted-foreground">{(anexoVisivel.bytes/1024/1024).toFixed(1).replace('.',',')} MB</p>:null}
        {legendaAnexo.trim()&&<p className="mt-1 whitespace-pre-wrap">{legendaAnexo.trim()}</p>}
       </section>
+      {anexoDocumento&&<div className="space-y-1.5">
+       <label htmlFor="nome-anexo" className="block text-sm font-medium">Nome do arquivo para o cliente</label>
+       <div className="flex items-center gap-2">
+        <Input id="nome-anexo" name="nome-anexo" value={nomeAnexo} maxLength={NOME_ANEXO_MAX+10} autoComplete="off" spellCheck={false} aria-invalid={!!problemaNome} aria-describedby="nome-anexo-ajuda" onChange={e=>setNomeAnexo(e.target.value)} className="min-w-0 flex-1"/>
+        {partesAnexo.extensao&&<span className="shrink-0 text-sm text-muted-foreground">{partesAnexo.extensao}</span>}
+       </div>
+       <p id="nome-anexo-ajuda" aria-live="polite" className={cn('text-xs',problemaNome?'text-destructive':'text-muted-foreground')}>{problemaNome??'É o nome que o cliente vê no WhatsApp. Em Documentos, o arquivo continua com o nome original.'}</p>
+      </div>}
       <label className="block text-sm font-medium">Legenda (opcional)<Textarea aria-label="Legenda do anexo" maxLength={1024} value={legendaAnexo} onChange={e=>setLegendaAnexo(e.target.value)} className="mt-1.5 min-h-16 font-normal"/></label>
       {anexoAtual?.envioAnexo?.falhouEm&&(
        <div className="space-y-1.5 rounded-lg border border-pending-border bg-pending px-3 py-2 text-xs text-pending-foreground">
@@ -311,7 +332,7 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
       {!canalReal&&<p className="rounded-lg border border-pending-border bg-pending px-3 py-2 text-xs text-pending-foreground">WhatsApp não está ativo: o anexo fica só guardado (não enviado ao cliente).</p>}
       <DialogFooter>
        <Button variant="outline" disabled={busy} onClick={fecharAnexo}>Só guardar</Button>
-       <Button disabled={busy||!canalReal||(!!anexoAtual?.envioAnexo?.falhouEm&&!reenvioConferido)} title={!canalReal?'WhatsApp não está ativo':anexoAtual?.envioAnexo?.falhouEm&&!reenvioConferido?'Confirme que conferiu a conversa do cliente':undefined} onClick={enviarAnexoAoCliente}>{busy?<Loader2 className="animate-spin"/>:<Send/>}Enviar ao cliente</Button>
+       <Button disabled={busy||!canalReal||!!problemaNome||(!!anexoAtual?.envioAnexo?.falhouEm&&!reenvioConferido)} title={!canalReal?'WhatsApp não está ativo':problemaNome??(anexoAtual?.envioAnexo?.falhouEm&&!reenvioConferido?'Confirme que conferiu a conversa do cliente':undefined)} onClick={enviarAnexoAoCliente}>{busy?<Loader2 className="animate-spin"/>:<Send/>}Enviar ao cliente</Button>
       </DialogFooter>
      </DialogContent>
     </Dialog>
@@ -325,8 +346,8 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
     <Dialog open={!!excluir} onOpenChange={v=>{if(!v&&!apagando)setExcluir(null);}}>
      <DialogContent>
       <DialogHeader><DialogTitle>{excluirVisivel?.paraTodos?'Apagar para todos?':'Apagar para mim?'}</DialogTitle></DialogHeader>
-      <p className="text-sm text-muted-foreground">{excluirVisivel?.paraTodos?'A exclusão será solicitada ao WhatsApp e pode ser recusada. Não cancela agendamentos nem impede que o cliente já tenha lido a mensagem.':'A mensagem desaparecerá apenas desta conta no Atendimento. Ela continuará no WhatsApp do cliente.'}</p>
-      <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle p-3 text-sm">{excluirVisivel?.m.texto||excluirVisivel?.m.arquivo||'Mensagem sem texto'}</p>
+      <p className="text-sm text-muted-foreground">{excluirVisivel?.paraTodos?`A exclusão será solicitada ao WhatsApp e pode ser recusada. Não cancela agendamentos nem impede que o cliente já tenha lido a mensagem.${excluirVisivel.m.arquivo?' O arquivo continua guardado em Documentos.':''}`:excluirVisivel&&anexoGuardadoSemEnvio(excluirVisivel.m)?'O arquivo não foi enviado ao cliente. Ele sai da conversa só para esta conta e continua guardado em Documentos.':'A mensagem desaparecerá apenas desta conta no Atendimento. Ela continuará no WhatsApp do cliente.'}</p>
+      <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle p-3 text-sm">{[excluirVisivel?.m.arquivo,excluirVisivel?.m.texto].filter(Boolean).join('\n')||'Mensagem sem texto'}</p>
       <DialogFooter>
        <Button variant="outline" disabled={apagando} onClick={()=>setExcluir(null)}>Cancelar</Button>
        <Button variant="destructive" disabled={apagando} onClick={async()=>{if(!excluir)return;setApagando(true);try{await apagar({data:{conversaId:c.id,mensagemId:excluir.m.id,paraTodos:excluir.paraTodos}});await recarregarConversa(qc,c.id);setExcluir(null);toast.success(excluir.paraTodos?'Exclusão confirmada pelo WhatsApp.':'Mensagem apagada para esta conta.');}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível apagar a mensagem.');}finally{setApagando(false);}}}>{apagando?<Loader2 className="animate-spin"/>:<Trash2/>}Apagar</Button>

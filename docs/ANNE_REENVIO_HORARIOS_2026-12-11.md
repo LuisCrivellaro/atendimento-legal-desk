@@ -208,5 +208,5 @@ nacionais, janelas de 15, 30 e 45 dias úteis e a releitura ao vivo do ProJuris 
 ## Situação
 
 Testado localmente em 11/12/2026: suíte completa com 190 arquivos e 2.864 testes verdes (antes desta rodada: 189 e
-2.791), bateria do simulador com 119 cenários, tipos sem erro e build de produção concluído. Não commitado e **não
-publicado**; não testado com o ProJuris, o WhatsApp nem o modelo reais.
+2.791), bateria do simulador com 119 cenários, tipos sem erro e build de produção concluído. Commit 92a2344, enviado à `main` do
+GitHub em 11/12/2026 (publicação, a pedido da Dra.); não testado com o ProJuris, o WhatsApp nem o modelo reais.
