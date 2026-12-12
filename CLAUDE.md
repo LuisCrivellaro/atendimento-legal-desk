@@ -526,9 +526,11 @@ escritório, com o acesso administrativo dela e sem os atos de advogado. Registr
   aprovar a base jurídica (só a sênior, `podeDecidirBaseJuridica`).
 - Papel só por SQL com autorização da Dra. (A11b para o Luis; `acesso_liberado` para pessoas novas). Abrir a entrada do
   WhatsApp numa conta que não é a do escritório é recusado.
-- Repositório público no GitHub e produção sem A01/A03: plano no registro.
-- Status em 11/12/2026: testado localmente (suíte completa, tipos, build, demonstração), **não publicado, nenhum SQL
-  aplicado**; roteiro e seis decisões da Dra. no fim do registro.
+- Repositório público no GitHub: plano no registro.
+- Status em 12/12/2026: código publicado (c5bd515). Na produção, por volta de 00h30–00h45, com autorização do Luis:
+  A01, A03, A14/A15, A11 e A11b aplicadas pelo editor SQL do Lovable Cloud, e a conta de teste sem papel. Conferido por
+  consultas e por simulação do login do Luis; falta o primeiro acesso real dele e o teste das duas contas juntas.
+  Decisões da Dra. no fim do registro.
 
 ## Identidade visual (obrigatória)
 

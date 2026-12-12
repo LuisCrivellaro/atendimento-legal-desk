@@ -214,6 +214,44 @@ peça no chat do Lovable: "crie o usuário lipecrivellaro468@gmail.com com o e-m
 e-mail; não altere outros usuários"). O gatilho da A01 dá o papel `admin`, e o login com Google seguinte, com o mesmo
 e-mail, entra nessa conta.
 
+### Aplicação em produção (12/12/2026, por volta de 00h30, horário de Brasília)
+
+Feita pelo editor SQL do Lovable Cloud (projeto "CSlawyers"), com a autorização do Luis no chat ("Sim, pode aplicar").
+O que se encontrou antes:
+- Backup diário do banco no Lovable Cloud (Database → Manage → Backups), o último de 11/12/2026 às 08:24 UTC.
+  `case-documents` privado (`public = false`, limite de 20 MB).
+- Três contas: a da Dra. (`advogada_senior`, `admin` e `atendente`; o cargo "Atendente Master (acesso total)" é o dela,
+  então a decisão 4 da seção 7 se resolve), a do Luis (já existia, só `atendente`, login com Google) e uma conta de
+  teste com domínio de demonstração, só `atendente`, que nunca entrou. Não existe conta do Fernando.
+- Só a conta da Dra. tem área de trabalho (379 casos), a entrada do WhatsApp está aberta só nela e não havia nenhuma
+  aprovação jurídica gravada.
+- As 11 funções que os SQLs trocam eram idênticas às da última migração do repositório (comparação por md5 do corpo sem
+  espaços), então cada `_desfazer.sql` devolve exatamente o que estava lá.
+- O site publicado já rodava o código do commit c5bd515. O "Build malsucedido" dos cartões do Lovable é da prévia.
+
+O que foi aplicado, nesta ordem, cada um numa transação: A01, A03 e A14/A15. Conferido depois: a lista de liberados
+existe e o navegador não chega a ela; como visitante sem login, `material_status`, `has_role` e `destino_canal`
+respondem "permission denied"; a tabela `a14_aprovacoes_migradas` existe (0 cópias) e a trava das etapas 6 a 9 está
+ativa. O servidor continuou gravando depois da A03.
+
+Depois, com nova autorização do Luis ("Sim, pode seguir"), por volta de 00h40:
+1. A conta de teste perdeu o papel `atendente` (uma linha em `user_roles`; a conta e os 5 casos de demonstração dela
+   ficaram). Com a A11, qualquer conta com papel passa a ver as conversas do escritório. Para desfazer:
+   `insert into public.user_roles (user_id, role) select id, 'atendente' from auth.users where email = 'teste.assessora@cslawyers-demo.com';`
+2. A11: a conta do escritório ficou a da Dra. (a única com a entrada do WhatsApp aberta), com as 19 regras da equipe.
+   Ficaram fora só os 10 casos de demonstração (5 na conta do Luis, 5 na de teste).
+3. A11b: a conta do Luis ficou com `admin` e `atendente` e cargo "Administrador"; a Dra. continua com `advogada_senior`,
+   `admin` e `atendente`. `approve_material` só aceita advogado.
+
+Conferência por simulação no banco, com o login do Luis, num bloco que termina em erro de propósito para nada ficar
+gravado: ele enxerga 384 dos 389 casos (os 379 do escritório e os 5 de demonstração dele), a área de trabalho do
+escritório, os 1.196 arquivos de `case-documents` e a cópia do ProJuris; `material_status` devolve `canApprove = false`;
+`approve_material` recusa com "Aprovação jurídica reservada ao advogado sênior ou júnior". O monitor de 5 minutos rodou
+às 00:40 sem etapa com falha e a rotina de 1 minuto continuou rodando.
+
+Falta, com o Luis: o primeiro acesso dele (passo 6 acima) e o teste das duas contas juntas (passo 7). O cadastro por
+e-mail não foi desligado no Auth (passo 6 da A01): o gatilho da A01 já recusa e-mail não liberado.
+
 ## 6. Como desfazer
 
 - Só a A11b: `docs/sql/A11b_acesso_administrativo_desfazer.sql`. A conta do Luis volta a `atendente` (só Atendimento), a
