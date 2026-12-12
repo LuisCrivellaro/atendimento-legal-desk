@@ -131,7 +131,7 @@ export function AutomacoesCriticasPanel() {
             </ul>
             {!!confirmacoes.length && (
               <details className="group border-t px-4 py-2" open={confirmacoes.some(t => ['falhou', 'perdida', 'incerta', 'bloqueada'].includes(t.status))}>
-                <summary className={resumoClasse}><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />Registro das confirmações (últimas 36 h): {confirmacoes.length}</summary>
+                <summary className={resumoClasse}><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-(--motion-fast) group-open:rotate-90" />Registro das confirmações (últimas 36 h): {confirmacoes.length}</summary>
                 <ul className="space-y-1 pb-1 pt-2 text-xs">
                   {confirmacoes.map(t => (
                     <li key={t.id} className="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@ export function AutomacoesCriticasPanel() {
 
         {c && (
           <details className="group border-t px-4 py-2.5">
-            <summary className={resumoClasse}><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />Partes da última execução e histórico</summary>
+            <summary className={resumoClasse}><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-(--motion-fast) group-open:rotate-90" />Partes da última execução e histórico</summary>
             <ul className="space-y-0.5 pt-2 text-xs">
               {Object.entries(c.partes).map(([nome, p]) => <li key={nome}><span className={p.ok ? '' : 'font-medium text-destructive'}>{ROTULO_PARTE[nome] ?? nome}</span>: {p.ok ? Object.entries(p.resumo ?? {}).filter(([k, v]) => k !== 'motivos' && v !== 0).map(([k, v]) => `${k}: ${String(v)}`).join(' · ') || 'ok' : `falha (${p.erro ?? 'sem detalhe'})`}</li>)}
             </ul>

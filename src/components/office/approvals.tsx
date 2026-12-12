@@ -166,7 +166,7 @@ export function ApprovalsPage() {
                           title={ativo ? 'Mostrar todos os advogados' : `Mostrar só as minutas de ${l.name}`}
                           onClick={() => setLawyer(ativo ? 'all' : l.id)}
                           className={cn(
-                            'flex min-h-10 w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm outline-none transition-colors duration-[var(--motion-quick)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                            'flex min-h-10 w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm outline-none transition-colors duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                             ativo ? 'bg-secondary font-medium text-foreground' : 'text-foreground hover:bg-surface-subtle',
                           )}
                         >

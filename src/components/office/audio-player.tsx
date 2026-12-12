@@ -86,7 +86,7 @@ export function PlayerAudio({ fonte, duracao, rotulo, className }: { fonte: Font
   return (
     <div className={cn('flex min-w-0 items-center gap-2 py-0.5', className)} role="group" aria-label={rotulo}>
       <button type="button" onClick={alternar} disabled={!fonte || estado === 'carregando'} aria-label={titulo} title={titulo}
-        className={cn('flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-[var(--motion-quick)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
+        className={cn('flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--motion-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
           estado === 'erro' ? 'bg-destructive-soft text-destructive' : 'bg-primary text-primary-foreground enabled:hover:bg-primary-hover disabled:opacity-50')}>
         {estado === 'carregando' ? <Loader2 className="size-4 animate-spin" /> : estado === 'erro' ? <AlertCircle className="size-4" /> : estado === 'tocando' ? <Pause className="size-4 fill-current" /> : <Play className="size-4 translate-x-px fill-current" />}
       </button>

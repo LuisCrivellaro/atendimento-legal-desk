@@ -117,7 +117,7 @@ export function AnneSecretariaPainel({ c, modoPadrao, disabled, onAlterado }: { 
   const resumo = `Anne · ${ativas.length ? `${ativas.length} automaç${ativas.length === 1 ? 'ão ativa' : 'ões ativas'}` : 'sem automação ativa'}${mostraSituacao ? ` · consulta ${ROTULO_SITUACAO[situacao.estado]}${podeRegistrar ? ' (registrar)' : ''}` : ''}`;
   return (
     <details open data-tom={tom} data-critico={t09Falhou ? '' : undefined} data-resumo={resumo} className={`group/anne shrink-0 border-t text-xs ${t09Falhou ? 'border-destructive-border bg-destructive-soft' : 'bg-card'}`}>
-      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-surface-subtle [&::-webkit-details-marker]:hidden">
         <Bot className="size-4 shrink-0 text-primary" />
         <span className="aviso-texto min-w-0 flex-1 truncate">
           <span className="font-medium text-foreground">Anne</span>
@@ -126,7 +126,7 @@ export function AnneSecretariaPainel({ c, modoPadrao, disabled, onAlterado }: { 
           {t09Falhou && <span className="font-medium text-destructive-soft-foreground"> · checklist T09 sem recibo do WhatsApp</span>}
           {acoes[0] && <span> · última decisão: {acoes[0].texto}</span>}
         </span>
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform duration-200 group-open/anne:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform duration-(--motion-base) group-open/anne:rotate-180 motion-reduce:transition-none" />
       </summary>
       <div data-aviso-detalhe="" className="divide-y divide-graphite-100 px-3 pb-2">
         {mostraSituacao && (

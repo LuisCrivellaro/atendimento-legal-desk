@@ -26,7 +26,7 @@ export const ItemConversa=memo(function ItemConversa({c,nome,foto,selecionada,us
    data-conversa={c.id}
    aria-current={selecionada||undefined}
    onClick={()=>onOpen(c)}
-   className={cn('flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left outline-none transition-[background-color,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0',selecionada?'bg-[var(--sx-tint)] shadow-[inset_3px_0_0_var(--sx-accent)]':'hover:bg-[var(--sx-canvas)]')}
+   className={cn('flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0',selecionada?'bg-[var(--sx-tint)] shadow-[inset_3px_0_0_var(--sx-accent)]':'hover:bg-[var(--sx-canvas)]')}
   >
    <ClienteAvatar nome={nome} foto={foto} className="size-10 text-xs"/>
    <span className="min-w-0 flex-1">

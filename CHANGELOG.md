@@ -3,6 +3,20 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 12/12/2026: movimento mais rápido e uniforme
+
+Pedido da equipe, com o Váltrio ADV como referência. Só animações e transições; nada mudou de lugar, de cor ou de
+função. Testado na demonstração, no computador e no celular. Na `main` local sem commit, **não enviado ao GitHub e não
+publicado**. Detalhes em `docs/MOVIMENTO_2026-12-12.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Abrir o Painel | Blocos entravam um a um com desfoque, até ~1,4s | Entram juntos em 240ms, em ordem |
+| Clicar num botão | Ficava menor de repente | Aperta e volta em 150ms |
+| Modal, menu, gaveta, abas | Durações diferentes entre si (150–500ms) | 150ms nos menus e dicas, 240ms nos modais, gavetas e abas |
+| Menu lateral, Painel e cabeçalho das telas | Brilhos, orbes e ícones se movendo sem parar | Parados |
+| Mensagem nova no Atendimento | Entrava deslizando | Aparece parada |
+
 ## 08/12/2026: arquivos do cliente guardados, com prévia e Baixar
 
 Pedido da Dra. Carolina. Testado localmente e na demonstração e enviado à `main` do GitHub (publicação); ainda não

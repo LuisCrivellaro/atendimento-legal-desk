@@ -144,7 +144,7 @@ export function SeletorEmoji({ campo, valor, aoMudar, desabilitado }: {
                 const Icone = ICONE_CATEGORIA[c.id];
                 return (
                   <button key={c.id} type="button" aria-label={c.rotulo} title={c.rotulo} aria-pressed={ativa === c.id} onClick={() => irParaCategoria(c.id)}
-                    className={cn('flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-[var(--motion-quick)] hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    className={cn('flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       ativa === c.id && 'bg-secondary text-foreground')}>
                     <Icone aria-hidden="true" className="size-4" />
                   </button>
@@ -167,7 +167,7 @@ export function SeletorEmoji({ campo, valor, aoMudar, desabilitado }: {
                     return (
                       <button key={`${s.id}-${emoji.e}`} type="button" data-indice={i} tabIndex={i === foco ? 0 : -1} aria-label={emoji.n} title={emoji.n}
                         onClick={() => inserir(emoji)} onFocus={() => { setFoco(i); if (s.id !== 'resultados') setAtiva(s.id); }}
-                        className="emoji-glifo flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors duration-[var(--motion-quick)] hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        className="emoji-glifo flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--motion-fast) hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         {emoji.e}
                       </button>
                     );

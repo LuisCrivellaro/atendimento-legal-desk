@@ -128,10 +128,10 @@ function AlertaCompacto({ papel, tom, titulo, acao, children }: { papel: 'alert'
   const Icone = tom === 'erro' ? AlertTriangle : PauseCircle;
   return (
     <div role={papel} className={cn('shrink-0 border-b text-xs', tom === 'erro' ? 'border-destructive-border bg-destructive-soft text-destructive-soft-foreground' : 'border-pending-border bg-pending text-pending-foreground')}>
-      <button type="button" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto(v => !v)} className="flex w-full items-start gap-2 px-3 py-2 text-left pointer-coarse:py-3.5 transition-colors duration-150 hover:bg-graphite-900/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      <button type="button" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto(v => !v)} className="flex w-full items-start gap-2 px-3 py-2 text-left pointer-coarse:py-3.5 transition-colors duration-(--motion-fast) hover:bg-graphite-900/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <Icone aria-hidden="true" className={cn('size-4 shrink-0', tom === 'erro' ? 'text-destructive' : 'text-warning-700')} />
         <span className="min-w-0 flex-1 font-semibold leading-4">{titulo}</span>
-        <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium leading-4">{aberto ? 'Menos' : 'Detalhes'}<ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform duration-200 motion-reduce:transition-none', aberto && 'rotate-180')} /></span>
+        <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium leading-4">{aberto ? 'Menos' : 'Detalhes'}<ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform duration-(--motion-base) motion-reduce:transition-none', aberto && 'rotate-180')} /></span>
       </button>
       {acao && <div className="-mt-0.5 px-3 pb-2 pl-9">{acao}</div>}
       <div id={id} hidden={!aberto} className="space-y-1.5 px-3 pb-2.5 pl-9 leading-5">{children}</div>

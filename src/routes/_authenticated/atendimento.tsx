@@ -198,7 +198,7 @@ function AtendimentoTela({inicial}:{inicial:Conversa[]}){
         {chipsFiltro.map(ch=>(
          <span key={ch.id} className="inline-flex h-7 min-w-0 max-w-full items-center gap-0.5 rounded-md border bg-card pl-2 pr-0.5 text-2xs font-medium">
           <span className="min-w-0 truncate">{ch.rotulo}</span>
-          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-muted-foreground outline-none transition-colors duration-[var(--motion-quick)] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
+          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-muted-foreground outline-none transition-colors duration-(--motion-fast) hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
          </span>
         ))}
        </div>

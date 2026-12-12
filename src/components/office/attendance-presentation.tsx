@@ -37,7 +37,7 @@ import { exibicaoEhNumero, nomeSalvoContato, type NomeContatoWhatsApp } from '@/
 import { nomeConfiavel, nomeDoCaso } from '@/lib/atendimento/nome-cliente';
 
 /** Aba do painel do cliente: altura da faixa (56px), sublinhado na cor de ação (6,3:1), largura pelo texto (styles.css). */
-const ABA = 'h-full rounded-none border-b-2 border-transparent text-xs font-medium text-muted-foreground transition-colors duration-[var(--motion-quick)] hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
+const ABA = 'h-full rounded-none border-b-2 border-transparent text-xs font-medium text-muted-foreground transition-colors duration-(--motion-fast) hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none';
 
 /** Provedor único das dicas do Atendimento (ver comentário no topo do arquivo). */
 /** A07: aviso de gravação registrado pelo servidor quando o link da videochamada saiu com recibo do WhatsApp. */

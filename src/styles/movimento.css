@@ -1,0 +1,176 @@
+/*
+ * Padrão de movimento do MANAGER ADV (12/12/2026). Registro: docs/MOVIMENTO_2026-12-12.md.
+ *
+ * Referência: Váltrio ADV (ValtrioADV-OG, apps/site/src/styles/global.css: --dur-fast 150ms, --dur-base 240ms,
+ * --dur-slow 600ms, --ease-out-expo e --ease-out-quart; app.css: :active com escala, entrada de cartões e FLIP).
+ * Aqui só ficam os valores e os movimentos de uso diário: nada de loop, deriva, brilho pulsando ou 3D.
+ *
+ * Como usar:
+ *   - Tailwind: duration-(--motion-fast), duration-(--motion-base), ease-(--ease-out-expo), ease-(--ease-out-quart),
+ *     active:scale-(--press-scale); ou os utilitários mv-* abaixo.
+ *   - CSS: transition: background-color var(--motion-fast) var(--ease-out-quart), ...
+ *   - Rápido (150ms): hover, cor, pressionar, tooltip, menus. Padrão (240ms): modal, gaveta, abas, recolher, entrada de
+ *     conteúdo, troca de tela. Elaborado (até 600ms): só gráficos e anéis que se desenham uma vez.
+ *   - expo: o que entra ou muda de lugar (sobreposições, indicadores deslizando). quart: mudança de estado (hover,
+ *     interruptor, elevação de cartão, saídas).
+ *   - Saída ≈ 75% da entrada. Animar só transform/translate/scale e opacidade (altura só no recolher do Radix).
+ *   - Lista e conversa do Atendimento não animam a cada mensagem nova nem a cada atualização (tempo real, polling).
+ */
+
+/* ── Tokens ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-slow: 600ms;
+  --motion-fast-out: 110ms;
+  --motion-base-out: 180ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-in-quart: cubic-bezier(0.5, 0, 0.75, 0);
+  --press-scale: 0.97;
+  /* Deslocamento da entrada de conteúdo e intervalo entre itens de uma lista que entra junta (no máximo 6 itens). */
+  --motion-rise: 6px;
+  --motion-stagger: 30ms;
+
+  /* Nomes de 27/11/2026 (docs/research/MOTION_GUIDELINES.md), mantidos porque os componentes já os usam; apontam
+     para a escala nova. */
+  --motion-instant: 100ms;
+  --motion-quick: var(--motion-fast);
+  --motion-panel: var(--motion-base);
+  --motion-view: var(--motion-base);
+  --motion-focal: 450ms;
+  --ease-out: var(--ease-out-expo);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+/* Curvas também como utilitário do Tailwind: ease-expo, ease-quart. */
+@theme inline {
+  --ease-expo: var(--ease-out-expo);
+  --ease-quart: var(--ease-out-quart);
+}
+
+/* ── Movimentos ──────────────────────────────────────────────────────────────────────────────────────────────── */
+@keyframes mv-entrada {
+  from { opacity: 0; transform: translateY(var(--motion-rise)); }
+}
+@keyframes mv-aparecer {
+  from { opacity: 0; }
+}
+@keyframes mv-abrir-altura {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+@keyframes mv-fechar-altura {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+
+/* Entrada discreta de um bloco que acabou de aparecer (fade + 6px). */
+@utility mv-entrada {
+  animation: mv-entrada var(--motion-base) var(--ease-out-expo) both;
+}
+/* Só opacidade (troca de conteúdo no mesmo lugar). */
+@utility mv-aparecer {
+  animation: mv-aparecer var(--motion-base) var(--ease-out-quart) both;
+}
+/* Clicável sem componente próprio: hover de cor e um aperto curto no clique. */
+@utility mv-clicavel {
+  transition-property: color, background-color, border-color, box-shadow, scale;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-out-quart);
+  &:active:not(:disabled, [aria-disabled="true"]) { scale: var(--press-scale); }
+}
+/* Cartão clicável: sobe 2px no hover, com a sombra do Váltrio. */
+@utility mv-elevar {
+  transition: translate var(--motion-base) var(--ease-out-expo), box-shadow var(--motion-base) var(--ease-out-quart),
+    border-color var(--motion-fast) var(--ease-out-quart);
+  &:hover { translate: 0 -2px; box-shadow: 0 14px 28px -18px color-mix(in srgb, var(--sx-ink) 50%, transparent); }
+}
+/* Sobreposições do Radix (tw-animate-css lê --tw-duration e --tw-ease): menus, popovers, select e dicas. */
+@utility mv-surgir {
+  --tw-duration: var(--motion-fast);
+  --tw-ease: var(--ease-out-expo);
+  &[data-state="closed"] { --tw-duration: var(--motion-fast-out); --tw-ease: var(--ease-out-quart); }
+}
+/* Modais e confirmações (conteúdo e fundo). */
+@utility mv-modal {
+  --tw-duration: var(--motion-base);
+  --tw-ease: var(--ease-out-expo);
+  &[data-state="closed"] { --tw-duration: var(--motion-fast); --tw-ease: var(--ease-out-quart); }
+}
+/* Gavetas (Sheet: ficha aberta de uma lista, menu no celular, painel do cliente). */
+@utility mv-gaveta {
+  --tw-duration: var(--motion-base);
+  --tw-ease: var(--ease-out-expo);
+  &[data-state="closed"] { --tw-duration: var(--motion-base-out); --tw-ease: var(--ease-in-quart); }
+}
+/* Conteúdo recolhível do Radix (Collapsible): altura e opacidade. */
+@utility mv-recolhivel {
+  overflow: hidden;
+  &[data-state="open"] { animation: mv-abrir-altura var(--motion-base) var(--ease-out-expo); }
+  &[data-state="closed"] { animation: mv-fechar-altura var(--motion-base-out) var(--ease-out-quart); }
+}
+
+/* Painel de aba que acabou de ser escolhido: fade + 6px (o indicador desliza no TabsList). */
+[role="tabpanel"][data-state="active"] { animation: mv-entrada var(--motion-base) var(--ease-out-expo); }
+
+/* <details> nativo: abre e fecha a altura onde o navegador sabe animar até "auto"; nos outros, abre direto. */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px; /* anel de foco dos campos na borda continua à vista */
+    transition: block-size var(--motion-base) var(--ease-out-expo), content-visibility var(--motion-base) allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; }
+}
+
+/* ── Troca de tela ───────────────────────────────────────────────────────────────────────────────────────────────
+   O menu e o cabeçalho ficam parados; só o conteúdo sai em fade (110ms) e o novo entra com fade + 6px (240ms). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(conteudo) { animation: var(--motion-fast-out) var(--ease-in-quart) both saida-conteudo; }
+::view-transition-new(conteudo) { animation: var(--motion-base) var(--ease-out-expo) both entrada-conteudo; }
+@keyframes saida-conteudo { to { opacity: 0; } }
+@keyframes entrada-conteudo { from { opacity: 0; transform: translateY(var(--motion-rise)); } }
+
+.conteudo-transicao { view-transition-name: conteudo; }
+
+/* ── Carregamento ────────────────────────────────────────────────────────────────────────────────────────────────
+   Barra fina durante a navegação (aparece só se a espera passar de 150 ms). Teal intermediário sobre o cabeçalho
+   branco (3,1:1); o turquesa --brand ficaria em 1,9:1. */
+.barra-navegacao { position: absolute; left: 0; right: 0; bottom: -1px; z-index: var(--z-progress); height: 2px; overflow: hidden; pointer-events: none; opacity: 0; animation: aparecer-barra var(--motion-fast) linear 150ms forwards; }
+.barra-navegacao::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--turquoise-600); animation: correr-barra 1.1s var(--ease-in-out) infinite; }
+@keyframes aparecer-barra { to { opacity: 1; } }
+@keyframes correr-barra { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+/* Skeleton com brilho suave (o componente ui/skeleton continua com o pulso padrão). Aparece depois de 120 ms, para a
+   resposta rápida não piscar um esqueleto. Na camada de componentes para que utilitários como rounded-full mudem o
+   formato sem precisar de "!". */
+@layer components {
+  .skeleton-brilho { position: relative; overflow: hidden; background: var(--graphite-100); border-radius: var(--radius); animation: mv-aparecer var(--motion-fast) linear 120ms backwards; }
+  .skeleton-brilho::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); animation: brilho-skeleton 1.4s var(--ease-in-out) infinite; }
+}
+@keyframes brilho-skeleton { to { transform: translateX(100%); } }
+
+/* Entrada de um bloco que aparece por ação da pessoa (rascunho da IA, edição, filtros avançados, faixa da Anne). Nome
+   antigo de mv-entrada, mantido. Não usar em mensagens da conversa nem em itens que chegam por atualização. */
+.entrada-suave { animation: mv-entrada var(--motion-base) var(--ease-out-expo) both; }
+
+/* Botão geral da Anne (07/12/2026): um anel sai do ponto verde quando ela passa a responder (só transform e
+   opacidade), duas vezes, e o ponto fica parado; pausada, nada se move. */
+.anne-ponto.is-ativa { position: relative; }
+.anne-ponto.is-ativa::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--success); opacity: 0; animation: anne-pulso 2.4s var(--ease-out-expo) 2; }
+@keyframes anne-pulso { 0% { transform: scale(1); opacity: 0.45; } 70%, 100% { transform: scale(2.4); opacity: 0; } }
+
+/* ── Movimento reduzido ──────────────────────────────────────────────────────────────────────────────────────────
+   Sem deslocamento, escala nem animações longas; tudo chega ao estado final na hora. Nenhum conteúdo depende de
+   animação para aparecer. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --press-scale: 1; --motion-rise: 0px; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .barra-navegacao { opacity: 1; }
+  .barra-navegacao::before { width: 100%; transform: none; opacity: 0.6; }
+}

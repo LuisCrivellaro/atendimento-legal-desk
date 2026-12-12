@@ -194,7 +194,7 @@ function Movements({ o, c }: { o: Office; c: Conversa }) {
                 Tipo de evento
                 <select
                   aria-label="Tipo de evento"
-                  className="mt-1 h-9 w-full cursor-pointer rounded-md border border-input bg-card px-3 text-sm pointer-coarse:h-11 font-normal shadow-xs transition-[border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                  className="mt-1 h-9 w-full cursor-pointer rounded-md border border-input bg-card px-3 text-sm pointer-coarse:h-11 font-normal shadow-xs transition-[border-color,box-shadow] duration-(--motion-fast) focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
                   value={eventType}
                   onChange={(e) => setEventType(e.target.value as typeof eventType)}
                 >

@@ -542,6 +542,19 @@ Ação aprovada pela Dra. (D14: dentro do Painel).
 | Clientes → ficha do cliente | ✅ novo botão "Exportar dados (LGPD)", só sênior/admin, com confirmação: arquivo JSON com todos os casos do cliente (conversa, estado da Anne, checklist, aprovações, trabalho jurídico, lista de arquivos). Registrado na auditoria |
 | Exclusão a pedido do cliente | ⏸ não feita: espera a regra da Dra. (guarda profissional) |
 
+## Padrão de movimento (12/12/2026, `MOVIMENTO_2026-12-12.md`)
+
+Só animações, transições e microinterações. Resultado: **nenhum ❌**; nenhuma página, ação, informação ou texto mudou.
+
+| Item | Depois |
+|---|---|
+| Todas as telas do menu (desktop, 375×812, 360×780, 768×1024) | ✅ mesmas páginas, blocos e ações; só a duração e a curva dos movimentos mudaram |
+| Botões, menus, modais, gavetas, abas, recolher | ✅ mesmos controles e comportamento; abrem e fecham com os tokens novos |
+| Atendimento (lista, conversa, painel do cliente, avisos) | ✅ igual; mensagens novas e atualizações em tempo real deixam de animar; alerta de automações críticas continua abaixo da busca, à vista |
+| Painel (resumo, indicadores, quadro, prazos, lateral) | ✅ mesmo conteúdo; entra mais rápido; brilhos e orbes param de se mover |
+| Indicadores de estado (pontos "ao vivo", Anne ativa) | ✅ continuam com a mesma cor e texto; pulsam duas vezes e param |
+| Movimento reduzido | ✅ tudo direto ao estado final, sem escala nem deslocamento |
+
 ## Fora do alcance do redesenho (não muda)
 
 Rotinas de servidor (`monitorar-ana` e etapas), webhooks, Anne, biblioteca oficial de mensagens, Google

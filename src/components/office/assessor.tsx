@@ -130,7 +130,7 @@ export function ResumoDoDia({
           disabled={atualizando}
           aria-label="Atualizar painel"
           title="Atualizar painel"
-          className="ml-auto grid size-8 cursor-pointer place-items-center rounded-lg border border-white/20 pointer-coarse:size-11 bg-white/5 text-white transition-colors duration-[var(--motion-quick)] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-60"
+          className="ml-auto grid size-8 cursor-pointer place-items-center rounded-lg border border-white/20 pointer-coarse:size-11 bg-white/5 text-white transition-colors duration-(--motion-fast) hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RefreshCw aria-hidden className={cn('size-4', atualizando && 'animate-spin')} />
         </button>
@@ -234,7 +234,7 @@ function Cartao({ to, caseId, k, titulo, detalhe, rotulo, icone: Icone, alerta =
         <span className="sx-card-actions">
           <span className="sx-act sx-act--review">
             Abrir {DESTINO[to] ?? ''}
-            <ArrowRight aria-hidden className="transition-transform duration-[var(--motion-quick)] group-hover:translate-x-0.5" />
+            <ArrowRight aria-hidden className="transition-transform duration-(--motion-fast) group-hover:translate-x-0.5" />
           </span>
         </span>
       </Link>
@@ -384,7 +384,7 @@ export function HojeNoEscritorio({ a }: { a: DadosAssessor }) {
                 </span>
                 <span className={cn('min-w-0 flex-1 text-sm', alerta && 'font-medium text-destructive-soft-foreground')}>{i.rotulo}</span>
                 <span className={cn('text-base font-medium tabular-nums', alerta ? 'text-destructive' : i.valor === 0 && 'text-[var(--sx-muted)]')}>{i.valor}</span>
-                <ArrowRight aria-hidden className="size-3.5 text-[var(--sx-muted)] transition-transform duration-[var(--motion-quick)] group-hover:translate-x-0.5 group-hover:text-[var(--sx-accent)]" />
+                <ArrowRight aria-hidden className="size-3.5 text-[var(--sx-muted)] transition-transform duration-(--motion-fast) group-hover:translate-x-0.5 group-hover:text-[var(--sx-accent)]" />
               </Link>
             </li>
           );
@@ -448,7 +448,7 @@ export function AgendaLateral({ a }: { a: DadosAssessor }) {
               aria-pressed={ativo}
               onClick={() => setFiltro(f.id)}
               className={cn(
-                'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-2xs font-medium outline-none pointer-coarse:h-10 transition-colors duration-[var(--motion-quick)] focus-visible:ring-2 focus-visible:ring-ring',
+                'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-2xs font-medium outline-none pointer-coarse:h-10 transition-colors duration-(--motion-fast) focus-visible:ring-2 focus-visible:ring-ring',
                 ativo ? 'border-transparent bg-[var(--sx-ink)] text-white' : 'border-[var(--sx-line)] bg-card text-[var(--sx-ink-2)] hover:border-[var(--sx-line-strong)]',
               )}
             >

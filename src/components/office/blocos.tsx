@@ -66,7 +66,7 @@ export function SecaoRecolhivel({
           <CollapsibleTrigger className="group/secao -mx-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left pointer-coarse:min-h-11 outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <ChevronDown
               aria-hidden
-              className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform duration-[var(--motion-quick)] ease-[var(--ease-out)] group-data-[state=open]/secao:rotate-0"
+              className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform duration-(--motion-fast) ease-[var(--ease-out)] group-data-[state=open]/secao:rotate-0"
             />
             <span className="section-title max-w-full shrink-0">{titulo}</span>
             {resumo && (
@@ -82,7 +82,7 @@ export function SecaoRecolhivel({
       <CollapsibleContent
         {...(manterMontado ? { forceMount: true as const } : {})}
         className={cn(
-          'overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down',
+          'mv-recolhivel',
           manterMontado && 'data-[state=closed]:hidden',
         )}
       >
@@ -146,7 +146,7 @@ export function TextoExpansivel({
           className="mt-1 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-primary pointer-coarse:min-h-10 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {aberto ? rotuloFechar : rotuloAbrir}
-          <ChevronDown aria-hidden className={cn('size-3.5 transition-transform duration-[var(--motion-quick)]', aberto && 'rotate-180')} />
+          <ChevronDown aria-hidden className={cn('size-3.5 transition-transform duration-(--motion-fast)', aberto && 'rotate-180')} />
         </button>
       )}
     </div>

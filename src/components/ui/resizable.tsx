@@ -151,7 +151,7 @@ function AlcaLargura({
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors duration-150 group-hover:bg-turquoise-300 group-focus-visible:bg-primary group-data-[arrastando]:bg-primary"
+        className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors duration-(--motion-fast) group-hover:bg-turquoise-300 group-focus-visible:bg-primary group-data-[arrastando]:bg-primary"
       />
     </div>
   );

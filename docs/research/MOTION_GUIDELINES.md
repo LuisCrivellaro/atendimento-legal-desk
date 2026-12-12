@@ -1,5 +1,10 @@
 # Diretrizes de movimento: Manager ADV
 
+> Atualização de 12/12/2026: os valores (durações, curvas, escala do clique) e a lista do que anima passaram a ser os de
+> `../MOVIMENTO_2026-12-12.md` e `src/styles/movimento.css`, que prevalecem sobre as tabelas abaixo. A tese, as
+> proibições e as regras técnicas continuam valendo. Mudou: mensagem nova na conversa não anima mais, e indicador de
+> estado pulsa duas vezes e para.
+
 27/11/2026. Base: Impeccable (`reference/animate.md` e `operate.md`), Web Design Guidelines (Vercel), Taste Skill
 (seção "Never"), UI/UX Pro Max (prioridade 7, Animation) e os princípios 31–40 de `../DESIGN_PRINCIPLES.md`.
 

@@ -74,13 +74,13 @@ export function CentroAvisos({ children, conta }: {
         aria-expanded={aberto}
         aria-controls={id}
         onClick={() => setAberto(v => !v)}
-        className="flex h-9 w-full items-center gap-2 px-3 text-left text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-9 w-full items-center gap-2 px-3 text-left text-xs transition-colors duration-(--motion-fast) hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <Bell aria-hidden="true" className={cn('size-4 shrink-0', COR_SINO[ocultos ? tom : 'alerta'])} />
         <span className="shrink-0 font-semibold text-foreground">Precisa de atenção · <span className="tabular-nums">{total}</span></span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{!aberto && ocultos > 0 && texto ? texto : ''}</span>
         <span className="shrink-0 text-2xs font-medium text-primary">{aberto ? 'Recolher' : ocultos > 0 ? `Ver ${ocultos === 1 ? 'aviso' : `${ocultos} avisos`}` : 'Detalhes'}</span>
-        <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', aberto && 'rotate-180')} />
+        <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--motion-base) motion-reduce:transition-none', aberto && 'rotate-180')} />
       </button>
       <div id={id} ref={conteudo} data-recolhido={aberto ? undefined : ''} className={cn('centro-avisos-lista overflow-y-auto overscroll-contain', aberto ? 'max-h-[36vh]' : 'max-h-[24vh]')}>{children}</div>
     </section>

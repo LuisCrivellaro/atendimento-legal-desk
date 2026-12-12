@@ -513,6 +513,26 @@ de enviar ao cliente. Registro em `docs/ATENDIMENTO_ANEXO_NOME_APAGAR_2026-12-11
   enviado à `main` do GitHub (publicação, a pedido da Dra.); não testado com o WhatsApp real; duas decisões da Dra. no
   fim do registro.
 
+## Padrão de movimento (12/12/2026)
+
+Pedido da equipe: só animações, transições e microinterações, com o Váltrio ADV (`ValtrioADV-OG`) como referência.
+Registro em `docs/MOVIMENTO_2026-12-12.md`; padrões em `docs/DESIGN_SYSTEM.md` (seção "Movimento", que prevalece sobre
+os valores de `docs/research/MOTION_GUIDELINES.md`). Valem daqui em diante:
+- Todo movimento sai de `src/styles/movimento.css`: rápido `--motion-fast` 150ms (hover, clique, menus, dicas), padrão
+  `--motion-base` 240ms (modal, gaveta, abas, recolher, entrada, troca de tela), elaborado `--motion-slow` 600ms só no
+  que se desenha uma vez; `--ease-out-expo` para entrar e deslizar, `--ease-out-quart` para estados; clique com
+  `--press-scale` 0,97. Nada de duração ou curva solta; sem dependência de animação nova (CSS, Tailwind e
+  `tw-animate-css`).
+- Componentes base já animam (utilitários `mv-surgir`, `mv-modal`, `mv-gaveta`, `mv-recolhivel`, `mv-entrada`); não
+  pôr duração própria por cima.
+- Nada em loop além de carregamento real e gravação de voz; indicador de estado pulsa duas vezes e para. Nada de 3D,
+  parallax, flutuação ou coreografia de abertura longa.
+- Lista e conversa do Atendimento não animam a cada mensagem nova nem a cada atualização em tempo real.
+- `prefers-reduced-motion`: escala e deslocamento zerados, tudo direto ao estado final.
+- Status em 12/12/2026: testado na demonstração (computador e celular, auditoria responsiva), tipos, 2.913 testes e
+  build ok; na `main` local sem commit, **não enviado ao GitHub e não publicado**; duas decisões da equipe no fim do
+  registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

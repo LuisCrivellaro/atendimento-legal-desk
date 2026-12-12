@@ -36,7 +36,7 @@ function useInstrucoesOperacionaisAnne() {
   return useQuery({ queryKey: QUERY_INSTRUCOES, queryFn: () => ler(), staleTime: 30000, retry: false });
 }
 // Aparência dos campos nativos (select e checkbox) igual à dos componentes Input/Select (só visual).
-const campoSelect = 'h-9 w-full cursor-pointer rounded-md border border-input bg-card px-2 text-sm font-normal shadow-xs transition-[border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25';
+const campoSelect = 'h-9 w-full cursor-pointer rounded-md border border-input bg-card px-2 text-sm font-normal shadow-xs transition-[border-color,box-shadow] duration-(--motion-fast) focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25';
 const caixaMarcar = 'size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed';
 
 /**

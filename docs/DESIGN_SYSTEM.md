@@ -32,10 +32,10 @@ As classes do Váltrio foram portadas com o prefixo original `sx-` para `src/sty
 | Diálogos e gavetas | Raio de 20px, borda `--sx-line`, sombra profunda em `--sx-night`; fundo `--overlay` teal profundo a 55% |
 | Avisos | `.sx-toast`: escuros, canto inferior direito (superior direito no Atendimento) |
 | Tabela (`.tabela-dados`) | Cabeçalho de 40px sem fundo, células com 12px, hover em `--sx-canvas`, entrada escalonada das linhas |
-| Indicadores | `.faixa-indicadores`/`.indicador` e `.sx-kpi`: um cartão por número (raio de 18px), sobe 3px no hover |
+| Indicadores | `.faixa-indicadores`/`.indicador` e `.sx-kpi`: um cartão por número (raio de 18px), sobe 2px no hover |
 | Painel (`dashboard.tsx` + `assessor.tsx`) | Resumo do dia (`.sx-hello`), filtro por etapa (`.sx-chips` com `usePilula`), quatro indicadores (`.sx-kpis`), Fila de trabalho em abas Quadro (`.sx-board`) / Lista / Prazos (`.sx-deadlines`), Carteira de casos; lateral com Hoje no escritório, Agenda (`.sx-agenda`), Atividade (`.sx-live`/`.sx-feed`) e Casos por etapa (`.sx-stage-bar`). Quadro, indicadores e gráficos respondem à largura da coluna (`container: principal`), não à da janela |
 | Atendimento | Lista, conversa e painel do cliente em três cartões com borda e raio de 20px, 16px entre eles (8px no celular); item aberto em `--sx-tint` com faixa de 3px em `--sx-accent`; conversa no formato do WhatsApp mantida |
-| Movimento | Entradas de 400–600ms com `--ease-out` (`data-enter`, `sx-card-in`), pílulas em 500ms; tudo vai ao estado final com `prefers-reduced-motion` |
+| Movimento (12/12/2026, `MOVIMENTO_2026-12-12.md`) | Tokens de `src/styles/movimento.css`: 150ms (hover, clique, menus), 240ms (modal, gaveta, abas, recolher, entrada, troca de tela), até 600ms só no que se desenha uma vez; expo para entrar e deslizar, quart para estados; clique com escala 0,97. Entradas (`data-enter`, `sx-card-in`) em 240ms com no máximo 120–150ms de espera; pílulas em 240ms; nada em loop; tudo vai ao estado final com `prefers-reduced-motion` |
 | Toque (07/12/2026, `CELULAR_2026-12-07.md`) | Só com `pointer-coarse:` (tela de toque); com mouse nada muda. Botões e campos com altura mínima de 44px (`sm` e `icon-sm` 40px), itens de menu e de lista de seleção com 44px, abas com 40px, "Fechar" de diálogo e gaveta com 44px; `Switch` e `Checkbox` com área de toque ampliada por pseudo-elemento; campos de texto com 16px (o Safari do iPhone não amplia a tela). A altura é mínima para o botão `h-auto` continuar crescendo com o conteúdo. Diálogos com 12px de margem e altura máxima da tela. Tabelas largas no celular rolam dentro do bloco com sombra na borda que ainda tem colunas |
 | Atendimento no celular (abaixo de 768px) | Lista e conversa em telas separadas: a conversa aberta ocupa a tela, com "Voltar para a lista de conversas" no cabeçalho e `?conversa=` no histórico (voltar do aparelho); alertas globais no topo, sempre à vista; painel do cliente só pelo botão de detalhes, em gaveta; altura segue a área acima do teclado (`--altura-visivel`) |
 
@@ -237,10 +237,36 @@ por botão mostra "Alterações não salvas" e pede confirmação ao sair sem sa
 
 ## Movimento
 
-Tokens em `styles.css` (`--motion-instant` 100ms … `--motion-focal` 450ms, `--ease-out`). Detalhes em
-`research/MOTION_GUIDELINES.md`. Troca de tela com transição curta só no conteúdo, e só quando o app já está aberto e
-visível (`src/router.tsx`; no primeiro carregamento e em aba em segundo plano a troca é direta); skeleton com brilho;
-`entrada-suave` para item novo; `prefers-reduced-motion` desliga deslocamentos.
+Padrão de 12/12/2026 (`MOVIMENTO_2026-12-12.md`), em `src/styles/movimento.css`; prevalece sobre os valores de
+`research/MOTION_GUIDELINES.md`, cujas regras (o que pode e o que não pode se mover) continuam valendo.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--motion-fast` | 150ms | Hover, cor, clique, tooltip, menus, popovers, select |
+| `--motion-base` | 240ms | Modal, gaveta, abas, recolher, entrada de conteúdo, troca de tela, menu lateral |
+| `--motion-slow` | 600ms | Só gráficos, anéis e linhas que se desenham uma vez |
+| `--motion-fast-out`, `--motion-base-out` | 110ms, 180ms | Saídas |
+| `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | Entrar e mudar de lugar |
+| `--ease-out-quart` | `cubic-bezier(0.25, 1, 0.5, 1)` | Mudar de estado |
+| `--press-scale` | 0.97 | Clique em botões e ações compactas |
+| `--motion-rise`, `--motion-stagger` | 6px, 30ms | Subida da entrada; intervalo entre até 6 itens |
+
+Utilitários: `mv-entrada` (fade + 6px; `entrada-suave` é o nome antigo), `mv-aparecer`, `mv-clicavel`, `mv-elevar`,
+`mv-surgir` (menus, popovers, select, dicas), `mv-modal`, `mv-gaveta`, `mv-recolhivel` (Collapsible do Radix). No
+Tailwind: `duration-(--motion-fast)`, `ease-(--ease-out-expo)`, `ease-expo`, `ease-quart`, `active:scale-(--press-scale)`.
+Os nomes de 27/11 (`--motion-quick`, `--motion-panel`, `--ease-out`…) continuam e apontam para a escala nova.
+
+Regras:
+- Componente base já anima (Button, Dialog, AlertDialog, Sheet, Popover, DropdownMenu, Select, Tooltip, Tabs,
+  Switch, Checkbox, Progress, Sidebar): não pôr duração ou curva própria por cima.
+- Duração nova vem de um token; nada de `duration-300`, `500ms` ou `ease-in-out` solto.
+- Só `transform`/`translate`/`scale` e opacidade (altura só no recolher do Radix e no `<details>`).
+- Nada em loop além de carregamento real (esqueleto, barra de navegação, ícone girando enquanto espera) e da gravação
+  de voz. Indicador de estado ("ao vivo", Anne ativa) pulsa duas vezes e para.
+- Lista e conversa do Atendimento não animam a cada mensagem nova nem a cada atualização; o centro de avisos anima só
+  ao expandir. Entrada animada só para o que aparece por ação da pessoa.
+- Troca de tela: só o conteúdo, e só com o app aberto e visível (`src/router.tsx`).
+- `prefers-reduced-motion`: escala e deslocamento zerados, tudo direto ao estado final.
 
 ## Acessibilidade
 

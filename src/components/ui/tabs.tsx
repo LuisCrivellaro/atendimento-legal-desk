@@ -10,8 +10,8 @@ const Tabs = TabsPrimitive.Root;
  * "Glide Pill Tabs" do MicroKit (https://microkit.co/components/glide-pill-tabs, MIT, só React + ResizeObserver),
  * reescrito sobre o Radix Tabs: a mudança de aba mostra de onde para onde foi. Sem o indicador medido (primeiro
  * quadro, ambiente sem layout), a aba ativa mantém o fundo próprio, como antes. `indicador={false}` desliga (abas com
- * outro desenho, como o sublinhado do painel do cliente no Atendimento). Movimento reduzido: troca instantânea pela
- * regra global de styles.css.
+ * outro desenho, como o sublinhado do painel do cliente no Atendimento). Movimento: o indicador desliza em 240ms (expo) e o
+ * painel escolhido entra com fade + 6px (src/styles/movimento.css); com movimento reduzido, troca instantânea.
  */
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
@@ -63,7 +63,7 @@ const TabsList = React.forwardRef<
       {indicador && pos && (
         <span
           aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-sm bg-primary shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--primary)_90%,transparent)] transition-[transform,width,height] duration-500 ease-[var(--ease-out)]"
+          className="pointer-events-none absolute left-0 top-0 rounded-sm bg-primary shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--primary)_90%,transparent)] transition-[transform,width,height] duration-(--motion-base) ease-(--ease-out-expo)"
           style={{ transform: `translate(${pos.x}px, ${pos.y}px)`, width: pos.w, height: pos.h }}
         />
       )}
@@ -80,7 +80,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "relative inline-flex min-h-9 pointer-coarse:min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-xs font-medium ring-offset-background cursor-pointer transition-[color,background-color,box-shadow] duration-300 hover:text-foreground [&_svg]:size-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:bg-primary data-[state=active]:text-primary-foreground group-data-[indicador]/abas:data-[state=active]:bg-transparent group-data-[indicador]/abas:data-[state=active]:shadow-none",
+      "relative inline-flex min-h-9 pointer-coarse:min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1 text-xs font-medium ring-offset-background cursor-pointer transition-[color,background-color,box-shadow] duration-(--motion-fast) ease-(--ease-out-quart) hover:text-foreground [&_svg]:size-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed data-[state=active]:bg-primary data-[state=active]:text-primary-foreground group-data-[indicador]/abas:data-[state=active]:bg-transparent group-data-[indicador]/abas:data-[state=active]:shadow-none",
       className,
     )}
     {...props}

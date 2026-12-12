@@ -153,9 +153,9 @@ export function ChipsFiltro({chips,ativo=chips.length>0,limparTudo,className}:{c
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5 px-5 pb-3",className)}>
       {chips.map(ch=>(
-        <span key={ch.id} className="inline-flex h-7 items-center gap-0.5 rounded-lg bg-[var(--sx-tint)] pl-2.5 pr-0.5 text-2xs font-medium text-[var(--sx-accent-ink)]">
+        <span key={ch.id} className="mv-entrada inline-flex h-7 items-center gap-0.5 rounded-lg bg-[var(--sx-tint)] pl-2.5 pr-0.5 text-2xs font-medium text-[var(--sx-accent-ink)]">
           <span>{ch.rotulo}</span>
-          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 cursor-pointer place-items-center rounded-md text-[var(--sx-accent-ink)] outline-none transition-colors duration-[var(--motion-quick)] hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
+          <button type="button" onClick={ch.limpar} aria-label={`Remover filtro ${ch.rotulo}`} className="grid size-6 cursor-pointer place-items-center rounded-md text-[var(--sx-accent-ink)] outline-none transition-colors duration-(--motion-fast) hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"><X aria-hidden className="size-3.5"/></button>
         </span>
       ))}
       <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-2xs text-primary" onClick={limparTudo}>Limpar filtros</Button>

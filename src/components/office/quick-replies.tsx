@@ -25,7 +25,7 @@ export function QuickReplyBar({ replies, c, onPick, onOpenAll }: { replies: Quic
       <div className="attendance-sugestoes flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 pr-6 [scrollbar-width:none]">
         {replies.map((r) => (
           <Hint key={r.id} label={fillReply(r.texto, c)}>
-            <button type="button" onClick={() => onPick(r)} className="h-7 shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border-strong bg-card px-2.5 text-xs text-foreground transition-colors duration-[var(--motion-quick)] hover:border-turquoise-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" onClick={() => onPick(r)} className="h-7 shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border-strong bg-card px-2.5 text-xs text-foreground transition-colors duration-(--motion-fast) hover:border-turquoise-200 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {r.titulo}
             </button>
           </Hint>
@@ -98,7 +98,7 @@ export function QuickReplyPanel({ open, onOpenChange, replies, c, onPick, onEdit
             {(['Todas', ...REPLY_CATEGORIES] as const).map((k) => {
               const n = k === 'Todas' ? replies.length : counts(k);
               if (!n && k !== 'Todas') return null;
-              return <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)} className={cn('inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-2xs font-medium transition-colors duration-[var(--motion-quick)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', cat === k ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>{k} <span className="tabular-nums opacity-75">{n}</span></button>;
+              return <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)} className={cn('inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-2xs font-medium transition-colors duration-(--motion-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', cat === k ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-accent')}>{k} <span className="tabular-nums opacity-75">{n}</span></button>;
             })}
           </div>
         </div>
@@ -174,7 +174,7 @@ export function QuickReplyEditor({ reply, all, c, open, onOpenChange, onSave, on
           </label>
         </div>
         <label className="text-xs font-medium">Atalho
-          <div className="mt-1 flex items-center rounded-md border border-input bg-card pl-3 shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+          <div className="mt-1 flex items-center rounded-md border border-input bg-card pl-3 shadow-xs transition-[border-color,box-shadow] duration-(--motion-fast) focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
             <span className="font-mono text-sm text-muted-foreground">/</span>
             <input aria-label="Atalho" value={atalho} onChange={(e) => setAtalho(cleanShortcut(e.target.value))} placeholder="pericia" className="h-9 w-full bg-transparent px-1 font-mono text-sm outline-none" />
           </div>
@@ -185,9 +185,9 @@ export function QuickReplyEditor({ reply, all, c, open, onOpenChange, onSave, on
           <Textarea id="quick-reply-text" ref={area} value={texto} onChange={(e) => setTexto(e.target.value)} className="mt-1 min-h-28 text-sm" placeholder="Olá, {nome}! …" />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="text-2xs text-muted-foreground">Inserir:</span>
-            {VARIABLES.map((v) => <button key={v.key} type="button" onClick={() => insert(`{${v.key}}`)} className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-2xs transition-colors duration-[var(--motion-quick)] hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{v.label}</button>)}
+            {VARIABLES.map((v) => <button key={v.key} type="button" onClick={() => insert(`{${v.key}}`)} className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-2xs transition-colors duration-(--motion-fast) hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{v.label}</button>)}
             <Hint label="Um campo como {data} precisa ser preenchido pela atendente antes de enviar.">
-              <button type="button" onClick={() => insert('{data}')} className="inline-flex h-7 cursor-pointer items-center rounded-md border border-dashed px-2 text-2xs transition-colors duration-[var(--motion-quick)] hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Campo para preencher</button>
+              <button type="button" onClick={() => insert('{data}')} className="inline-flex h-7 cursor-pointer items-center rounded-md border border-dashed px-2 text-2xs transition-colors duration-(--motion-fast) hover:border-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Campo para preencher</button>
             </Hint>
           </div>
         </div>

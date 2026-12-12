@@ -55,7 +55,7 @@ export function AnaSaudePanel() {
         <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{s.servicos.length} serviços verificados ({s.servicos.map(x => x.nome).join(', ')}): estado de cada um na visão geral, no topo da página.</p>
         {historico.length > 0 && (
           <details className="group border-t px-4 py-2.5">
-            <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />Histórico de alertas ({historico.length})</summary>
+            <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><ChevronRight aria-hidden="true" className="size-3.5 transition-transform duration-(--motion-fast) group-open:rotate-90" />Histórico de alertas ({historico.length})</summary>
             <ul className="space-y-0.5 pt-2 text-xs text-muted-foreground">{historico.map(h => <li key={h.criado_em}><span className="tabular-nums">{fmt(h.criado_em)}</span> · {h.resumo}</li>)}</ul>
           </details>
         )}

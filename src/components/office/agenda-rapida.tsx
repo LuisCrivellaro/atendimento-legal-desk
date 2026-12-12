@@ -38,7 +38,7 @@ export function AgendaRapida({ c, onInsert, onOffer, disabled }: { c: Conversa; 
       </div>
       <div className="max-h-64 overflow-y-auto p-2">
         {slots.map(iso => { const passado = Date.parse(iso) <= agora; const fora = !horarioPermitido(iso, tipo); const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-          return <label key={iso} className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${passado ? 'cursor-not-allowed text-muted-foreground line-through' : 'cursor-pointer hover:bg-secondary'}`}>
+          return <label key={iso} className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-(--motion-fast) ${passado ? 'cursor-not-allowed text-muted-foreground line-through' : 'cursor-pointer hover:bg-secondary'}`}>
             <Checkbox checked={sel.includes(iso)} disabled={passado} onCheckedChange={() => toggle(iso)} aria-label={`Selecionar ${hora}`} />
             <span className="flex-1">{hora}</span>
             {fora && !passado && <span className="text-2xs text-muted-foreground">fora da regra {tipo === 'cadastrado' ? 'de cadastrados' : 'de novos'}</span>}

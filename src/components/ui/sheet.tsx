@@ -21,7 +21,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
-      "fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-overlay mv-gaveta data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -31,8 +31,8 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = cva(
-  // Abre em 200 ms e fecha em 150 ms (faixa de docs/research/MOTION_GUIDELINES.md); antes eram 500/300 ms.
-  "fixed z-50 gap-4 overscroll-contain bg-card p-6 shadow-[0_30px_60px_-24px_color-mix(in_srgb,var(--sx-night)_45%,transparent)] transition ease-in-out data-[state=closed]:duration-150 data-[state=open]:duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out",
+  // Abre em 240 ms (expo) e fecha em 180 ms (mv-gaveta, src/styles/movimento.css); antes eram 200/150 ms.
+  "fixed z-50 gap-4 overscroll-contain bg-card p-6 shadow-[0_30px_60px_-24px_color-mix(in_srgb,var(--sx-night)_45%,transparent)] mv-gaveta data-[state=open]:animate-in data-[state=closed]:animate-out",
   {
     variants: {
       side: {
@@ -63,7 +63,7 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
       {/* Área de clique de 32px (antes ~16px, só o ícone); 44px no toque. */}
-      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-8 cursor-pointer pointer-coarse:right-1.5 pointer-coarse:top-1.5 pointer-coarse:size-11 place-items-center rounded-md opacity-70 ring-offset-background transition-[opacity,background-color] duration-150 hover:bg-[var(--sx-tint)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
+      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-8 cursor-pointer pointer-coarse:right-1.5 pointer-coarse:top-1.5 pointer-coarse:size-11 place-items-center rounded-md opacity-70 ring-offset-background transition-[opacity,background-color] duration-(--motion-fast) hover:bg-[var(--sx-tint)] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
         <X className="h-4 w-4" />
         <span className="sr-only">Fechar</span>
       </SheetPrimitive.Close>
