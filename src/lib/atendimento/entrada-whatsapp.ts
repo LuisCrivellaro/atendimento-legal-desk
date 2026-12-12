@@ -9,6 +9,16 @@ export function destinoIgnoradoWhatsApp(remetente: string) {
 
 export interface EntradaWhatsApp { ativa: boolean; atualizadoEm?: string }
 
+/**
+ * Entrada já aberta em outra conta (11/12/2026, A11b). O webhook só cria conversa nova quando a entrada está aberta em
+ * exatamente uma conta de gestão (`donaEntradaWhatsApp`); abrir numa segunda conta fecharia a entrada para todo cliente
+ * novo ("Entrada aberta em mais de uma conta"). Com a A11 aplicada, sênior e administração gravam na conta do
+ * escritório e nunca entram aqui; a regra protege o caso de uma conta de gestão sem a A11.
+ */
+export function entradaAbertaEmOutraConta(donosComEntradaAberta: readonly string[], conta: string) {
+  return donosComEntradaAberta.some(dono => dono !== conta);
+}
+
 /** Contato bloqueado nunca é atendido; com a entrada aberta, os demais ganham conversa liberada. */
 export function decidirEntradaWhatsApp(contato: { status: string; conversa_id: string | null } | undefined, entradaAberta: boolean) {
   if (contato?.status === 'bloqueado') return 'bloqueado' as const;

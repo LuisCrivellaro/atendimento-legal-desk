@@ -446,6 +446,17 @@ export const salvarEntradaWhatsApp = createServerFn({ method: 'POST' })
     const ator = await exigirGestor(context.supabase, context.userId);
     const entradaWhatsApp = { ativa: data.ativa, atualizadoEm: new Date().toISOString() };
     const conta = await contaDoEscritorio(context.supabase, context.userId);
+    if (data.ativa) {
+      // A11b (11/12/2026): com duas contas de gestão, abrir a entrada numa conta que não é a do escritório faria o
+      // webhook parar de criar conversas novas ("Entrada aberta em mais de uma conta"). Confere antes de gravar.
+      const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+      const abertas = await supabaseAdmin.from('office_workspace').select('owner_id').eq('dados->entradaWhatsApp->>ativa', 'true');
+      if (abertas.error) throw new Error('Não foi possível conferir a entrada do WhatsApp. Nada foi alterado.');
+      const { entradaAbertaEmOutraConta } = await import('./entrada-whatsapp');
+      if (entradaAbertaEmOutraConta((abertas.data ?? []).map(w => w.owner_id), conta)) {
+        throw new Error('A entrada do WhatsApp já está aberta em outra conta do escritório. Abrir também nesta faria o WhatsApp parar de criar conversas para clientes novos. Nada foi alterado.');
+      }
+    }
     for (let tentativa = 0; tentativa < 5; tentativa++) {
       const row = await context.supabase.from('office_workspace').select('dados,updated_at').eq('owner_id', conta).maybeSingle();
       if (row.error) throw new Error('Não foi possível salvar a entrada do WhatsApp.');

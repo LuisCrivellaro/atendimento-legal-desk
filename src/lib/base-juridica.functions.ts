@@ -3,12 +3,14 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { contaDoEscritorio, exigirEquipeDosCasos } from '@/lib/escritorio';
 import { AREAS_BASE, decidirVersaoBase, ErroBase, LIMITES_BASE, lerBase, registrarVersaoBase, type BaseJuridica } from '@/lib/base-juridica';
-import { auditar, ehGestor, gravarChave, nomeDe } from '@/lib/treinamento.functions';
+import { auditar, gravarChave, nomeDe } from '@/lib/treinamento.functions';
+import { podeDecidirBaseJuridica } from '@/lib/approval-rules';
 import type { Area } from '@/lib/office';
 
 /**
  * Base de teses, provas e conferência por área pelo servidor (A27, 09/12/2026). Regras em `lib/base-juridica.ts`.
- * Propor: equipe dos casos. Aprovar ou recusar: só sênior ou admin (o que ela salva já entra aprovado).
+ * Propor: equipe dos casos. Aprovar ou recusar: só a advogada sênior (o que ela salva já entra aprovado). Conteúdo
+ * jurídico: desde 11/12/2026 (A11b) a administração propõe, como a equipe, e não aprova.
  * Grava `office_workspace.dados.baseJuridica` da conta do escritório; o `saveOffice` do navegador nunca grava essa chave.
  */
 const area = z.enum(AREAS_BASE as [Area, ...Area[]]);
@@ -44,7 +46,7 @@ export const salvarBaseJuridica = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const papeis = await exigirEquipeDosCasos(context.supabase, context.userId);
     const [owner, autorNome] = await Promise.all([contaDoEscritorio(context.supabase, context.userId), nomeDe(context.supabase, context.userId)]);
-    const aprovar = ehGestor(papeis);
+    const aprovar = podeDecidirBaseJuridica(papeis);
     const id = crypto.randomUUID();
     const r = await comRegra(() =>
       gravarChave<BaseJuridica>(context.supabase, owner, 'baseJuridica', ler, (b) =>
@@ -60,7 +62,7 @@ export const decidirBaseJuridica = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ versaoId: z.string().max(80), decisao: z.enum(['aprovar', 'recusar']), motivo: z.string().max(LIMITES_BASE.nota).optional() }))
   .handler(async ({ data, context }) => {
     const papeis = await exigirEquipeDosCasos(context.supabase, context.userId);
-    if (!ehGestor(papeis)) throw new Error('Somente a advogada sênior ou a administração aprova ou recusa a base jurídica.');
+    if (!podeDecidirBaseJuridica(papeis)) throw new Error('Somente a advogada sênior aprova ou recusa a base jurídica (conteúdo jurídico). Nada foi alterado.');
     const [owner, porNome] = await Promise.all([contaDoEscritorio(context.supabase, context.userId), nomeDe(context.supabase, context.userId)]);
     let areaDecidida = '';
     const r = await comRegra(() =>

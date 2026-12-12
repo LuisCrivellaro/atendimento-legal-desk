@@ -4,7 +4,9 @@ describe('Aprovação jurídica obrigatória', () => {
   it('permite aprovação apenas a sênior ou júnior', () => {
     expect(canApproveMaterial(['advogada_senior'])).toBe(true);
     expect(canApproveMaterial(['advogado_junior'])).toBe(true);
-    expect(canApproveMaterial(['admin'])).toBe(true);
+    // A11b (11/12/2026): a administração não pratica ato de advogado; aprova só quem também tem papel de advogado.
+    expect(canApproveMaterial(['admin'])).toBe(false);
+    expect(canApproveMaterial(['admin','advogada_senior'])).toBe(true);
     for (const role of ['atendente','operacoes']) expect(canApproveMaterial([role])).toBe(false);
   });
   it('bloqueia produção até aprovação de checklist', () => {
