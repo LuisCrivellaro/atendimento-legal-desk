@@ -1,8 +1,8 @@
 # Padrão de movimento do MANAGER ADV (12/12/2026)
 
 Rodada pedida pela equipe: só animações, transições e microinterações, com o Váltrio ADV (`ValtrioADV-OG`) como
-referência direta. A rodada de 06/12 trouxe o visual do Váltrio; esta trouxe o movimento, num padrão único. Feita na
-`main` local, sem commit, **não enviada ao GitHub e não publicada**.
+referência direta. A rodada de 06/12 trouxe o visual do Váltrio; esta trouxe o movimento, num padrão único. Commit fb67ffe,
+enviado à `main` do GitHub (publicação, a pedido da equipe).
 
 ## Limites
 

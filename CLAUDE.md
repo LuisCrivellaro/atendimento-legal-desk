@@ -549,8 +549,8 @@ os valores de `docs/research/MOTION_GUIDELINES.md`). Valem daqui em diante:
 - Lista e conversa do Atendimento não animam a cada mensagem nova nem a cada atualização em tempo real.
 - `prefers-reduced-motion`: escala e deslocamento zerados, tudo direto ao estado final.
 - Status em 12/12/2026: testado na demonstração (computador e celular, auditoria responsiva), tipos, 2.913 testes e
-  build ok; na `main` local sem commit, **não enviado ao GitHub e não publicado**; duas decisões da equipe no fim do
-  registro.
+  build ok; commit fb67ffe enviado à `main` do GitHub (publicação, a pedido da equipe); não testado num celular de
+  verdade; duas decisões da equipe no fim do registro.
 
 ## Identidade visual (obrigatória)
 

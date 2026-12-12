@@ -6,8 +6,8 @@ indicado.
 ## 12/12/2026: movimento mais rápido e uniforme
 
 Pedido da equipe, com o Váltrio ADV como referência. Só animações e transições; nada mudou de lugar, de cor ou de
-função. Testado na demonstração, no computador e no celular. Na `main` local sem commit, **não enviado ao GitHub e não
-publicado**. Detalhes em `docs/MOVIMENTO_2026-12-12.md`.
+função. Testado na demonstração, no computador e no celular. Enviado à `main` do GitHub (publicação), commit
+fb67ffe. Detalhes em `docs/MOVIMENTO_2026-12-12.md`.
 
 | Situação | Antes | Depois |
 |---|---|---|
