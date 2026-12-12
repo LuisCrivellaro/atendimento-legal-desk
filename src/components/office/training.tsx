@@ -21,7 +21,7 @@ import { lerInstrucoesOperacionaisAnne } from '@/lib/atendimento/instrucoes-oper
 import { InstrucoesOperacionais } from './instrucoes-operacionais';
 import { BaseJuridicaPainel } from './base-juridica-painel';
 import { lerBase, pendentesBase } from '@/lib/base-juridica';
-import { usePodeAprovar } from '@/hooks/use-pode-aprovar';
+import { usePodeAprovar, usePodeDecidirBaseJuridica } from '@/hooks/use-pode-aprovar';
 
 // Redesenho de 03/12/2026 (estrutura do Studio Admin, MIT: https://github.com/arhamkhnz/next-shadcn-admin-dashboard):
 // cada aba é um conjunto de blocos com cabeçalho de 48px (`Bloco`), sem caixa dentro de caixa.
@@ -36,6 +36,8 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 function Training({ o }: { o: Office }) {
   const training: Treinamento = { ...defaultState.training, ...o.state?.training, versoes: o.state?.training?.versoes ?? [] };
   const gestor = usePodeAprovar();
+  // A base jurídica é conteúdo jurídico: só a advogada sênior aprova (A11b); a administração propõe, como a equipe.
+  const aprovaBase = usePodeDecidirBaseJuridica();
   const qc = useQueryClient();
   const salvar = useServerFn(salvarTreinamento);
   const decidir = useServerFn(decidirTreinamento);
@@ -315,7 +317,7 @@ function Training({ o }: { o: Office }) {
       </TabsContent>
 
       <TabsContent value="teses" forceMount className="mt-0 data-[state=inactive]:hidden">
-        <BaseJuridicaPainel o={o} gestor={gestor} />
+        <BaseJuridicaPainel o={o} gestor={aprovaBase} />
       </TabsContent>
       <TabsContent value="sistema" className="mt-0">
         <PromptsDoSistema ativo={aba === 'sistema'} />

@@ -513,6 +513,25 @@ de enviar ao cliente. Registro em `docs/ATENDIMENTO_ANEXO_NOME_APAGAR_2026-12-11
   enviado à `main` do GitHub (publicação, a pedido da Dra.); não testado com o WhatsApp real; duas decisões da Dra. no
   fim do registro.
 
+## Conta própria com acesso administrativo (11/12/2026)
+
+Pedido do Luis: deixar de usar a conta da Dra. e entrar com a própria conta (Google, e-mail informado por ele) no mesmo
+escritório, com o acesso administrativo dela e sem os atos de advogado. Registro em
+`docs/ACESSO_ADMINISTRATIVO_2026-12-11.md`; SQL em `docs/sql/A11b_acesso_administrativo.sql`. Valem daqui em diante:
+- Causa: em 11/12/2026 a produção não tinha A01, A03, A11 nem A14/A15 (conferido sem login). Sem a A11 cada login vê só
+  as próprias linhas, e todo dado do escritório tem `owner_id` = conta da Dra. A solução é a conta do escritório da A11
+  mais o papel `admin` em `user_roles`; nada de banco novo, cópia, senha ou sessão dividida.
+- `admin` = acesso administrativo e operacional da sênior. Ato de advogado fica com advogado: aprovar checklist e minuta
+  (sênior ou júnior, `approve_material` depois da A11b), validar auditoria, confirmar protocolo, revisar como revisora e
+  aprovar a base jurídica (só a sênior, `podeDecidirBaseJuridica`).
+- Papel só por SQL com autorização da Dra. (A11b para o Luis; `acesso_liberado` para pessoas novas). Abrir a entrada do
+  WhatsApp numa conta que não é a do escritório é recusado.
+- Repositório público no GitHub: plano no registro.
+- Status em 12/12/2026: código publicado (c5bd515). Na produção, por volta de 00h30–00h45, com autorização do Luis:
+  A01, A03, A14/A15, A11 e A11b aplicadas pelo editor SQL do Lovable Cloud, e a conta de teste sem papel. Conferido por
+  consultas e por simulação do login do Luis; falta o primeiro acesso real dele e o teste das duas contas juntas.
+  Decisões da Dra. no fim do registro.
+
 ## Padrão de movimento (12/12/2026)
 
 Pedido da equipe: só animações, transições e microinterações, com o Váltrio ADV (`ValtrioADV-OG`) como referência.

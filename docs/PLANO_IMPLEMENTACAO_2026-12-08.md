@@ -374,6 +374,12 @@ com o próprio login e trabalha nela conforme o papel. Quem aprovou, enviou ou a
 Observação: a atendente continua podendo ler, pela API, a área de trabalho do escritório (o Atendimento precisa dela
 para mensagens prontas e anexos). As telas e as funções do servidor a bloqueiam no resto.
 
+### A11b. Conta própria do Luis com acesso administrativo (11/12/2026)
+Depois da A11. Dá à conta do Luis (`lipecrivellaro468@gmail.com`) o papel `admin` no escritório e reserva a aprovação
+jurídica de checklist e minuta a advogado. Roteiro completo, conferências e como desfazer em
+`docs/ACESSO_ADMINISTRATIVO_2026-12-11.md` (seção 5); SQL em `docs/sql/A11b_acesso_administrativo.sql`. Só com
+autorização da Dra.
+
 ### A22. Agenda do ProJuris no Painel
 Nada a configurar no painel. Depois da publicação, o monitor de 5 minutos lê a agenda geral do ProJuris a cada 30
 minutos (só leitura, no máximo 20 segundos) e guarda uma cópia. A leitura não roda logo depois de um ciclo em que outras

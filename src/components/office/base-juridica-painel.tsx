@@ -121,7 +121,7 @@ export function BaseJuridicaPainel({ o, gestor }: { o: Office; gestor: boolean }
         vigorAnterior.current = conteudo;
         setBaseId(r.versaoId);
       } else {
-        toast.success('Base enviada para aprovação.', { description: 'A IA jurídica continua com a versão em vigor até a advogada sênior ou a administração aprovar.' });
+        toast.success('Base enviada para aprovação.', { description: 'A IA jurídica continua com a versão em vigor até a advogada sênior aprovar.' });
         const c = conteudoEmVigor(r.base, area);
         vigorAnterior.current = c;
         setRascunho(paraRascunho(c));
