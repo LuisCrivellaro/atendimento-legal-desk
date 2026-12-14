@@ -1,7 +1,12 @@
 import type { Conversa, Mensagem } from '../mock-data';
 import { ultimaParaAnne } from './audio-anne';
 
-export type ExecucaoAna = { estado: 'executando' | 'aguardando' | 'enviando' | 'concluida' | 'incerta'; tentativas: number; desde: string; retryEm?: string };
+/**
+ * `adiadaAgenda` (14/12/2026): o turno foi adiado porque a agenda do ProJuris não pôde ser lida (tipo da falha). Só a
+ * recuperação do monitor retoma esse turno; o webhook repetido não, para não gastar as tentativas no mesmo ponto de
+ * execução que falhou.
+ */
+export type ExecucaoAna = { estado: 'executando' | 'aguardando' | 'enviando' | 'concluida' | 'incerta'; tentativas: number; desde: string; retryEm?: string; adiadaAgenda?: string };
 
 export function podeExecutarAna(m: Mensagem, agora = Date.now()) {
   // Apagada para todos (11/12/2026): a Anne nunca responde nem retoma o que o cliente apagou.

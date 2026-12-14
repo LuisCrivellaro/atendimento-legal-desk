@@ -552,6 +552,30 @@ os valores de `docs/research/MOTION_GUIDELINES.md`). Valem daqui em diante:
   build ok; commit fb67ffe enviado à `main` do GitHub (publicação, a pedido da equipe); não testado num celular de
   verdade; duas decisões da equipe no fim do registro.
 
+## Agendamento automático da Anne sem encaminhamento por falha de leitura (14/12/2026)
+
+REGRA PERMANENTE: Todo novo cliente elegível que demonstrar intenção de agendar uma consulta deverá receber automaticamente pelo menos duas opções reais de horários consultadas no Projuris, sempre que existirem. A transferência para atendimento humano não poderá substituir o fluxo normal de agendamento.
+
+Caso real: "Olá Dra. Carolina, gostaria de agendar uma consulta gratuita." recebeu a saudação e "Seu atendimento foi
+direcionado à nossa equipe…". O ProJuris recusava (403) o pedido de token feito dentro do webhook, e desde 11/12 (só
+leitura ao vivo) cada recusa virava encaminhamento. O monitor, com a mesma credencial, lia normalmente. Registro em
+`docs/ANNE_AGENDA_ADIADA_2026-12-14.md`; regras técnicas no fim de `src/lib/atendimento/AGENTS.md` e de
+`src/lib/projuris/AGENTS.md`. Valem daqui em diante:
+- Token do ProJuris compartilhado entre as instâncias (`token-compartilhado.server.ts`, registro `projuris-token` de
+  `ana_monitoramento`, só servidor), renovado pelo monitor de 5 min (etapa `agenda-adiada`, a primeira depois de
+  `pausa-ia`). Recusa de token registra `projuris_token_recusado` (status, `cf-ray`, título; sem corpo, token ou
+  credencial).
+- Agenda sem leitura com falha passageira, nada enviado e antes da 3ª tentativa: o turno é adiado
+  (`agenda-adiada.ts`, `iaExecucao.adiadaAgenda`); nada sai e a conversa não vai à equipe. Só a recuperação do
+  monitor o retoma (`origem: 'recuperacao'`) e oferece os horários reais. A equipe assume só na 3ª tentativa (aviso com
+  o motivo), com credencial ausente ou resposta inválida, ou pelos motivos que já existiam. Mesmo adiamento sem acesso
+  ao ProJuris antes de reservar.
+- Continuam: leitura só ao vivo, nenhuma cópia ou horário antigo para o cliente, trava das frases proibidas, releitura
+  antes de reservar, confirmação só com recibo.
+- Status em 14/12/2026: testado localmente (suíte completa, tipos, lint e build); não testado contra o ProJuris, o
+  UltraMsg nem o WhatsApp reais; causa exata do 403 não confirmada (registros novos dirão); duas decisões no fim do
+  registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

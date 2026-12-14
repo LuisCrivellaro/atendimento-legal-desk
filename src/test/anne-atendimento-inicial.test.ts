@@ -62,6 +62,9 @@ function setup(o: { agora?: Date; canal?: 'ultramsg' | 'telegram'; rel?: unknown
     chegar(texto: string) { const messageId = id(); saved = { ...saved, mensagens: [...saved.mensagens, { id: messageId, de: 'cliente', canal, texto, hora: '10:00', dataHora: new Date().toISOString() }] }; return messageId; },
     processar,
     async message(texto: string) { await processar(this.chegar(texto)); },
+    /** Nova tentativa da recuperação do monitor (14/12/2026): turno adiado por falta de leitura da agenda. */
+    async recuperar() { vi.setSystemTime(new Date(Date.now() + 11000)); const ultima = [...saved.mensagens].reverse().find(x => x.de === 'cliente'); if (ultima) await processarAna(db as unknown as SupabaseClient<Database>, fixture.id, ultima.id, new Request('http://localhost:8080'), { origem: 'recuperacao' }); },
+    async esgotarAgenda() { await this.recuperar(); await this.recuperar(); },
   };
 }
 
@@ -176,6 +179,10 @@ describe('tabela de testes pedida (cliente novo)', () => {
     const h = setup();
     mocks.ocupados.mockRejectedValue(new Error('ProJuris fora do ar'));
     await h.message('Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.');
+    // 14/12/2026: a falha adia o turno (nada sai ao cliente); a equipe assume só depois da terceira tentativa.
+    expect(h.enviados()).toEqual([]);
+    expect(h.saved.agenteAna?.humano).not.toBe(true);
+    await h.esgotarAgenda();
     expect(h.enviados()).toEqual([`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_ENCAMINHAMENTO_AGENDA_ANA}`]);
     expect(h.saved.agenteAna?.humano).toBe(true);
     expect(h.saved.agenteAna?.horariosTeste ?? []).toEqual([]);
@@ -186,6 +193,7 @@ describe('tabela de testes pedida (cliente novo)', () => {
     const h = setup();
     mocks.ocupados.mockResolvedValue(null);
     await h.message('Quero marcar uma consulta.');
+    await h.esgotarAgenda();
     expect(h.enviados()).toEqual([`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_ENCAMINHAMENTO_AGENDA_ANA}`]);
     expect(h.saved.agenteAna?.humano).toBe(true);
   });

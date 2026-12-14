@@ -57,7 +57,8 @@ describe('ProJuris · lista fechada de operações', () => {
   });
   it('o cliente não expõe função para caminho livre nem para gravar', () => {
     const c = criarClienteProjuris({ credenciais: () => CRED });
-    expect(Object.keys(c).sort()).toEqual(['chamar', 'verificarAutenticacao']);
+    // garantirToken (14/12/2026) só obtém token (compartilhado ou novo); não lê nem grava dado nenhum.
+    expect(Object.keys(c).sort()).toEqual(['chamar', 'garantirToken', 'verificarAutenticacao']);
     expect(Object.keys(clienteModulo).filter(k => /remov|exclu|apag|delet|arquivo/i.test(k))).toEqual([]);
     expect(Object.keys(consultasModulo).filter(k => /remov|exclu|apag|delet|arquivo/i.test(k))).toEqual([]);
   });

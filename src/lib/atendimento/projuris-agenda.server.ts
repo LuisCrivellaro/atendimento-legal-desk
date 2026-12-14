@@ -44,6 +44,11 @@ export interface PortasAgenda {
    */
   aoVivo?: boolean;
   /**
+   * Recebe o tipo da falha quando a leitura da agenda não deu certo (14/12/2026): a Anne decide se adia o turno para a
+   * recuperação (falha que pode passar) ou se passa o atendimento para a equipe.
+   */
+  aoFalhar?: (falha: { tipo: string; status: number | null }) => void;
+  /**
    * Sem reserva provisória (11/12/2026, Anne e secretaria): com o ProJuris fora na hora de gravar, a reserva falha e o
    * cliente não recebe confirmação; antes valia o evento do Google conferido pela cópia de até 7 dias (A06).
    */
@@ -54,7 +59,7 @@ export interface PortasAgenda {
   eventosGoogle?: (inicio: string, fim: string, ignorarId: string) => Promise<number | null>;
 }
 
-async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'aoVivo' | 'semProvisoria' | 'permitirProvisoria' | 'eventosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
+async function resolverPortas(p: PortasAgenda): Promise<Required<Omit<PortasAgenda, 'cliente' | 'revalidar' | 'prazoMs' | 'aoVivo' | 'aoFalhar' | 'semProvisoria' | 'permitirProvisoria' | 'eventosGoogle'>> & { cliente: ClienteAgenda | undefined }> {
   const google = await import('./google-calendar.server');
   return {
     cliente: p.cliente,
@@ -201,6 +206,7 @@ export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), di
   } catch (e) {
     const tipo = (e as { tipo?: string }).tipo ?? 'erro';
     const status = (e as { status?: number }).status ?? null;
+    portas.aoFalhar?.({ tipo, status });
     if (portas.aoVivo) {
       console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status, ao_vivo: true, copia: null }));
       return null;

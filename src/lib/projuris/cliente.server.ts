@@ -3,6 +3,7 @@
 // respostas. Só executa operações da lista fechada em operacoes.ts; não aceita caminho livre.
 import { OPERACOES_PROJURIS, caminhoOperacao, type IdOperacaoProjuris } from './operacoes';
 import { ErroProjuris } from './erros';
+import { portaTokenBanco } from './token-compartilhado.server';
 
 export const URL_AUTENTICACAO_PROJURIS = 'https://apigw.projurisadv.com.br/auth/token';
 export const URL_SERVICOS_PROJURIS = 'https://api.projurisadv.com.br/adv-service/';
@@ -19,7 +20,27 @@ export interface OpcoesClienteProjuris {
   timeoutMs?: number;
   /** Tentativas por chamada em 429, 5xx, falha de rede ou tempo esgotado. */
   tentativas?: number;
+  /**
+   * Token compartilhado entre as instâncias do servidor (14/12/2026). Sem ele, cada instância pede o próprio token; com
+   * ele, a instância lê o token válido gravado por outra antes de pedir um novo e grava o que obtiver. Ver
+   * `token-compartilhado.server.ts`.
+   */
+  tokenCompartilhado?: PortaTokenCompartilhado;
+  /** Registro estruturado das recusas (padrão: console.error com JSON, sem credencial nem token). */
+  registrar?: (evento: Record<string, unknown>) => void;
 }
+
+/** Token de acesso do ProJuris: valor, esquema ("Bearer") e o instante (ms) a partir do qual ele é renovado. */
+export interface TokenProjuris { valor: string; esquema: string | undefined; expiraEm: number }
+
+/** Onde o token compartilhado fica guardado (só no servidor). Falhas de leitura/gravação nunca param a chamada. */
+export interface PortaTokenCompartilhado {
+  ler: () => Promise<TokenProjuris | null>;
+  gravar: (t: TokenProjuris) => Promise<void>;
+}
+
+/** De onde veio o token usado: memória da instância, registro compartilhado ou pedido novo ao ProJuris. */
+export type OrigemTokenProjuris = 'memoria' | 'compartilhado' | 'novo';
 
 export interface ChamadaProjuris {
   parametros?: Record<string, number>;
@@ -31,7 +52,16 @@ export interface ChamadaProjuris {
   tentativas?: number;
 }
 
-interface Token { valor: string; esquema: string | undefined; expiraEm: number }
+type Token = TokenProjuris;
+
+/** Diagnóstico de uma resposta recusada, sem corpo, token nem credencial: só cabeçalhos técnicos e o título da página. */
+function diagnosticoResposta(r: Response, texto: string): Record<string, unknown> {
+  const h = (k: string) => r.headers.get(k)?.slice(0, 80) ?? null;
+  const titulo = /<title[^>]*>([^<]{0,120})<\/title>/i.exec(texto)?.[1]?.trim() ?? null;
+  let erro: string | null = null;
+  try { const j = JSON.parse(texto) as { error?: unknown }; if (typeof j.error === 'string') erro = j.error.slice(0, 40); } catch { /* não é JSON */ }
+  return { status: r.status, servidor: h('server'), cf_ray: h('cf-ray'), cf_mitigated: h('cf-mitigated'), tipo_conteudo: h('content-type'), titulo, erro };
+}
 
 export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
   const credenciais = o.credenciais ?? (() => ({
@@ -44,6 +74,8 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
   const limite = Math.max(1, o.limitePorMinuto ?? 480);
   const timeoutMs = o.timeoutMs ?? 15000;
   const tentativas = Math.max(1, o.tentativas ?? 3);
+  const porta = o.tokenCompartilhado;
+  const registrar = o.registrar ?? (e => console.error(JSON.stringify(e)));
 
   let token: Token | undefined;
   let pedidoToken: Promise<Token> | undefined;
@@ -109,8 +141,15 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
         await r.body?.cancel().catch(() => undefined);
         throw new ErroProjuris(r.status === 429 ? 'limite' : 'indisponivel', 'ProJuris indisponível para autenticação.', r.status);
       }
-      const corpo = (await r.json().catch(() => undefined)) as { access_token?: unknown; expires_in?: unknown; token_type?: unknown } | undefined;
-      if (!r.ok || typeof corpo?.access_token !== 'string' || !corpo.access_token) throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', r.status);
+      const texto = await r.text().catch(() => '');
+      let corpo: { access_token?: unknown; expires_in?: unknown; token_type?: unknown } | undefined;
+      try { corpo = JSON.parse(texto) as typeof corpo; } catch { corpo = undefined; }
+      if (!r.ok || typeof corpo?.access_token !== 'string' || !corpo.access_token) {
+        // 14/12/2026: o pedido de token era recusado (403) só em parte das chamadas; o registro diz quem recusou
+        // (cabeçalhos do servidor e da Cloudflare, título da página) para a causa poder ser confirmada.
+        registrar({ evento: 'projuris_token_recusado', ...diagnosticoResposta(r, texto) });
+        throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', r.status);
+      }
       const segundos = typeof corpo.expires_in === 'number' && corpo.expires_in > 0 ? corpo.expires_in : 300;
       const esquema = typeof corpo.token_type === 'string' && corpo.token_type.trim() ? corpo.token_type.trim() : undefined;
       // Renova 60 s antes do vencimento informado em expires_in.
@@ -118,11 +157,41 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
     }
   }
 
+  let origemUltimo: OrigemTokenProjuris = 'memoria';
+
+  async function lerCompartilhado(recusado?: string): Promise<Token | null> {
+    if (!porta) return null;
+    const t = await porta.ler().catch(() => null);
+    return t && t.valor && t.valor !== recusado && agora() < t.expiraEm ? t : null;
+  }
+
+  /**
+   * Token para esta instância: o compartilhado (gravado por outra instância) se ainda valer; senão um novo, que passa
+   * a ser o compartilhado. Se o ProJuris recusar o pedido de token aqui, relê o compartilhado (outra instância pode ter
+   * acabado de gravar um) antes de desistir. `recusado`: token que a API acabou de recusar (401), nunca reaproveitado.
+   */
+  async function obterToken(recusado?: string): Promise<Token> {
+    const { clientId, clientSecret } = credenciais();
+    if (!clientId || !clientSecret) throw new ErroProjuris('configuracao', 'Credenciais do ProJuris não configuradas.');
+    const guardado = await lerCompartilhado(recusado);
+    if (guardado) { origemUltimo = 'compartilhado'; return guardado; }
+    try {
+      const t = await novoToken();
+      origemUltimo = 'novo';
+      if (porta) await porta.gravar(t).catch(() => undefined);
+      return t;
+    } catch (e) {
+      const outro = e instanceof ErroProjuris && e.tipo !== 'configuracao' ? await lerCompartilhado(recusado) : null;
+      if (outro) { origemUltimo = 'compartilhado'; return outro; }
+      throw e;
+    }
+  }
+
   /** Token em cache até perto do vencimento; pedidos simultâneos compartilham a mesma autenticação. */
-  async function tokenValido(renovar = false): Promise<Token> {
+  async function tokenValido(renovar = false, recusado?: string): Promise<Token> {
     if (renovar) token = undefined;
-    if (token && agora() < token.expiraEm) return token;
-    pedidoToken ??= novoToken().then(t => (token = t)).finally(() => { pedidoToken = undefined; });
+    if (token && agora() < token.expiraEm) { origemUltimo = 'memoria'; return token; }
+    pedidoToken ??= obterToken(recusado).then(t => (token = t)).finally(() => { pedidoToken = undefined; });
     return pedidoToken;
   }
 
@@ -155,9 +224,12 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
         if (!texto.trim()) return null as T;
         try { return JSON.parse(texto) as T; } catch { throw new ErroProjuris('resposta', 'Resposta inválida do ProJuris.', r.status); }
       }
-      await r.body?.cancel().catch(() => undefined);
+      if (r.status === 403) {
+        const texto = await r.text().catch(() => '');
+        registrar({ evento: 'projuris_acesso_negado', operacao: id, ...diagnosticoResposta(r, texto) });
+      } else await r.body?.cancel().catch(() => undefined);
       // Token vencido ou revogado: renova uma única vez, sem contar como tentativa.
-      if (r.status === 401 && !renovado) { renovado = true; await tokenValido(true); continue; }
+      if (r.status === 401 && !renovado) { renovado = true; await tokenValido(true, t.valor); continue; }
       if (r.status === 401) throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', 401);
       if (r.status === 403) throw new ErroProjuris('sem_permissao', 'O usuário da integração não tem permissão para esta consulta no ProJuris.', 403);
       if ((r.status === 429 || r.status >= 500) && tentativa < maxTentativas) {
@@ -171,16 +243,44 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
     }
   }
 
-  /** Verificação de prontidão: só obtém um token novo; não consulta nenhum dado. */
+  /**
+   * Verificação de prontidão: só obtém um token novo (nunca o compartilhado, para conferir as credenciais de verdade);
+   * não consulta nenhum dado.
+   */
   async function verificarAutenticacao(): Promise<true> {
-    await tokenValido(true);
+    token = undefined;
+    const t = await novoToken();
+    token = t;
+    if (porta) await porta.gravar(t).catch(() => undefined);
     return true;
   }
 
-  return { chamar, verificarAutenticacao };
+  /**
+   * Garante um token válido por pelo menos `margemMs` (sem consultar dado nenhum). Com margem, o token que venceria
+   * antes disso é trocado por um novo, gravado como compartilhado: o monitor de 5 min chama assim para o webhook
+   * sempre achar um token válido. Devolve de onde veio o token.
+   */
+  async function garantirToken(margemMs = 0): Promise<OrigemTokenProjuris> {
+    // Sem credencial a integração não está configurada: nenhum token (nem o compartilhado) vale.
+    const { clientId, clientSecret } = credenciais();
+    if (!clientId || !clientSecret) throw new ErroProjuris('configuracao', 'Credenciais do ProJuris não configuradas.');
+    if (token && agora() + margemMs < token.expiraEm) return 'memoria';
+    const guardado = await lerCompartilhado();
+    if (guardado && agora() + margemMs < guardado.expiraEm) { token = guardado; return 'compartilhado'; }
+    if (margemMs <= 0) { await tokenValido(); return origemUltimo; }
+    const t = await novoToken();
+    token = t;
+    if (porta) await porta.gravar(t).catch(() => undefined);
+    return 'novo';
+  }
+
+  return { chamar, verificarAutenticacao, garantirToken };
 }
 
 export type ClienteProjuris = ReturnType<typeof criarClienteProjuris>;
 
-/** Instância do servidor; o cache de token e a fila valem por instância. */
-export const projuris = criarClienteProjuris();
+/**
+ * Instância do servidor; a fila vale por instância. O token é compartilhado entre as instâncias pelo registro interno
+ * `projuris-token` (só o servidor lê; 14/12/2026): o webhook do WhatsApp usa o token obtido pelo monitor.
+ */
+export const projuris = criarClienteProjuris({ tokenCompartilhado: portaTokenBanco() });

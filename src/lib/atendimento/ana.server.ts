@@ -28,6 +28,7 @@ import { atendimentoIniciadoAntesDoTurno, baseAtendimentoInicialAna, decidirAten
 import { apenasInsistencia, TEXTOS_CONSULTA } from './consulta-processo';
 import { retornoIdentificadoAna, pedidoAgendaRetornoAna, mensagemRetornoAna } from './ana-retomada';
 import { podeExecutarAna } from './ana-execution';
+import { deveAdiarTurnoSemAgenda, ErroAgendaAdiada, erroAgendaAdiada, ERRO_AGENDA_ADIADA, ESPERA_AGENDA_ADIADA_MS, pontoExecucao, textoAvisoAgendaIndisponivel, type FalhaAgenda } from './agenda-adiada';
 // A Anne nunca responde áudio nem fala dele (07/12/2026): para ela, o áudio do cliente não é a última mensagem.
 import { registrarAvisoRespostaAudio, semMencaoAudio, ultimaParaAnne } from './audio-anne';
 // Pausa geral (07/12/2026): com a Anne pausada nada sai; quem escreve vira aviso para a equipe.
@@ -91,9 +92,15 @@ export async function atualizarConversa(db:Db,id:string,fn:(c:Conversa)=>Convers
  * `exclusao-whatsapp.ts`) antes de a resposta sair, a Anne não a responde nem a usa: o turno que sobrou é respondido
  * a partir da mensagem real mais nova do cliente, ainda sem resposta (`substitutaDaApagada`).
  */
-export async function processarAna(db:Db,id:string,messageId:string,request:Request) {
+/**
+ * `origem`: quem chama. Turno adiado por falta de leitura da agenda (14/12/2026, `agenda-adiada.ts`) só é retomado
+ * pela recuperação do monitor; o webhook repetido não o executa de novo.
+ */
+export interface OpcoesProcessarAna { origem?: 'webhook' | 'recuperacao' }
+
+export async function processarAna(db:Db,id:string,messageId:string,request:Request,opcoes:OpcoesProcessarAna={}) {
   let alvo:string|undefined=messageId;
-  for(let i=0;alvo&&i<3;i++){const saida:{substituta?:string}={};await processarMensagemAna(db,id,alvo,request,saida);alvo=saida.substituta;}
+  for(let i=0;alvo&&i<3;i++){const saida:{substituta?:string}={};await processarMensagemAna(db,id,alvo,request,saida,opcoes);alvo=saida.substituta;}
 }
 
 /**
@@ -110,7 +117,7 @@ async function turnoSemApagada(db:Db,id:string,canal:string,messageId:string,con
   return outra;
 }
 
-async function processarMensagemAna(db:Db,id:string,messageId:string,request:Request,saida:{substituta?:string}) {
+async function processarMensagemAna(db:Db,id:string,messageId:string,request:Request,saida:{substituta?:string},opcoes:OpcoesProcessarAna={}) {
   const canal = messageId.startsWith('telegram:') ? 'telegram' as const : 'ultramsg' as const;
   const [row,config,remetente]=await Promise.all([db.from('casos').select('owner_id,dados').eq('id',id).single(),db.from('atendimento_canal_config').select('*').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle()]);
   if(row.error||config.error||config.data.canal_ativo!==canal)return;
@@ -186,15 +193,20 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     if(operacional.tratada||modoEfetivo(c,modoPadrao).modo!=='automatico')return;
   }
   // A pausa da IA (chave recusada) não para o que vem antes do modelo: ela é conferida logo antes da geração.
-  if(!m||!podeExecutarAna(m)||c.agenteAna?.humano||c.agenteAna?.pausa)return;
+  // Turno adiado por falta de leitura da agenda: só a recuperação o retoma (o webhook repetido falharia no mesmo ponto).
+  const soRecuperacao=(x:{iaExecucao?:{adiadaAgenda?:string}})=>!!x.iaExecucao?.adiadaAgenda&&opcoes.origem!=='recuperacao';
+  if(!m||!podeExecutarAna(m)||soRecuperacao(m)||c.agenteAna?.humano||c.agenteAna?.pausa)return;
   let claimed=false;
+  // Número desta execução (1 = primeira): decide se a falha de leitura da agenda adia o turno ou vai para a equipe.
+  let tentativaTurno=1;
   await atualizarConversa(db,id,current=>{
     claimed=false;
     const target=current.mensagens.find(m=>m.id===messageId);
-    if(!target||!podeExecutarAna(target)||ultimaParaAnne(current.mensagens)?.id!==messageId||current.agenteAna?.humano||current.agenteAna?.pausa)return current;
+    if(!target||!podeExecutarAna(target)||soRecuperacao(target)||ultimaParaAnne(current.mensagens)?.id!==messageId||current.agenteAna?.humano||current.agenteAna?.pausa)return current;
     claimed=true;
+    tentativaTurno=(target.iaExecucao?.tentativas??0)+1;
     // As outras mensagens do turno são respondidas junto com esta: nunca viram uma segunda resposta.
-    return {...current,mensagens:current.mensagens.map(m=>m.id===messageId?{...m,iaProcessada:true,iaExecucao:{estado:'executando' as const,tentativas:(m.iaExecucao?.tentativas??0)+1,desde:new Date().toISOString()}}:turno.ids.includes(m.id)&&!m.iaExecucao&&!m.iaProcessada?{...m,iaProcessada:true,agrupadaCom:messageId}:m)};
+    return {...current,mensagens:current.mensagens.map(m=>m.id===messageId?{...m,iaProcessada:true,iaExecucao:{estado:'executando' as const,tentativas:(m.iaExecucao?.tentativas??0)+1,desde:new Date().toISOString(),...(m.iaExecucao?.adiadaAgenda?{adiadaAgenda:m.iaExecucao.adiadaAgenda}:{})}}:turno.ids.includes(m.id)&&!m.iaExecucao&&!m.iaProcessada?{...m,iaProcessada:true,agrupadaCom:messageId}:m)};
   });
   if(!claimed)return;
   let efeitosIniciados=false;
@@ -390,13 +402,19 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     const leadPrimeiraVez=config.data.modo_teste===true&&inicial.inicial;
     // Só leitura ao vivo do ProJuris (11/12/2026): falhou, null e nenhum horário é oferecido (a Anne passa o atendimento
     // para a equipe). Antes valiam a cópia de até 15 min e a agenda de reserva (cópia de até 7 dias + Google Agenda).
-    const agendaAntecipada=leadPrimeiraVez&&tipoCliente?ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipoCliente).catch(erro=>{console.error('Leitura antecipada da agenda falhou',erro instanceof Error?erro.message:'erro');return null;}):undefined;
+    // Tipo da falha da leitura deste turno (14/12/2026): decide entre adiar o turno e passar para a equipe.
+    let falhaAgenda:FalhaAgenda|undefined;
+    const anotarFalhaAgenda=(f:FalhaAgenda)=>{falhaAgenda=f;};
+    const agendaAntecipada=leadPrimeiraVez&&tipoCliente?ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipoCliente,anotarFalhaAgenda).catch(erro=>{console.error('Leitura antecipada da agenda falhou',erro instanceof Error?erro.message:'erro');falhaAgenda??={tipo:'erro'};return null;}):undefined;
     let busyTurno:{start:string;end:string}[]|null|undefined;
     const lerAgendaTurno=async(tipo:NonNullable<typeof tipoCliente>)=>{
       if(busyTurno!==undefined)return busyTurno;
-      busyTurno=agendaAntecipada?await agendaAntecipada:await ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipo).catch(erro=>{console.error(JSON.stringify({evento:'anne_agenda_indisponivel',conversa:id,origem:'leitura_turno',erro:erro instanceof Error?erro.message.slice(0,120):'erro'}));return null;});
+      busyTurno=agendaAntecipada?await agendaAntecipada:await ocupadosAgendaAnne(db,row.data.owner_id,new Date(),janelaLeituraAgendaAna(),tipo,anotarFalhaAgenda).catch(erro=>{console.error(JSON.stringify({evento:'anne_agenda_indisponivel',conversa:id,origem:'leitura_turno',erro:erro instanceof Error?erro.message.slice(0,120):'erro'}));falhaAgenda??={tipo:'erro'};return null;});
       return busyTurno;
     };
+    // Sem leitura da agenda neste turno e nada enviado ainda: adia para a recuperação em vez de passar o cliente para a
+    // equipe (14/12/2026). Na última tentativa, ou com falha que não passa sozinha, segue o encaminhamento de sempre.
+    const adiarSemAgenda=()=>{if(canal==='ultramsg'&&deveAdiarTurnoSemAgenda({tentativa:tentativaTurno,efeitosIniciados,falha:falhaAgenda}))throw new ErroAgendaAdiada(falhaAgenda);};
     // Estado gravado do agendamento, consultado antes de responder (o modelo nunca é a fonte da escolha).
     const agoraTurno=new Date();
     const fluxoAntes=estadoAgendamento(c,agoraTurno);
@@ -569,6 +587,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       // Até 07/12/2026, com o ProJuris fora a Anne usava uma agenda vazia e oferecia como livres horários ocupados.
       const busy=await lerAgendaTurno(tipoCliente);
       if(!busy){
+        adiarSemAgenda();
         agendaIndisponivel=true;agendaReal=false;horarios=[];
       }else{
         agendaReal=true;
@@ -703,6 +722,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       const podeOferecer=(leadSemConsulta||!!pedidoHorarios&&!c.consultaAgendada)&&mode==='Automática'&&teste&&!!telefone&&permiteAgenda&&!cobranca&&!selecionado&&!horarioPendente&&!pendenteSalvo&&!gerenciar;
       if(podeOferecer&&tipoCliente){
         const busy=agendaReal&&horariosLidos.length?undefined:await lerAgendaTurno(tipoCliente);
+        if(busy===null)adiarSemAgenda();
         const slots=busy===undefined?horariosLidos:busy?selecionarOpcoesAmpliadasAna(busy,new Date(),tipoCliente,'',historicoHorarios,false).slots:[];
         if(slots.length){
           r.mensagem=juntarRespostaAna(resto,ofertaHorariosAna(slots,new Date()));
@@ -742,7 +762,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     // Avisos do turno, gravados no mesmo salvamento da resposta.
     const avisosDoTurno=(x:Conversa):Conversa=>{
       let y=x;
-      if(agendaIndisponivel&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-indisponivel:')))y=registrarAviso(y,{id:`agenda-indisponivel:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'A agenda do ProJuris não pôde ser lida (nem havia cópia recente): a Anne não ofereceu horário e passou o atendimento para a equipe. Oferecer horários conferidos no ProJuris.'});
+      if(agendaIndisponivel&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-indisponivel:')))y=registrarAviso(y,{id:`agenda-indisponivel:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:textoAvisoAgendaIndisponivel(falhaAgenda,tentativaTurno)});
       if(semHorario&&!avisosPendentes(y).some(a=>a.id.startsWith('agenda-sem-horario:')))y=registrarAviso(y,{id:`agenda-sem-horario:${messageId}`,tipo:'projuris',prioridade:true,criadoEm:new Date().toISOString(),texto:'Cliente novo pediu atendimento e a agenda do ProJuris não tem horário livre nos próximos 45 dias úteis: a Anne passou o atendimento para a equipe. Oferecer um horário ao cliente.'});
       if(promessaRetida)y=registrarAviso(y,{id:`promessa-agenda:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: prometia retorno ou consulta da agenda sem oferecer horário. Conferir e responder ao cliente.'});
       if(horarioRetido)y=registrarAviso(y,{id:`horario-nao-verificado:${messageId}`,tipo:'triagem',prioridade:true,criadoEm:new Date().toISOString(),texto:'Resposta da Anne retida: citava horário de consulta que a agenda do ProJuris não confirmou. Conferir e enviar pela resposta retida.'});
@@ -862,6 +882,13 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       const ofertasEquipe=(current.horariosOfertados??[]).filter(s=>tipoCliente&&horarioPermitido(s,tipoCliente)&&Date.parse(s)>Date.now());
       const escolhido=escolherReservaAna({texto:m.texto,selecionado,horarios:agendaReal?[...(c.agenteAna?.horariosTeste??[]),...ofertasEquipe]:ofertasEquipe,real:agendaReal||ofertasEquipe.length>0,tipoCliente,teste:cfg.data.modo_teste===true,modo:current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA,bloqueado:!permiteAgenda||pedirNome||(bloqueada&&!pendenteNome)||consultaEspecifica||cancelar||perguntar||!tipoCliente||!nome||!telefone||(r.intencao!=='agendamento'&&!selecionado)||r.encaminhar_humano||!!r.motivo_aprovacao});
       if(escolhido){
+        // Antes de marcar qualquer efeito (14/12/2026): sem acesso ao ProJuris neste ponto de execução, o turno é adiado
+        // para a recuperação (que reserva de lá) em vez de virar "Não consegui concluir a reserva".
+        if(canal==='ultramsg'&&!(current.consultaAgendada&&current.agenteAna?.alteracaoConsulta!=='remarcar')){
+          const {conferirAcessoProjuris}=await import('../projuris/acesso.server');
+          const acesso=await conferirAcessoProjuris();
+          if(acesso&&deveAdiarTurnoSemAgenda({tentativa:tentativaTurno,efeitosIniciados,falha:acesso}))throw new ErroAgendaAdiada(acesso,'reserva');
+        }
         efeitosIniciados=true;
         await marcarEfeito();
         if(current.consultaAgendada&&current.agenteAna?.alteracaoConsulta!=='remarcar'){
@@ -998,7 +1025,8 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
   } catch(error) {
     const e=error as {statusCode?:number;responseBody?:string;message?:string;retryable?:boolean;code?:string;name?:string};
     if(e.code==='ana_envio_bloqueado'){await encerrarSemResposta();await avisarSePausada();const outra=await turnoSemApagada(db,id,canal,messageId).catch(()=>undefined);if(outra)saida.substituta=outra;return;}
-    console.error('Ana interrompida',error);
+    const semAgenda=erroAgendaAdiada(error)?error:undefined;
+    if(!semAgenda)console.error('Ana interrompida',error);
     const temporaria=!efeitosIniciados&&(e.retryable===true||e.code==='cancelled'||e.name==='TimeoutError');
     if(temporaria){
       let agendada=false;
@@ -1007,8 +1035,15 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         agendada=false;
         if(!target?.iaExecucao||target.iaExecucao.tentativas>=3||x.agenteAna?.humano||x.agenteAna?.pausa)return x;
         agendada=true;
-        return {...x,agenteAna:{...x.agenteAna,erro:'Falha temporária; nova tentativa automática pendente.'},mensagens:x.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'aguardando' as const,retryEm:new Date(Date.now()+m.iaExecucao.tentativas*60000).toISOString()}}:m)};
+        // Agenda sem leitura (14/12/2026): a recuperação do monitor retoma logo na próxima verificação; nada vai ao cliente.
+        const retryEm=new Date(Date.now()+(semAgenda?ESPERA_AGENDA_ADIADA_MS:target.iaExecucao.tentativas*60000)).toISOString();
+        return {...x,agenteAna:{...x.agenteAna,erro:semAgenda?ERRO_AGENDA_ADIADA:'Falha temporária; nova tentativa automática pendente.'},mensagens:x.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'aguardando' as const,retryEm,...(semAgenda?{adiadaAgenda:semAgenda.falha.tipo}:{})}}:m)};
       });
+      if(agendada&&semAgenda){
+        console.warn(JSON.stringify({evento:'anne_turno_adiado',conversa:id,motivo:'agenda_sem_leitura',momento:semAgenda.momento,tipo:semAgenda.falha.tipo,status:semAgenda.falha.status??null,tentativa:tentativaTurno,origem:opcoes.origem??'webhook',...pontoExecucao(request)}));
+        await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:`Agenda do ProJuris sem leitura (${semAgenda.falha.tipo}); turno adiado para nova tentativa ${tentativaTurno+1} de 3`,p_status:'erro'});
+        return;
+      }
       if(agendada){await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:'Geração temporariamente indisponível; recuperação agendada',p_status:'erro'});return;}
     }
     let safe='Não foi possível concluir a resposta da Ana; atendimento encaminhado para a equipe.';

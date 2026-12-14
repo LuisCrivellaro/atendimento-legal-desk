@@ -50,6 +50,10 @@ function setup(o: { agora?: Date; canal?: 'ultramsg' | 'telegram'; rel?: typeof 
     get saved() { return saved; },
     enviados: () => mocks.enviar.mock.calls.map(c => String((c[0] as { texto: string }).texto)),
     async message(texto: string) { const messageId = `${canal}:${contato}:${++n}`; saved = { ...saved, mensagens: [...saved.mensagens, { id: messageId, de: 'cliente', canal, texto, hora: '10:00', dataHora: new Date().toISOString() }] }; await processarAna(db as unknown as SupabaseClient<Database>, fixture.id, messageId, new Request('http://localhost:8080')); },
+    /** Nova tentativa da recuperação do monitor (14/12/2026): turno adiado por falta de leitura da agenda. */
+    async recuperar() { vi.setSystemTime(new Date(Date.now() + 11000)); const ultima = [...saved.mensagens].reverse().find(x => x.de === 'cliente'); if (ultima) await processarAna(db as unknown as SupabaseClient<Database>, fixture.id, ultima.id, new Request('http://localhost:8080'), { origem: 'recuperacao' }); },
+    /** As 3 tentativas do turno com a agenda sem leitura: só a última passa o atendimento para a equipe. */
+    async esgotarAgenda() { await this.recuperar(); await this.recuperar(); },
   };
 }
 
@@ -160,7 +164,10 @@ describe('agenda: cenários pedidos', () => {
     const h = setup();
     mocks.ocupados.mockResolvedValue(null);
     await h.message('Olá Dra. Carolina! Gostaria de mais informações.');
-    expect(mocks.ocupados).toHaveBeenCalledWith(expect.any(Date), expect.any(Number), { aoVivo: true });
+    expect(mocks.ocupados).toHaveBeenCalledWith(expect.any(Date), expect.any(Number), expect.objectContaining({ aoVivo: true }));
+    // 14/12/2026: a primeira falha adia o turno (nada sai); a equipe só assume depois da terceira tentativa.
+    expect(h.enviados()).toEqual([]);
+    await h.esgotarAgenda();
     expect(h.enviados()).toEqual([`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_ENCAMINHAMENTO_AGENDA_ANA}`]);
     expect(h.saved.agenteAna?.horariosTeste ?? []).toEqual([]);
     expect(h.saved.agenteAna?.humano).toBe(true);
@@ -171,6 +178,7 @@ describe('agenda: cenários pedidos', () => {
     const h = setup();
     mocks.ocupados.mockResolvedValue(null);
     await h.message('Olá Dra. Carolina! Gostaria de mais informações.');
+    await h.esgotarAgenda();
     expect(h.enviados()).toEqual([`${SAUDACAO_CLIENTE_NOVO}\n\n${TEXTO_ENCAMINHAMENTO_AGENDA_ANA}`]);
     expect(h.saved.agenteAna?.humano).toBe(true);
     expect(h.saved.avisosEquipe?.filter(a => a.id.startsWith('agenda-indisponivel:'))).toEqual([expect.objectContaining({ prioridade: true })]);
@@ -236,6 +244,8 @@ describe('trava da oferta antes do envio', () => {
     mocks.ocupados.mockResolvedValue(null);
     mocks.gerar.mockResolvedValue(resultado({ mensagem: 'Vou verificar a disponibilidade e te retorno.' }));
     await h.message('Vocês atendem trabalhista?');
+    expect(h.enviados()).toEqual([]);
+    await h.esgotarAgenda();
     expect(h.enviados()).toEqual([TEXTO_ENCAMINHAMENTO_AGENDA_ANA]);
     expect(h.saved.agenteAna?.humano).toBe(true);
   });

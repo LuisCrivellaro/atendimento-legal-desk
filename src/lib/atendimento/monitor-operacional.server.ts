@@ -197,6 +197,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
   const etapas: Etapa[] = opcoes.etapas ?? [
     // Primeiro: com a IA pausada, testa a chave e retoma; as mensagens da pausa voltam à fila antes de 'recuperar-ana'.
     { nome: 'pausa-ia', executar: async () => (await import('./pausa-ia.server')).verificarPausaIA(db, agora) },
+    // 14/12/2026: token compartilhado do ProJuris renovado e turnos da Anne adiados por falta de leitura da agenda
+    // retomados antes das etapas pesadas (antes, a recuperação ficava adiada em ciclos alternados por falta de tempo).
+    { nome: 'agenda-adiada', limiteMs: 20000, executar: async () => (await import('./ana-recovery.server')).recuperarAgendaAdiada(db, request, agora) as unknown as Promise<Record<string, unknown>> },
     { nome: 'agenda-projuris', executar: async () => { const r = await sincronizarConsultasProjuris(db, agora, opcoes.portasAgenda); projuris = r.ok ? 'ok' : 'falha'; if (!r.ok) throw new Error(r.erro); pendenciasAgenda = r.pendencias; return { vinculadas: r.vinculadas, atualizadas: r.atualizadas, suspensas: r.suspensas, retomadas: r.retomadas, pendencias: r.pendencias.length }; }, limiteMs: 25000 },
     // Confirmação 40 min antes, lembrete das 08h e relatório do Fernando: camada operacional crítica
     // (`operacional/camada.server.ts`), que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.

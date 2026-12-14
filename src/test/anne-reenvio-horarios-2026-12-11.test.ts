@@ -71,6 +71,10 @@ function setup(o: { agora?: Date; patch?: (c: Conversa) => Conversa } = {}) {
     get saved() { return saved; },
     enviados: () => mocks.enviar.mock.calls.map(c => String((c[0] as { texto: string }).texto)),
     async message(texto: string) { const messageId = `${canal}:${contato}:${++n}`; saved = { ...saved, mensagens: [...saved.mensagens, { id: messageId, de: 'cliente', canal, texto, hora: '10:00', dataHora: new Date().toISOString() }] }; await processarAna(db as unknown as SupabaseClient<Database>, fixture.id, messageId, new Request('http://localhost:8080')); },
+    /** Nova tentativa da recuperação do monitor (14/12/2026): turno adiado por falta de leitura da agenda. */
+    async recuperar() { vi.setSystemTime(new Date(Date.now() + 11000)); const ultima = [...saved.mensagens].reverse().find(x => x.de === 'cliente'); if (ultima) await processarAna(db as unknown as SupabaseClient<Database>, fixture.id, ultima.id, new Request('http://localhost:8080'), { origem: 'recuperacao' }); },
+    /** As 3 tentativas do turno com a agenda sem leitura: só a última passa o atendimento para a equipe. */
+    async esgotarAgenda() { await this.recuperar(); await this.recuperar(); },
   };
 }
 
@@ -162,7 +166,7 @@ describe('reenvio e pedido imediato de ponta a ponta: a agenda é relida e os ho
     mocks.gerar.mockResolvedValue(resultado({ intencao: 'reclamacao', encaminhar_humano: true, mensagem: 'Vou enviar novamente.' }));
     await h.message(texto);
     expect(mocks.ocupados).toHaveBeenCalledTimes(2);
-    expect(mocks.ocupados).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Number), { aoVivo: true });
+    expect(mocks.ocupados).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Number), expect.objectContaining({ aoVivo: true }));
     // A releitura vem antes do envio da resposta.
     expect(mocks.ocupados.mock.invocationCallOrder[1]).toBeLessThan(mocks.enviar.mock.invocationCallOrder[1] ?? 0);
     expect(h.enviados()[1]).toBe(respostaPedidoHorariosAna(HOJE_3, QUI_10H));
@@ -249,7 +253,10 @@ describe('falha da integração: nunca horário antigo, nunca "sem horário"; a 
     mocks.ocupados.mockResolvedValue(null);
     mocks.gerar.mockResolvedValue(resultado({ intencao: 'agendamento', mensagem: 'Os horários continuam: hoje às 13h30, 14h ou 14h30.' }));
     await h.message('Não apareceu a hora.');
-    expect(mocks.ocupados).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Number), { aoVivo: true });
+    expect(mocks.ocupados).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Number), expect.objectContaining({ aoVivo: true }));
+    // 14/12/2026: falha da leitura adia o turno; a equipe assume só depois da terceira tentativa.
+    expect(h.enviados()).toHaveLength(1);
+    await h.esgotarAgenda();
     expect(h.enviados()[1]).toBe(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);
     expect(h.enviados()[1]).not.toMatch(/\d{1,2}h|n[aã]o temos/);
     expect(h.saved.agenteAna?.humano).toBe(true);
@@ -260,6 +267,7 @@ describe('falha da integração: nunca horário antigo, nunca "sem horário"; a 
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.ocupados.mockRejectedValue(new Error('tempo esgotado'));
     await h.message('Pode mandar novamente?');
+    await h.esgotarAgenda();
     expect(h.enviados()[1]).toBe(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);
     expect(h.saved.agenteAna?.humano).toBe(true);
   });

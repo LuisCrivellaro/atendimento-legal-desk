@@ -77,6 +77,68 @@ export async function recuperarAna(db: SupabaseClient<Database>, request: Reques
 
   const ordem = (c: Conversa) => { const m = ultimaParaAnne(c.mensagens); return String(m?.iaExecucao?.desde ?? m?.dataHora ?? ''); };
   const candidatos = lista.filter(({ c }) => precisaRecuperar(c, t)).sort((a, b) => ordem(a.c).localeCompare(ordem(b.c))).slice(0, 2);
-  await Promise.all(candidatos.map(async ({ id, c }) => { const m = ultimaParaAnne(c.mensagens); if (m) await processarAna(db, id, m.id, request); }));
+  await Promise.all(candidatos.map(async ({ id, c }) => { const m = ultimaParaAnne(c.mensagens); if (m) await processarAna(db, id, m.id, request, { origem: 'recuperacao' }); }));
   return { processados: candidatos.length, devolvidas };
+}
+
+/** Turnos adiados por falta de leitura da agenda são retomados se a última mensagem chegou nos últimos 30 min. */
+export const JANELA_AGENDA_ADIADA_MS = 30 * 60000;
+/** O monitor renova o token compartilhado do ProJuris que venceria antes da próxima verificação (5 min + folga). */
+export const MARGEM_TOKEN_PROJURIS_MS = 6 * 60000;
+
+/** Turno adiado por falta de leitura da agenda (`agenda-adiada.ts`) e pronto para a nova tentativa. */
+export function agendaAdiadaPronta(c: Conversa, agora: number): boolean {
+  const m = ultimaParaAnne(c.mensagens);
+  return !!m?.iaExecucao?.adiadaAgenda && precisaRecuperar(c, agora);
+}
+
+export interface OpcoesAgendaAdiada {
+  /** Renovação do token compartilhado do ProJuris (padrão: cliente do servidor, margem de 6 min). */
+  renovarToken?: () => Promise<string>;
+  /** Leitura curta do chat antes da Anne (mensagem apagada para todos), como no webhook. */
+  conferirExclusoes?: (conversaId: string) => Promise<unknown>;
+  processar?: (conversaId: string, mensagemId: string) => Promise<void>;
+}
+
+/**
+ * Primeira etapa do monitor de 5 min (14/12/2026):
+ * 1. mantém válido o token compartilhado do ProJuris (o webhook usa o token obtido aqui, onde o ProJuris aceita o
+ *    pedido; ver `projuris/token-compartilhado.server.ts`);
+ * 2. retoma, antes das etapas pesadas, os turnos da Anne adiados por falta de leitura da agenda: a leitura ao vivo é
+ *    feita de novo aqui e o cliente recebe os horários reais. Até 2 por ciclo; a mensagem apagada é conferida antes.
+ * Só conversas com mensagem nos últimos 30 min e contato liberado (a leitura é pequena: nunca todas as conversas).
+ */
+export async function recuperarAgendaAdiada(db: SupabaseClient<Database>, request: Request, agora = new Date(), o: OpcoesAgendaAdiada = {}) {
+  let token: string;
+  try {
+    token = await (o.renovarToken ?? (async () => (await import('../projuris/cliente.server')).projuris.garantirToken(MARGEM_TOKEN_PROJURIS_MS)))();
+  } catch (e) {
+    token = `falha: ${(e as { tipo?: string }).tipo ?? 'erro'}`;
+  }
+  const desde = new Date(agora.getTime() - JANELA_AGENDA_ADIADA_MS).toISOString();
+  const rows = await db.from('casos').select('id,dados').gte('last_message_at', desde).order('last_message_at', { ascending: false }).limit(40);
+  if (rows.error) throw new Error('Conversas indisponíveis.');
+  const t = agora.getTime();
+  const prontas = (rows.data ?? []).map(r => ({ id: r.id, c: r.dados as unknown as Conversa })).filter(({ c }) => agendaAdiadaPronta(c, t));
+  if (!prontas.length) return { token, adiadas: 0, retomadas: 0 };
+  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id,contato_externo').eq('canal', 'ultramsg').eq('status', 'liberado').in('conversa_id', prontas.map(p => p.id));
+  if (contatos.error) throw new Error('Contatos indisponíveis.');
+  const contato = new Map((contatos.data ?? []).map(x => [x.conversa_id, x.contato_externo]));
+  const ordem = (c: Conversa) => String(ultimaParaAnne(c.mensagens)?.iaExecucao?.desde ?? '');
+  const alvo = prontas.filter(p => contato.has(p.id)).sort((a, b) => ordem(a.c).localeCompare(ordem(b.c))).slice(0, 2);
+  const conferir = o.conferirExclusoes ?? (async (conversaId: string) => {
+    const { conferirExclusoesConversa } = await import('./exclusao-whatsapp.server');
+    return conferirExclusoesConversa(db, conversaId, { contato: contato.get(conversaId) ?? undefined, limite: 20, timeoutMs: 2500, origem: 'antes da Anne (agenda adiada)' });
+  });
+  const processar = o.processar ?? (async (conversaId: string, mensagemId: string) => {
+    const { protegerTurno } = await import('./turno-tempo');
+    await protegerTurno(request, () => processarAna(db, conversaId, mensagemId, request, { origem: 'recuperacao' }));
+  });
+  await Promise.all(alvo.map(async ({ id, c }) => {
+    const m = ultimaParaAnne(c.mensagens);
+    if (!m) return;
+    await conferir(id).catch(() => undefined);
+    await processar(id, m.id);
+  }));
+  return { token, adiadas: prontas.length, retomadas: alvo.length };
 }

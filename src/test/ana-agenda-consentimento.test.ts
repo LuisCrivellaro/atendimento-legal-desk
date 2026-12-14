@@ -27,7 +27,9 @@ function setup(canal:'telegram'|'ultramsg',marcada=true){
  mocks.gerar.mockResolvedValue({acao:'enviar',mensagem:'Vou conferir.',intencao:'agendamento',encaminhar_humano:false,motivo_aprovacao:'',urgente:false,dados_coletados:{nome:'',cpf:'',email:'',assunto:''},proximo_passo:''});
  mocks.ocupados.mockResolvedValue([]);mocks.cancelar.mockResolvedValue('cancelado');mocks.enviar.mockResolvedValue({simulado:false,idExterno:'envio'});
  let n=0;
- return {get saved(){return saved;},reserva,audit,patch(fn:(c:Conversa)=>Conversa){saved=fn(saved);},async message(texto:string){const messageId=`${canal}:${contato}:${++n}`;saved={...saved,mensagens:[...saved.mensagens,{id:messageId,de:'cliente',canal,texto,hora:'08:00',dataHora:new Date().toISOString()}]};await processarAna(db as unknown as SupabaseClient<Database>,fixture.id,messageId,new Request('http://localhost:8080'));}};
+ return {get saved(){return saved;},reserva,audit,patch(fn:(c:Conversa)=>Conversa){saved=fn(saved);},async message(texto:string){const messageId=`${canal}:${contato}:${++n}`;saved={...saved,mensagens:[...saved.mensagens,{id:messageId,de:'cliente',canal,texto,hora:'08:00',dataHora:new Date().toISOString()}]};await processarAna(db as unknown as SupabaseClient<Database>,fixture.id,messageId,new Request('http://localhost:8080'));},
+  // 14/12/2026: agenda sem leitura adia o turno; a recuperação do monitor tenta de novo e só a 3ª tentativa vai à equipe.
+  async esgotarAgenda(){for(let i=0;i<2;i++){vi.setSystemTime(new Date(Date.now()+11000));const u=[...saved.mensagens].reverse().find(x=>x.de==='cliente');if(u)await processarAna(db as unknown as SupabaseClient<Database>,fixture.id,u.id,new Request('http://localhost:8080'),{origem:'recuperacao'});}}};
 }
 describe.each(['telegram','ultramsg'] as const)('consentimento de agenda pelo %s',canal=>{
  it('pedido e sim cancelam apenas o recibo desta conversa e limpam consulta com auditoria',async()=>{const h=setup(canal);await h.message('quero cancelar');expect(mocks.cancelar).not.toHaveBeenCalled();expect(h.saved.agenteAna?.confirmacaoCancelamento?.eventoId).toBe(h.reserva.id);await h.message('sim');expect(mocks.cancelar).toHaveBeenCalledWith(h.saved.id,h.reserva,true);expect(h.saved.consultaAgendada).toBeUndefined();expect(h.saved.agenteAna?.reservaCalendar).toBeUndefined();expect(h.saved.agenteAna?.confirmacaoCancelamento).toBeUndefined();expect(h.saved.timeline).toHaveLength(1);expect(h.audit).toHaveBeenCalledWith('registrar_audit_log',expect.objectContaining({p_acao:'cancelarCalendar',p_status:'sucesso'}));});
@@ -86,7 +88,8 @@ describe('Primeiro contato completo',()=>{
  // atendimento passa de fato para a equipe.
  it('ProJuris fora do ar: saudação sem horário, atendimento com a equipe, nada guardado como oferta e aviso prioritário',async()=>{
   const h=setup('ultramsg',false);h.patch(c=>({...c,etapa:'inicial',agenteAna:{apresentado:false}}));
-  mocks.ocupados.mockResolvedValueOnce(null);await h.message('oi');
+  mocks.ocupados.mockResolvedValue(null);await h.message('oi');
+  expect(mocks.enviar).not.toHaveBeenCalled();await h.esgotarAgenda();
   expect(mocks.enviar).toHaveBeenCalledTimes(1);expect(h.saved.agenteAna?.humano).toBe(true);
   const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
   expect(texto).toContain('Seja bem vindo 😊\nÀ Equipe CS Advocacia');expect(texto).toContain(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);expect(texto).not.toMatch(/\d{1,2}h|retorno|vou confirmar/i);
@@ -97,7 +100,7 @@ describe('Primeiro contato completo',()=>{
   const h=setup('ultramsg',false);
   h.patch(c=>({...c,agenteAna:{...c.agenteAna,agendaReal:true,horariosTeste:['2026-10-28T12:00:00.000Z','2026-10-28T19:00:00.000Z']}}));
   mocks.ocupados.mockResolvedValue(null);
-  await h.message('quais horários vocês têm?');
+  await h.message('quais horários vocês têm?');await h.esgotarAgenda();
   const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
   expect(texto).toBe(TEXTO_ENCAMINHAMENTO_AGENDA_ANA);expect(h.saved.agenteAna?.humano).toBe(true);
   await h.message('quais horários tem amanhã?');
