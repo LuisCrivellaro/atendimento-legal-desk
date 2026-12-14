@@ -69,3 +69,40 @@ describe('arquivo do cliente que não foi guardado', () => {
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
   });
 });
+
+// 14/12/2026: a foto aparecia como "Pré-visualização indisponível / [imagem recebido pelo WhatsApp]", sem saída.
+describe('arquivo do cliente que ficou sem o original e sem motivo', () => {
+  const foto = (extra: Partial<Mensagem> = {}) => doc({ id: 'foto', tipo: 'imagem', arquivo: '[imagem recebido pelo WhatsApp]', hora: '13:59', ...extra });
+
+  it('foto: diz que ainda não foi guardada, sem a marcação entre colchetes, e "Buscar no WhatsApp" chama o servidor', async () => {
+    const onGuardarDeNovo = vi.fn(async () => undefined);
+    render(<ChatMessages c={conversa([foto({ recebidaEm: new Date(Date.now() - 10 * 60000).toISOString() })])} userId="u" onGuardarDeNovo={onGuardarDeNovo} />);
+    expect(screen.getByText('Foto ainda não guardada no MANAGER ADV')).toBeInTheDocument();
+    expect(screen.queryByText(/Pré-visualização indisponível/)).toBeNull();
+    expect(screen.queryByText(/\[imagem recebido pelo WhatsApp\]/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar no WhatsApp' }));
+    expect(onGuardarDeNovo).toHaveBeenCalledWith(expect.objectContaining({ id: 'foto' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Buscar no WhatsApp' })).toBeEnabled());
+  });
+
+  it('foto que acabou de chegar: "Guardando a foto…", sem botão enquanto a chegada guarda', () => {
+    render(<ChatMessages c={conversa([foto({ recebidaEm: new Date(Date.now() - 20000).toISOString() })])} userId="u" onGuardarDeNovo={vi.fn()} />);
+    expect(screen.getByText('Guardando a foto…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Buscar no WhatsApp' })).toBeNull();
+  });
+
+  it('documento sem nome ainda: mostra "Documento do cliente" e o botão de buscar', () => {
+    render(<ChatMessages c={conversa([doc({ arquivo: '[arquivo recebido pelo WhatsApp]' })])} userId="u" onGuardarDeNovo={vi.fn()} />);
+    expect(screen.getByText('Documento do cliente')).toBeInTheDocument();
+    expect(screen.getByText('Ainda não guardado no MANAGER ADV')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buscar no WhatsApp' })).toBeInTheDocument();
+  });
+
+  it('foto guardada que não abriu: "Tentar de novo" lê outra vez', async () => {
+    mocks.readFile.mockRejectedValueOnce(new Error('rede')).mockResolvedValueOnce(new Blob(['x'], { type: 'image/jpeg' }));
+    render(<ChatMessages c={conversa([foto({ arquivo: 'foto.jpg', path: 'dono/caso/x/foto.jpg', salvoStart: true })])} userId="u" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByRole('button', { name: 'Abrir imagem foto.jpg' })).toBeInTheDocument();
+    expect(mocks.readFile).toHaveBeenCalledTimes(2);
+  });
+});

@@ -3,6 +3,19 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 14/12/2026: foto do cliente sem arquivo ganha saída
+
+Pedido da equipe. Testado localmente e na demonstração e enviado à `main` do GitHub (publicação); ainda não
+testado com o WhatsApp real. Detalhes em `docs/ARQUIVOS_CLIENTE_BUSCA_2026-12-14.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Várias fotos chegando juntas | Algumas ficavam só com "[imagem recebido pelo WhatsApp]" | Ligadas à mensagem em até 3 rodadas; a que falhar é buscada de novo sozinha |
+| Foto que ficou sem arquivo | "Pré-visualização indisponível", sem botão | "Foto ainda não guardada no MANAGER ADV" e "Buscar no WhatsApp" |
+| Fotos que já estavam assim | Sem saída | Buscadas no WhatsApp ao abrir a conversa |
+| Foto recém-chegada | Marcação entre colchetes | "Guardando a foto…" |
+| Foto guardada que não abriu | Só o aviso | "Tentar de novo" |
+
 ## 12/12/2026: movimento mais rápido e uniforme
 
 Pedido da equipe, com o Váltrio ADV como referência. Só animações e transições; nada mudou de lugar, de cor ou de

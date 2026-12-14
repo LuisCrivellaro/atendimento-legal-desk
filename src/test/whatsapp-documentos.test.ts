@@ -60,7 +60,7 @@ describe('documentos recebidos pelo WhatsApp', () => {
   });
 
   /** Webhook com banco e armazenamento de mentira; devolve a conversa gravada e o upload. */
-  async function receber(arquivo: { nome?: string; tipo?: string; bytes: Uint8Array; contentType: string }, upload = vi.fn(async (..._a: unknown[]) => ({ error: null as unknown }))) {
+  async function receber(arquivo: { nome?: string; tipo?: string; bytes: Uint8Array; contentType: string }, upload = vi.fn(async (..._a: unknown[]) => ({ error: null as unknown })), o: { semLink?: boolean; conflitosAoLigar?: number } = {}) {
     vi.stubEnv('ULTRAMSG_WEBHOOK_SECRET', 'test-secret'); vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'test-instance'); vi.stubEnv('ANNE_AGRUPAMENTO_MS', '0');
     let conversa: any = { mensagens: [], timeline: [] };
     mocks.db.rpc.mockResolvedValue({ error: null });
@@ -70,13 +70,16 @@ describe('documentos recebidos pelo WhatsApp', () => {
       const q: any = { select: () => q, eq: () => q, like: () => q, maybeSingle: async () => value(), single: async () => value(), then: (resolve: any) => Promise.resolve(value()).then(resolve) };
       return q;
     });
-    mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { conversa = fn(conversa); return conversa; });
+    // `conflitosAoLigar`: a gravação que liga o arquivo à mensagem (a 2ª) falha essa quantidade de vezes, como quando
+    // várias fotos chegam juntas e disputam a mesma conversa.
+    let gravacoes = 0, conflitos = o.conflitosAoLigar ?? 0;
+    mocks.save.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { gravacoes++; if (gravacoes > 1 && conflitos > 0) { conflitos--; throw new Error('Conversa alterada simultaneamente; confira o atendimento.'); } conversa = fn(conversa); return conversa; });
     mocks.analisar.mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(arquivo.bytes as unknown as BodyInit, { headers: { 'content-type': arquivo.contentType } })));
     const post = (Route as unknown as { server: { handlers: { POST: (args: { request: Request }) => Promise<Response> } } }).server.handlers.POST;
-    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'test-instance', event_type: 'message_received', data: { id: 'arquivo-3', from: '5511999600306@c.us', type: arquivo.tipo ?? 'document', media: 'https://example.test/arquivo', ...(arquivo.nome ? { filename: arquivo.nome } : {}) } }) });
+    const request = new Request('http://localhost:8080/api/public/atendimento/whatsapp?s=test-secret', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ instanceId: 'test-instance', event_type: 'message_received', data: { id: 'arquivo-3', from: '5511999600306@c.us', type: arquivo.tipo ?? 'document', ...(o.semLink ? {} : { media: 'https://example.test/arquivo' }), ...(arquivo.nome ? { filename: arquivo.nome } : {}) } }) });
     expect((await post({ request })).status).toBe(200);
-    return { m: conversa.mensagens[0], upload };
+    return { m: conversa.mensagens[0], upload, conversa };
   }
   /** Regra de chave do armazenamento (Supabase Storage): acento e símbolo fora dela eram a recusa de 08/12/2026. */
   const CHAVE_ACEITA = /^(\w|\/|!|-|\.|\*|'|\(|\)| |&|\$|@|=|;|:|\+|,|\?)*$/;
@@ -107,4 +110,36 @@ describe('documentos recebidos pelo WhatsApp', () => {
     expect(m.erroArquivo).toMatch(/não aceita este tipo de arquivo.*Tentar de novo/);
     expect(m.erroArquivoFinal).toBeUndefined();
   });
+
+  // 14/12/2026: foto que ficava só com "[imagem recebido pelo WhatsApp]" (sem arquivo e sem motivo).
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+  it('foto nasce com a marca de busca automática, que some quando o arquivo é ligado à mensagem', async () => {
+    const { m, conversa } = await receber({ tipo: 'image', bytes: JPEG, contentType: 'image/jpeg' });
+    expect(m.path).toMatch(/^owner\/caso\//);
+    expect(m.tipo).toBe('imagem');
+    expect(conversa.arquivosPendentes).toBeUndefined();
+  });
+
+  it('aviso sem o link do arquivo: nada é baixado, a foto fica marcada para o monitor buscar no WhatsApp', async () => {
+    const { m, upload, conversa } = await receber({ tipo: 'image', bytes: JPEG, contentType: 'image/jpeg' }, undefined, { semLink: true });
+    expect(upload).not.toHaveBeenCalled();
+    expect(m.path).toBeUndefined();
+    expect(m.erroArquivo).toBeUndefined();
+    expect(Date.parse(conversa.arquivosPendentes?.proxima)).toBeGreaterThan(Date.now());
+  });
+
+  it('conflito ao ligar o arquivo à mensagem (várias fotos juntas): nova rodada grava o caminho', async () => {
+    // Cada chamada aqui é uma rodada inteira do CAS (5 tentativas no banco real); a terceira rodada grava.
+    const { m, conversa } = await receber({ tipo: 'image', bytes: JPEG, contentType: 'image/jpeg' }, undefined, { conflitosAoLigar: 2 });
+    expect(m.path).toMatch(/^owner\/caso\//);
+    expect(conversa.arquivosPendentes).toBeUndefined();
+  }, 10000);
+
+  it('sem conseguir ligar o arquivo: a mensagem chega, a Anne segue e a marca fica para o monitor buscar', async () => {
+    const { m, conversa } = await receber({ tipo: 'image', bytes: JPEG, contentType: 'image/jpeg' }, undefined, { conflitosAoLigar: 99 });
+    expect(m.path).toBeUndefined();
+    expect(conversa.arquivosPendentes?.proxima).toBeTruthy();
+    expect(mocks.analisar).not.toHaveBeenCalled();
+  }, 10000);
 });

@@ -6,7 +6,7 @@ import type { CaseFile } from '@/lib/office';
 import type { Mensagem } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { extensaoDoNome, lerDocx, lerXlsx, MIME_PREVIA, tipoDePrevia, type BlocoDocx, type Planilha, type TipoPrevia } from '@/lib/atendimento/arquivo-conversa';
+import { arquivoChegando, extensaoDoNome, lerDocx, lerXlsx, MIME_PREVIA, nomeProvisorio, rotuloArquivo, tipoDePrevia, type BlocoDocx, type Planilha, type TipoPrevia } from '@/lib/atendimento/arquivo-conversa';
 
 // Arquivos na conversa (08/12/2026, docs/ARQUIVOS_RECEBIDOS_2026-12-08.md): todo arquivo guardado tem "Baixar" à vista
 // e abre numa prévia dentro do sistema (PDF, foto, vídeo, áudio, texto, Word e Excel). Formato sem prévia no navegador
@@ -150,11 +150,17 @@ export function DocumentoConversa({ m, arquivo }: { m: Mensagem; arquivo?: CaseF
   const ler = useLeitura(path);
   const [aberto, setAberto] = useState(false);
   const ext = rotuloExtensao(nome);
+  // Sem original guardado (14/12/2026): o nome é o do tipo ("Documento do cliente"), nunca a marcação entre colchetes,
+  // e o detalhe diz se a chegada ainda está guardando ou se falta buscar no WhatsApp (botão logo abaixo do cartão).
+  const chegando = !path && arquivoChegando(m);
+  const exibido = path ? nome : rotuloArquivo(m);
   // "Start" só com o recibo da cópia no Drive; antes disso o original está guardado no MANAGER ADV (07/12/2026).
-  const detalhe = [ext, tamanho(arquivo?.bytes), m.driveUrl ? 'Na pasta Start do Drive' : m.salvoStart ? 'Guardado no MANAGER ADV' : ''].filter(Boolean).join(' · ');
-  const icone = <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md text-avatar-ink', ext === 'PDF' ? 'bg-[var(--file-pdf)]' : 'bg-[var(--file-generic)]')}><FileText className="size-5" /></span>;
-  const texto = <span className="min-w-0 flex-1 text-left"><span className="block truncate font-medium" title={nome}>{nome}</span><span className="block text-2xs text-[var(--zap-meta)]">{detalhe}</span></span>;
-  if (!path) return <div className="flex min-w-56 items-center gap-3 rounded-md bg-black/[0.045] px-2.5 py-2" title="Arquivo sem conteúdo guardado para abrir">{icone}{texto}</div>;
+  const detalhe = path
+    ? [ext, tamanho(arquivo?.bytes), m.driveUrl ? 'Na pasta Start do Drive' : m.salvoStart ? 'Guardado no MANAGER ADV' : ''].filter(Boolean).join(' · ')
+    : chegando ? 'Guardando o arquivo…' : m.erroArquivo ? 'Não guardado' : 'Ainda não guardado no MANAGER ADV';
+  const icone = <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-md text-avatar-ink', ext === 'PDF' ? 'bg-[var(--file-pdf)]' : 'bg-[var(--file-generic)]')}>{chegando ? <Loader2 className="size-5 animate-spin" /> : <FileText className="size-5" />}</span>;
+  const texto = <span className="min-w-0 flex-1 text-left"><span className="block truncate font-medium" title={exibido}>{exibido}</span><span className="block text-2xs text-[var(--zap-meta)]">{detalhe}</span></span>;
+  if (!path) return <div className="flex min-w-56 items-center gap-3 rounded-md bg-black/[0.045] px-2.5 py-2">{icone}{texto}</div>;
   return <>
     <div className="flex w-full min-w-56 items-center gap-1 rounded-md bg-black/[0.045] p-1 pr-1">
       <button type="button" onClick={() => setAberto(true)} aria-label={`Abrir ${nome}`} title="Abrir" className="flex min-w-0 flex-1 items-center gap-3 rounded px-1.5 py-1 transition-colors hover:bg-black/[0.05] focus-visible:outline-2 pointer-coarse:min-h-11">{icone}{texto}</button>
@@ -173,6 +179,8 @@ export function ImagemConversa({ m, arquivo, meta }: { m: Mensagem; arquivo?: Ca
   const [estado, setEstado] = useState<{ url?: string; erro?: boolean }>({});
   const [quebrada, setQuebrada] = useState(false);
   const [aberto, setAberto] = useState(false);
+  // Foto guardada que não abriu (rede, sessão): "Tentar de novo" lê outra vez, sem recarregar a conversa.
+  const [recarga, setRecarga] = useState(0);
   useEffect(() => {
     if (!path) return;
     let vivo = true; let url = '';
@@ -180,13 +188,20 @@ export function ImagemConversa({ m, arquivo, meta }: { m: Mensagem; arquivo?: Ca
     ler().then(blob => { if (!vivo) return; url = URL.createObjectURL(blob); setEstado({ url }); }).catch(() => { if (vivo) setEstado({ erro: true }); });
     return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, recarga]);
   if (quebrada) return <DocumentoConversa m={m} arquivo={arquivo} />;
-  if (!estado.url) return <div className="relative flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1.5 rounded-md bg-[var(--zap-placeholder)] text-center text-[var(--zap-meta)]">
-    <ImageIcon className="size-8 opacity-70" />
-    <span className="px-3 text-2xs">{path ? (estado.erro ? 'Não foi possível abrir a imagem' : 'Carregando imagem…') : 'Pré-visualização indisponível'}</span>
-    <span className="max-w-full truncate px-3 text-2xs font-medium" title={nome}>{nome}</span>
-  </div>;
+  if (!estado.url) {
+    // Sem original guardado (14/12/2026): diz o que está acontecendo, sem a marcação "[imagem recebido pelo WhatsApp]";
+    // "Buscar no WhatsApp" fica logo abaixo da foto.
+    const chegando = !path && arquivoChegando(m);
+    const situacao = path ? (estado.erro ? 'Não foi possível abrir a imagem' : 'Carregando imagem…') : chegando ? 'Guardando a foto…' : m.erroArquivo ? 'Foto não guardada' : 'Foto ainda não guardada no MANAGER ADV';
+    return <div className="relative flex h-40 w-64 max-w-full flex-col items-center justify-center gap-1.5 rounded-md bg-[var(--zap-placeholder)] text-center text-[var(--zap-meta)]">
+      {chegando || (path && !estado.erro) ? <Loader2 aria-hidden="true" className="size-7 animate-spin opacity-70" /> : <ImageIcon aria-hidden="true" className="size-8 opacity-70" />}
+      <span className="px-3 text-2xs">{situacao}</span>
+      {nome && !nomeProvisorio(nome) && <span className="max-w-full truncate px-3 text-2xs font-medium" title={nome}>{nome}</span>}
+      {path && estado.erro && <button type="button" onClick={() => setRecarga(n => n + 1)} className="inline-flex items-center gap-1 text-2xs font-medium text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11"><RotateCw aria-hidden="true" className="size-3" />Tentar de novo</button>}
+    </div>;
+  }
   return <>
     <div className="group/foto relative">
       <button type="button" onClick={() => setAberto(true)} aria-label={`Abrir imagem ${nome}`} className="relative block overflow-hidden rounded-md focus-visible:outline-2">

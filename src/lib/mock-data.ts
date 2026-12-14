@@ -35,6 +35,8 @@ export interface Mensagem {
   erroArquivo?: string | undefined;
   /** Recusa que outra tentativa não resolve (programa, acima de 16 MB): a conversa não oferece "Tentar de novo". */
   erroArquivoFinal?: boolean | undefined;
+  /** Buscas automáticas no WhatsApp de um arquivo do cliente sem original (14/12/2026, `arquivo-conversa.ts`): no máximo 3. */
+  buscaArquivo?: { tentativas: number; ultimaEm: string } | undefined;
   /** Figurinha do WhatsApp: fica na conversa, fora do Drive e da análise de documentos. */
   figurinha?: boolean | undefined;
   /** Situação da mensagem do escritório no canal: simulada (canal desligado), enviada, entregue ou lida. Só avança com confirmação do canal. */
@@ -88,6 +90,8 @@ export interface Conversa {
   pastaDrive?: { id: string; url: string } | undefined;
   /** Situação das cópias ao Drive (só o servidor grava; o monitor de 5 min tenta de novo enquanto houver `proxima`). */
   driveSincronia?: import('./atendimento/arquivos-drive').SincroniaDrive | undefined;
+  /** Arquivo do cliente ainda sem original guardado (só o servidor grava): quando o monitor de 5 min volta a buscar no WhatsApp. */
+  arquivosPendentes?: { proxima: string } | undefined;
   tipoClienteAgenda?: import('./atendimento/intake-rules').TipoCliente;
   agenteAna?: import('./atendimento/ana-rules').AnaState;
   funilInternacional?: import('./atendimento/funil-internacional').FunilInternacional;

@@ -15,6 +15,7 @@ import { ENVIO_EM_ANDAMENTO_MS } from '@/lib/atendimento/envio-equipe';
 import { duracaoAudio, duracaoDaMensagem, ehAudio, marcacaoDeAnexo, motivoNaoBuscaAudioEscritorio } from '@/lib/atendimento/audio';
 import { PlayerAudio, type FonteAudio } from './audio-player';
 import { DocumentoConversa, ImagemConversa, TentarGuardarDeNovo } from './arquivo-conversa';
+import { arquivoChegando, motivoNaoGuardaDeNovo } from '@/lib/atendimento/arquivo-conversa';
 import { codigoVersao } from '@/lib/treinamento';
 
 // Conversa no padrão visual do WhatsApp: balões com "rabinho" no início de cada bloco, horário e status dentro do
@@ -146,6 +147,9 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
     // acabou de chegar fica sem o botão por 2 minutos, enquanto o servidor ainda o guarda.
     const recente = audio && !m.erroArquivo && Date.now() - Date.parse(m.dataHora ?? '') < 2 * 60000;
     const buscaAudio = !!onBuscarAudio && out && !recente && motivoNaoBuscaAudioEscritorio(m) === null;
+    // Arquivo do cliente sem original (14/12/2026): com falha gravada ou sem motivo nenhum (foto que ficou só com
+    // "[imagem recebido pelo WhatsApp]"), sempre há como buscar no WhatsApp, menos nos 2 min em que a chegada guarda.
+    const buscaArquivo = !!onGuardarDeNovo && motivoNaoGuardaDeNovo(m) === null && !arquivoChegando(m);
     const imagem = !audio && !!m.arquivo && (m.tipo === 'imagem' || /\.(jpe?g|png|webp|heic|gif)$/i.test(m.arquivo));
     const arquivo = porId.get(m.id) ?? (m.path ? porId.get(m.path) : undefined);
     const status = out ? m.status : undefined;
@@ -182,7 +186,9 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
         {m.pdfStart && <div className="mt-1 min-w-0 px-0.5 text-2xs"><a href={m.pdfStart.url} target="_blank" rel="noreferrer" className="break-all text-primary underline">PDF em Start · {m.pdfStart.nome}</a><p className="text-muted-foreground">Tipo: {m.pdfStart.tipoDocumento} · Descrição: {m.pdfStart.descricao}</p></div>}
         {m.pendenciaPdf && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaPdf}</p>}
         {m.pendenciaDrive && !m.driveUrl && <p className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.pendenciaDrive}</p>}
-        {(m.erroArquivo && !m.path || buscaAudio) && <div className="mt-1 px-0.5 text-2xs text-pending-foreground">{m.erroArquivo && !m.path && <p>{m.erroArquivo}</p>}{onGuardarDeNovo && m.de === 'cliente' && m.erroArquivo && !m.erroArquivoFinal && <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} />}
+        {(m.erroArquivo && !m.path || buscaAudio || buscaArquivo) && <div className={cn('mt-1 px-0.5 text-2xs text-pending-foreground', imagem && 'px-1.5')}>{m.erroArquivo && !m.path && <p>{m.erroArquivo}</p>}{buscaArquivo && onGuardarDeNovo && (m.erroArquivo
+            ? <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} />
+            : <TentarGuardarDeNovo m={m} onTentar={onGuardarDeNovo} rotulo="Buscar no WhatsApp" dica="Busca o arquivo de novo na conversa do cliente no WhatsApp e guarda no MANAGER ADV, para abrir e baixar aqui. Nada é enviado ao cliente." />)}
           {buscaAudio && onBuscarAudio && (audio
             ? <TentarGuardarDeNovo m={m} onTentar={onBuscarAudio} buscandoTexto="Buscando o áudio no WhatsApp…" />
             : <TentarGuardarDeNovo m={m} onTentar={onBuscarAudio} rotulo="Buscar áudio no WhatsApp" buscandoTexto="Buscando no WhatsApp…" dica="Se esta mensagem for um áudio, ele fica guardado para ouvir aqui. Foto, vídeo e documento continuam só no celular do escritório." />)}</div>}
@@ -201,7 +207,7 @@ export const ChatMessages = memo(function ChatMessages({ c, nomeCliente, fotoCli
           <span className="text-destructive">Envio não confirmado · pode ter chegado ao cliente, confira antes</span>
           {onReenviar && <button type="button" className="text-primary underline" onClick={() => onReenviar({ ...m, envio: { ...m.envio!, ambiguo: true } })}>Conferi, enviar de novo</button>}
         </p>}
-        {temMeta && !metaNaFoto && <span className={cn('text-2xs text-[var(--zap-meta)]', texto && !buscaAudio && !m.tipoIdentificado && !m.confirmarTipo ? 'absolute bottom-1 right-2' : cn('mt-1 flex justify-end', imagem && 'px-1.5 pb-0.5'))}>{meta}</span>}
+        {temMeta && !metaNaFoto && <span className={cn('text-2xs text-[var(--zap-meta)]', texto && !buscaAudio && !buscaArquivo && !(m.erroArquivo && !m.path) && !m.tipoIdentificado && !m.confirmarTipo ? 'absolute bottom-1 right-2' : cn('mt-1 flex justify-end', imagem && 'px-1.5 pb-0.5'))}>{meta}</span>}
       </div>
     </div></div>;
   })}</div>;

@@ -15,7 +15,7 @@ import type { AIMode } from '@/lib/atendimento';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { analisavel } from '@/lib/atendimento/arquivos-drive';
-import { nomeDeExibicao } from '@/lib/nome-arquivo';
+import { marcarArquivosPendentes, type ResultadoArquivoCliente } from '@/lib/atendimento/arquivo-conversa';
 import { AUTOR_CELULAR, TEXTO_ANEXO_CELULAR, tipoAudioWhatsApp } from '@/lib/atendimento/audio';
 import { emColeta } from '@/lib/atendimento/coleta';
 import { exclusaoNoEvento } from '@/lib/atendimento/exclusao-whatsapp';
@@ -404,8 +404,11 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           } catch { return 'Automática'; }
         })();
         let inserida=false;
+        // Arquivo do cliente (14/12/2026): a mensagem já nasce com a marca de busca automática. Se o arquivo não for
+        // ligado a ela daqui a pouco (chamada cortada, conflito de gravação, aviso sem link), o monitor busca no WhatsApp.
+        const arquivoCliente = tipo === 'imagem' || tipo === 'arquivo' || tipo === 'video';
         try {
-          await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio'){const com={...c,mensagens:[...c.mensagens,nova]};return audioAnne?audioAnne.registrarAvisoAudio(com,nova.id,modoPadrao,new Date()):com;}return classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});});
+          await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio'){const com={...c,mensagens:[...c.mensagens,nova]};return audioAnne?audioAnne.registrarAvisoAudio(com,nova.id,modoPadrao,new Date()):com;}const entrada=classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});return arquivoCliente?marcarArquivosPendentes(entrada,new Date()):entrada;});
         } catch {
           await auditar('mensagemRecebida', 'Falha ao gravar mensagem WhatsApp', 'erro');
           return Response.json({ error: 'Falha ao registrar' }, { status: 500 });
@@ -425,23 +428,30 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // pasta do cliente criada, copiado para 1- Start no Drive. Falha nunca some: fica escrita na mensagem.
         let mimeGuardado: string | undefined; let bytesGuardados = 0;
         const figurinha = data.type === 'sticker';
-        if ((tipo === 'imagem' || tipo === 'arquivo' || tipo === 'video') && data.media) {
-          const { guardarArquivoRecebido, textoErroArquivo } = await import('@/lib/atendimento/midia-recebida.server');
+        if (arquivoCliente && !data.media) {
+          // Aviso sem o link do arquivo: nada a baixar agora; a mensagem já tem a marca e o monitor busca no WhatsApp.
+          console.log(JSON.stringify({ evento: 'arquivo_recebido', fase: 'sem_link', tipo }));
+          await auditar('anexoRecebido', 'Anexo WhatsApp chegou sem o link do arquivo; busca automática no WhatsApp em alguns minutos', 'erro');
+        }
+        if (arquivoCliente && data.media) {
+          const { guardarArquivoRecebido } = await import('@/lib/atendimento/midia-recebida.server');
+          const { gravarArquivoNaMensagem } = await import('@/lib/atendimento/arquivos-pendentes.server');
           const salvo = await medidor.medir('arquivo', () => guardarArquivoRecebido(supabaseAdmin, data.media!, data.filename, tipo, caso.data as { id: string; owner_id: string }));
-          if ('erro' in salvo) {
-            nova.erroArquivo = textoErroArquivo(salvo);
-            if (salvo.final) nova.erroArquivoFinal = true;
-            // O nome original ajuda a equipe a saber qual documento pedir de novo.
-            if (data.filename) nova.arquivo = nomeDeExibicao(data.filename, nova.arquivo ?? 'arquivo');
-          } else {
+          // O nome original ajuda a equipe a saber qual documento pedir de novo.
+          const resultado: ResultadoArquivoCliente = 'erro' in salvo
+            ? { situacao: 'falha', erro: salvo.erro, final: salvo.final, nome: data.filename }
+            : { situacao: 'guardado', nome: salvo.nome, path: salvo.path, mime: salvo.mime };
+          // Gravação com novas rodadas (várias fotos juntas disputam a mesma conversa). Antes, uma falha aqui deixava a
+          // foto sem arquivo e sem motivo, só com "Pré-visualização indisponível".
+          const gravado = await gravarArquivoNaMensagem(supabaseAdmin, caso.data.id, nova.id, resultado);
+          if (gravado && !('erro' in salvo)) {
             mimeGuardado = salvo.mime; bytesGuardados = salvo.bytes;
             nova.arquivo = salvo.nome; nova.path = salvo.path; nova.salvoStart = true;
             nova.tipo = salvo.mime.startsWith('image/') ? 'imagem' : salvo.mime.startsWith('video/') ? 'video' : 'documento';
             if (figurinha) nova.figurinha = true;
           }
-          await auditar('anexoRecebido', 'erro' in salvo ? `Anexo WhatsApp não guardado: ${salvo.erro}` : 'Anexo WhatsApp guardado', 'erro' in salvo ? 'erro' : 'sucesso');
+          await auditar('anexoRecebido', 'erro' in salvo ? `Anexo WhatsApp não guardado: ${salvo.erro}` : gravado ? 'Anexo WhatsApp guardado' : 'Anexo WhatsApp guardado, mas não ligado à mensagem; busca automática em alguns minutos', 'erro' in salvo || !gravado ? 'erro' : 'sucesso');
         }
-        if(nova.path||nova.erroArquivo)await atualizarConversa(supabaseAdmin,caso.data.id,c=>({...c,mensagens:c.mensagens.map(m=>m.id===nova.id?{...m,...nova}:m)}));
         if (nova.path && tipo !== 'audio' && !nova.figurinha) {
           try {
             const { sincronizarArquivosDrive } = await import('@/lib/atendimento/arquivos-drive.server');

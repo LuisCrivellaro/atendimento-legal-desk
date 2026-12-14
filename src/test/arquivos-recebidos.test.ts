@@ -119,14 +119,18 @@ describe('prévia na conversa', () => {
     expect(p).toEqual({ nome: 'Cálculo', cortada: false, linhas: [['Verba', '', 'Total'], ['Hora extra', '1234.5', 'VERDADEIRO']] });
   });
 
-  it('"Tentar de novo" só para arquivo do cliente que falhou e ainda pode ser buscado', () => {
+  it('"Tentar de novo" só para arquivo do cliente sem original que ainda pode ser buscado', () => {
     const base: Mensagem = { id: 'm', de: 'cliente', texto: '', hora: '10:00', canal: 'ultramsg', idExterno: 'false_x@c.us_ABC', erroArquivo: 'Arquivo não guardado (o armazenamento recusou o arquivo).' };
     expect(motivoNaoGuardaDeNovo(base)).toBeNull();
     expect(motivoNaoGuardaDeNovo({ ...base, path: 'dono/caso/x/a.pdf' })).toMatch(/já está guardado/);
     expect(motivoNaoGuardaDeNovo({ ...base, de: 'escritorio' })).toMatch(/recebidos do cliente/);
     expect(motivoNaoGuardaDeNovo({ ...base, erroArquivoFinal: true })).toMatch(/não resolve/);
     expect(motivoNaoGuardaDeNovo({ ...base, idExterno: undefined })).toMatch(/reenviar/);
-    expect(motivoNaoGuardaDeNovo({ ...base, erroArquivo: undefined })).toMatch(/não teve falha/);
+    // 14/12/2026: a foto que ficou sem arquivo e sem motivo também pode ser buscada; texto e áudio não.
+    expect(motivoNaoGuardaDeNovo({ ...base, erroArquivo: undefined, tipo: 'imagem', arquivo: '[imagem recebido pelo WhatsApp]' })).toBeNull();
+    expect(motivoNaoGuardaDeNovo({ ...base, erroArquivo: undefined })).toMatch(/não tem arquivo/);
+    expect(motivoNaoGuardaDeNovo({ ...base, erroArquivo: undefined, tipo: 'audio', arquivo: '[audio recebido pelo WhatsApp]' })).toMatch(/não tem arquivo/);
+    expect(motivoNaoGuardaDeNovo({ ...base, apagadaParaTodos: { em: '2026-12-14T10:00:00Z', por: 'whatsapp' } })).toMatch(/apagada/);
     expect(motivoNaoGuardaDeNovo(undefined)).toMatch(/não encontrada/);
   });
 });
@@ -138,9 +142,9 @@ describe('"Tentar de novo": busca o arquivo de novo no WhatsApp e guarda', () =>
   const handler = guardarArquivoDeNovo as unknown as (a: unknown) => Promise<{ ok: true; nome: string }>;
   const falhou = (): Mensagem => ({ id: `ultramsg:5511999600306:${ID_WA}`, de: 'cliente', tipo: 'documento', texto: '', hora: '10:00', canal: 'ultramsg', idExterno: ID_WA, arquivo: '[arquivo recebido pelo WhatsApp]', erroArquivo: 'Arquivo não guardado (o armazenamento recusou o arquivo). Peça ao cliente para reenviar ou mandar em PDF.' });
 
-  function cenario(opcoes: { dono?: string; media?: string | null; upload?: { error: unknown } } = {}) {
+  function cenario(opcoes: { dono?: string; media?: string | null; upload?: { error: unknown }; mensagem?: Mensagem; documentos?: unknown[] } = {}) {
     vi.stubEnv('ULTRAMSG_INSTANCE_ID', 'inst'); vi.stubEnv('ULTRAMSG_TOKEN', 'tok');
-    let conversa: any = { id: CONVERSA, mensagens: [falhou()], timeline: [] };
+    let conversa: any = { id: CONVERSA, mensagens: [opcoes.mensagem ?? falhou()], timeline: [] };
     const tabelas: Record<string, any[]> = {
       casos: [{ id: CONVERSA, owner_id: opcoes.dono ?? DONO, dados: conversa }],
       atendimento_contatos_teste: [{ conversa_id: CONVERSA, canal: 'ultramsg', contato_externo: '5511999600306' }],
@@ -154,7 +158,9 @@ describe('"Tentar de novo": busca o arquivo de novo no WhatsApp e guarda', () =>
     };
     const upload = vi.fn(async () => opcoes.upload ?? { error: null });
     mocks.admin.storage.from.mockReturnValue({ upload });
-    mocks.admin.from.mockImplementation(() => { const q: any = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: null, error: null }) }; return q; });
+    // Documentos do caso (área de trabalho do dono), para conferir o reaproveitamento do original já guardado.
+    const ws = opcoes.documentos ? { dados: { casos: { [CONVERSA]: { arquivos: opcoes.documentos } } } } : null;
+    mocks.admin.from.mockImplementation(() => { const q: any = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: ws, error: null }) }; return q; });
     mocks.salvar.mockImplementation(async (_db: unknown, _id: string, fn: (x: any) => any) => { conversa = fn(conversa); return conversa; });
     mocks.drive.mockResolvedValue({ situacao: 'sem_pasta' });
     const fetch = vi.fn(async (url: string) => {
@@ -194,6 +200,28 @@ describe('"Tentar de novo": busca o arquivo de novo no WhatsApp e guarda', () =>
     await expect(handler({ data: { conversaId: CONVERSA, mensagemId: falhou().id }, context: t.ctx })).rejects.toThrow(/não aceita este tipo/);
     expect(t.conversa().mensagens[0].erroArquivo).toMatch(/não aceita este tipo de arquivo/);
     expect(t.conversa().mensagens[0].path).toBeUndefined();
+  });
+
+  it('foto que ficou sem arquivo e sem motivo (só "[imagem recebido pelo WhatsApp]") é buscada e guardada', async () => {
+    const semMotivo: Mensagem = { id: `ultramsg:5511999600306:${ID_WA}`, de: 'cliente', tipo: 'imagem', texto: '', hora: '13:59', canal: 'ultramsg', idExterno: ID_WA, arquivo: '[imagem recebido pelo WhatsApp]', recebidaEm: '2026-12-14T16:59:00.000Z' };
+    const t = cenario({ mensagem: semMotivo });
+    const r = await handler({ data: { conversaId: CONVERSA, mensagemId: semMotivo.id }, context: t.ctx });
+    expect(r.ok).toBe(true);
+    const m = t.conversa().mensagens[0];
+    expect(m.path).toMatch(new RegExp(`^${DONO}/${CONVERSA}/`));
+    expect(m.salvoStart).toBe(true);
+    expect(m.erroArquivo).toBeUndefined();
+    expect(t.conversa().arquivosPendentes).toBeUndefined();
+    expect(t.conversa().timeline.at(-1).evento).toMatch(/guardado na nova tentativa/);
+  });
+
+  it('mesmo conteúdo já guardado no caso (chegada caiu antes de ligar à mensagem): reaproveita, sem cópia nova', async () => {
+    const original = new TextEncoder().encode('%PDF-1.7 conteúdo');
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', original)), b => b.toString(16).padStart(2, '0')).join('');
+    const t = cenario({ documentos: [{ id: 'd1', nome: 'Procuração assinada.pdf', path: `${DONO}/${CONVERSA}/x/Procuracao_assinada.pdf`, hash, mime: 'application/pdf' }] });
+    await handler({ data: { conversaId: CONVERSA, mensagemId: falhou().id }, context: t.ctx });
+    expect(t.upload).not.toHaveBeenCalled();
+    expect(t.conversa().mensagens[0]).toMatchObject({ path: `${DONO}/${CONVERSA}/x/Procuracao_assinada.pdf`, arquivo: 'Procuração assinada.pdf' });
   });
 
   it('conversa de outra conta: nada é buscado nem guardado', async () => {

@@ -73,6 +73,7 @@ import { ProcessReviews, VinculoPendente } from '@/components/office/process-rev
 import { CentroAvisos } from '@/components/office/centro-avisos';
 import { apagarMensagemAgente, corrigirMensagemEquipe } from '@/lib/atendimento/apagar-mensagem.functions';
 import { useMensagensApagadas } from '@/hooks/use-mensagens-apagadas';
+import { useArquivosSemOriginal } from '@/hooks/use-arquivos-sem-original';
 import { anexoGuardadoSemEnvio, problemaTextoEdicao } from '@/lib/atendimento/apagar-mensagem';
 import { NOME_ANEXO_MAX, nomeFinalAnexo, problemaNomeAnexo, separarNomeArquivo } from '@/lib/atendimento/nome-anexo';
 import { lerPreferencia, guardarPreferencia, noCelular } from '@/components/office/atendimento-preferencias';
@@ -176,6 +177,8 @@ export function Chat({c,nomeExibicao,contato,conversas,save,next,onLarguraPainel
  const [anexoEnviar,setAnexoEnviar]=useState<{m:Mensagem;bytes?:number}|null>(null);const [legendaAnexo,setLegendaAnexo]=useState('');const [reenvioConferido,setReenvioConferido]=useState(false);const enviarAnexoFn=useServerFn(enviarAnexoCanal);const canalReal=canalData?.config.canal_ativo==='ultramsg';
  /* Mensagem apagada para todos no WhatsApp (11/12/2026): o UltraMsg não avisa; com a conversa aberta, confere ao abrir e a cada 30 s. */
  useMensagensApagadas(c.id,canalReal);
+ /* Arquivo do cliente sem original (14/12/2026): com a conversa aberta, busca no WhatsApp sem a equipe clicar. */
+ useArquivosSemOriginal(c,canalReal);
  // Anexo como está agora na conversa (não a cópia de quando o diálogo abriu): depois de uma falha, o "envio não
  // confirmado" e a caixa "Conferi" aparecem; antes a nova tentativa era recusada pelo servidor sem fim.
  const anexoAtual=anexoEnviar?(c.mensagens.find(x=>x.id===anexoEnviar.m.id)??anexoEnviar.m):undefined;

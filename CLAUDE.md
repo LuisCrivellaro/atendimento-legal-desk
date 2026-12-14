@@ -576,6 +576,24 @@ leitura ao vivo) cada recusa virava encaminhamento. O monitor, com a mesma crede
   UltraMsg nem o WhatsApp reais; causa exata do 403 não confirmada (registros novos dirão); duas decisões no fim do
   registro.
 
+## Arquivos do cliente sem o original (14/12/2026)
+
+Pedido: "preciso conseguir ver todos os arquivos enviados pelo cliente e conseguir baixar também". Fotos apareciam como
+"Pré-visualização indisponível [imagem recebido pelo WhatsApp]", sem arquivo, sem motivo e sem "Tentar de novo".
+Registro em `docs/ARQUIVOS_CLIENTE_BUSCA_2026-12-14.md`; regra técnica no fim de `src/lib/atendimento/AGENTS.md`. Valem
+daqui em diante:
+- Todo arquivo do cliente (foto, documento, vídeo) sem o original tem saída: busca no chat do contato no UltraMsg pelo
+  id exato (só leitura), feita pelo monitor de 5 min (até 3 vezes, últimas 72 h), ao abrir a conversa e pelo botão
+  "Buscar no WhatsApp" (sem limite). Se o WhatsApp não devolve mais o arquivo, só o cliente reenviando.
+- A chegada marca a conversa (`arquivosPendentes.proxima`) e liga o arquivo à mensagem em até 3 rodadas com pausa;
+  falha nessa gravação nunca trava a mensagem nem a Anne. Conteúdo já guardado no caso é reaproveitado, sem cópia nova
+  em Documentos.
+- O balão nunca mostra a marcação entre colchetes: "Guardando a foto…" nos 2 primeiros minutos, depois "Foto ainda não
+  guardada no MANAGER ADV" com o botão. Nada é enviado ao cliente.
+- Status em 14/12/2026: testado localmente (3.000 testes, tipos, lint, build e demonstração) e enviado à `main` do
+  GitHub (publicação, a pedido da equipe); não testado com o WhatsApp nem o armazenamento reais; causa exata em
+  produção não confirmada (sem registros daqui).
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
