@@ -11,6 +11,8 @@
 // ou com falha que não passa sozinha (credencial não configurada, resposta em formato desconhecido), a conversa vai
 // para a equipe, com o motivo registrado. Regras puras, usadas pelo servidor (`ana.server.ts`) e pelos testes.
 
+import { ErroProjuris } from '../projuris/erros';
+
 /** Tentativas do turno da Anne (a mesma conta de `podeExecutarAna`: na terceira, a decisão é final). */
 export const TENTATIVAS_TURNO_ANA = 3;
 /** Espera mínima antes de a recuperação retomar o turno adiado (quem retoma é o monitor de 5 min). */
@@ -18,16 +20,31 @@ export const ESPERA_AGENDA_ADIADA_MS = 10000;
 /** Código do erro que adia o turno (tratado no `catch` de `processarMensagemAna`). */
 export const CODIGO_AGENDA_ADIADA = 'agenda_adiada';
 
-export interface FalhaAgenda { tipo: string; status?: number | null }
+export interface FalhaAgenda { tipo: string; status?: number | null; diagnostico?: string | undefined }
 
-/** Onde a leitura falhou: oferta de horários ou conferência de acesso antes de reservar. */
-export type MomentoAgendaAdiada = 'oferta' | 'reserva';
+/** Onde a falha aconteceu: oferta de horários, reserva (antes de gravar) ou cancelamento (antes de concluir). */
+export type MomentoAgendaAdiada = 'oferta' | 'reserva' | 'cancelamento';
 
 /**
  * Falhas que podem passar em outra tentativa (outro ponto de execução ou alguns minutos depois). Fora delas:
  * `configuracao` (credencial ausente) e `resposta` (formato desconhecido), que precisam da equipe.
  */
-const PASSAGEIRAS = new Set(['autenticacao', 'sem_permissao', 'tempo', 'prazo', 'indisponivel', 'limite', 'erro']);
+const PASSAGEIRAS = new Set(['autenticacao', 'sem_permissao', 'tempo', 'prazo', 'indisponivel', 'limite', 'em_uso', 'erro']);
+
+/** Outra reserva ou alteração segurava a trava da agenda: nada foi gravado. */
+export const ERRO_AGENDA_EM_USO = 'A agenda está em uso por outra operação. Tente novamente em instantes.';
+const ANTES_DE_GRAVAR = new Set<string>(['autenticacao', 'sem_permissao', 'tempo', 'indisponivel', 'limite']);
+
+/**
+ * Reserva que falhou antes de qualquer gravação no ProJuris (15/12/2026). Caso real, 15h03: a cliente escolheu 11h30 e
+ * disse o nome; o token valia, mas o ProJuris recusou a leitura feita dentro do webhook, e ela recebeu "Não consegui
+ * concluir a reserva na agenda". `reservarCompromisso` só lança `ErroProjuris` destes tipos quando nada foi gravado
+ * (gravação sem resposta volta como "inconclusivo" e continua com a equipe), então o turno pode ser repetido.
+ */
+export function falhaAntesDeGravar(e: unknown): FalhaAgenda | undefined {
+  if (e instanceof ErroProjuris) return ANTES_DE_GRAVAR.has(e.tipo) ? { tipo: e.tipo, status: e.status ?? null, diagnostico: e.diagnostico } : undefined;
+  return e instanceof Error && e.message === ERRO_AGENDA_EM_USO ? { tipo: 'em_uso', status: null } : undefined;
+}
 
 export function falhaAgendaPassageira(falha: FalhaAgenda | undefined): boolean {
   return PASSAGEIRAS.has(falha?.tipo ?? 'erro');
@@ -50,7 +67,7 @@ export class ErroAgendaAdiada extends Error {
   constructor(falha: FalhaAgenda | undefined, momento: MomentoAgendaAdiada = 'oferta') {
     super('Agenda do ProJuris sem leitura neste turno; nova tentativa pela recuperação.');
     this.name = 'ErroAgendaAdiada';
-    this.falha = { tipo: falha?.tipo ?? 'erro', status: falha?.status ?? null };
+    this.falha = { tipo: falha?.tipo ?? 'erro', status: falha?.status ?? null, ...(falha?.diagnostico ? { diagnostico: falha.diagnostico } : {}) };
     this.momento = momento;
   }
 }
@@ -68,7 +85,7 @@ export const ERRO_AGENDA_ADIADA = 'Agenda do ProJuris sem leitura neste turno; a
  */
 export function detalheFalhaAgenda(falha: FalhaAgenda, request: Request | undefined, origem: string): string {
   const { colo, pais } = pontoExecucao(request);
-  return [falha.status ? `HTTP ${falha.status}` : '', origem, colo ? `servidor ${colo}${pais ? `/${pais}` : ''}` : ''].filter(Boolean).join(' · ');
+  return [falha.status ? `HTTP ${falha.status}` : '', falha.diagnostico ?? '', origem, colo ? `servidor ${colo}${pais ? `/${pais}` : ''}` : ''].filter(Boolean).join(' · ');
 }
 
 /** Dados do ponto de execução para o registro (datacenter e país de entrada da chamada), sem dado de cliente. */

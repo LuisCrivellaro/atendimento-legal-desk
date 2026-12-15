@@ -20,7 +20,7 @@ export async function instrucoesDoDono(db: Db, owner: string): Promise<Instrucao
  * cliente (Anne e secretaria). Só leitura ao vivo do ProJuris (11/12/2026): falhou, null e nenhum horário é oferecido.
  * Antes valiam a cópia de até 15 min e, sem ela, a agenda de reserva (cópia de até 7 dias + Google Agenda).
  */
-export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente, aoFalhar?: (falha: { tipo: string; status: number | null }) => void): Promise<{ start: string; end: string }[] | null> {
+export async function ocupadosAgendaAnne(db: Db, owner: string, agora: Date, dias: number, tipo?: TipoCliente, aoFalhar?: (falha: { tipo: string; status: number | null; diagnostico?: string }) => void): Promise<{ start: string; end: string }[] | null> {
   const { ocupadosAgenda } = await import('./projuris-agenda.server');
   const [busy, instrucoes] = await Promise.all([ocupadosAgenda(db, owner, agora, dias, { aoVivo: true, ...(aoFalhar ? { aoFalhar } : {}) }), instrucoesDoDono(db, owner)]);
   return aplicarInstrucoesAgenda(busy, instrucoes, agora, dias, tipo);

@@ -1,13 +1,20 @@
 import type { ReservaCalendar } from './calendar-booking';
 
 export type AlteracaoConsulta = 'cancelar' | 'remarcar';
+/**
+ * Resposta que é inteira um "sim" à pergunta "Quer mesmo cancelar a sua consulta?" (15/12/2026: "Sim, pode cancelar"
+ * recebia a mesma pergunta de novo). Qualquer palavra fora da lista ("sim, mas…", "não") tira da confirmação.
+ */
+const SIM_CANCELAR=new Set(['sim','pode','cancelar','cancela','cancele','desmarcar','confirmo','autorizo','quero','por','favor','mesmo','isso','a','minha','consulta','claro','ok','obrigado','obrigada']);
+const AFIRMA_CANCELAR=/\b(?:sim|pode|cancelar|cancela|cancele|desmarcar|confirmo|autorizo)\b/;
+const simAoCancelamento=(t:string)=>{const p=t.replace(/[,;.!]+/g,' ').split(/\s+/).filter(Boolean);return p.length>0&&p.every(x=>SIM_CANCELAR.has(x))&&AFIRMA_CANCELAR.test(t);};
 /** Ana exige um segundo turno de confirmação; a autorização manual da equipe permanece independente. */
 export function decidirCancelamentoAna(texto:string,pendente=false) {
   const t=texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   if(pendente&&/^(?:nao\b|deixa\b|vou manter\b)|\b(?:vou manter|deixa como esta|nao quero cancelar)\b/.test(t))return 'manter' as const;
   if(/\b(?:remarcar|reagendar|remarca|remarque)\b/.test(t)&&! /\bnao\b/.test(t))return 'remarcar' as const;
   if(/\b(?:nao quero cancelar|nao cancele|nao cancela|talvez)\b|\?/.test(t))return undefined;
-  if(pendente&&/^(?:sim(?:\s+(?:pode|por favor|cancela))?|pode(?:\s+(?:sim|cancelar))?|cancela|cancele|cancelar|confirmo|autorizo)[.!\s]*$/.test(t))return 'confirmar' as const;
+  if(pendente&&simAoCancelamento(t))return 'confirmar' as const;
   if(/\b(?:cancelar|cancele|cancela|desmarcar|cancelamento)\b|nao vou poder ir/.test(t))return 'pedir' as const;
   return undefined;
 }

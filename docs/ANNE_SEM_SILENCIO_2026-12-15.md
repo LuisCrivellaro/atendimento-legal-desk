@@ -21,6 +21,15 @@ resposta. Este registro traz as causas encontradas, o que mudou e o que ainda de
    sem horário e sem aviso. Em produção o campo está verdadeiro; era um defeito à espera de uma troca de configuração.
 5. Recusa passageira do UltraMsg encerrava o turno, e a recuperação só olhava mensagens de até 30 minutos.
 
+Três defeitos apareceram na conferência em produção, depois da primeira publicação (15h29):
+
+6. Reserva que falhava na hora da escolha (15h03). A cliente escolheu 11h30 e disse o nome; recebeu "Não consegui concluir a
+   reserva na agenda". A conferência de 14/12 só garantia o token, e o ProJuris recusou a leitura feita dentro do webhook.
+   A equipe confirmou a consulta à mão às 15h08.
+7. Cliente da casa tratada como cliente nova (15h13). Contato salvo como "RT 031 - …" escreveu "Obrigado, ótima semana" e
+   recebeu a mensagem inicial com horários. A equipe bloqueou a Anne na conversa às 15h15.
+8. "Sim, pode cancelar" não valia como confirmação e a Anne repetia "Quer mesmo cancelar?" (achado no teste do item 6).
+
 ## O que mudou
 
 | Ponto | Agora | Onde |
@@ -34,6 +43,10 @@ resposta. Este registro traz as causas encontradas, o que mudou e o que ainda de
 | Agenda | Ligada sempre que o WhatsApp está ligado | `agendaDaAnneLigada` em `canal-envio.ts` |
 | Token do ProJuris | O monitor regrava o token que só existia na memória | `projuris/cliente.server.ts` |
 | Andamento de processo | Usa o id da linha; a passagem para a equipe gera aviso | `ana.server.ts`, `consulta-processo.server.ts` |
+| Reserva recusada antes de gravar | Nada vai ao cliente; a recuperação repete o turno, até 3 tentativas. Gravação incerta nunca é repetida | `falhaAntesDeGravar` em `agenda-adiada.ts` |
+| Remarcar e cancelar | Leem o compromisso antes de mudar qualquer coisa; sem acesso, o turno volta para a recuperação | `projuris/acesso.server.ts` |
+| Cliente da casa | Código RT ou AC no nome salvo do WhatsApp tira da captação; pedido claro de consulta nova continua atendido | `codigoDeCasoNoNome`, `ana-relacionamento.ts` |
+| Agradecimento no começo da conversa | Não é atendimento novo; o próximo pedido recebe a mensagem inicial | `soAgradecimentoInicial` |
 | Registros | Cada mensagem tem recebida, gravada, decisão e envio. Turno que termina sem motivo aparece como tal | `rastreio.ts` |
 | Log de auditoria | Motivo da falta de resposta, e status e local da falha do ProJuris | `resumoAuditoriaSemResposta`, `detalheFalhaAgenda` |
 
@@ -52,6 +65,7 @@ recuperação. O banco, o UltraMsg (no nível do HTTP), a agenda, a identificaç
 | --- | --- |
 | 1 "Olá"; 2 consulta gratuita; 3 site; 4 anúncio; 5 problema direto | Mensagem inicial no padrão, com horários lidos da agenda, uma vez |
 | 6 e 7 primeiro e segundo horário | Pede o nome, reserva o horário escolhido, confirma com recibo e link |
+| 6b ProJuris recusa a reserva | Nada errado ao cliente; a reserva e a confirmação saem na recuperação, uma vez |
 | 8 não pode nos horários | Outros horários reais, sem os recusados |
 | 9 mensagens consecutivas | Uma resposta ao conjunto |
 | 10 volta horas depois; 11 volta no dia seguinte; 22 mensagem depois da inicial | Continua do ponto em que parou, sem repetir a mensagem inicial |
@@ -73,6 +87,7 @@ recuperação. O banco, o UltraMsg (no nível do HTTP), a agenda, a identificaç
 1. Integrações: etapa `resgate-whatsapp` do monitor sem falha.
 2. Log de auditoria: `mensagemResgatada` com as mensagens da parada; `anaRetry` com status e local do ProJuris;
    `anneSemResposta` com o motivo.
+   Às 15h30 o resgate gravou 1 mensagem de cliente perdida na parada.
 3. Um cliente novo real: mensagem inicial com horários e reserva no ProJuris.
 
 Na primeira passada depois da publicação, quem escreveu na parada pela primeira vez pode receber a mensagem inicial, se
@@ -87,4 +102,4 @@ ainda estiver nas 24 horas e ninguém tiver respondido pelo celular.
 
 ## Status
 
-15/12/2026: testado localmente (3.051 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação). Não testado com o WhatsApp nem o ProJuris reais.
+15/12/2026: testado localmente (3.062 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação). Não testado com o WhatsApp nem o ProJuris reais.

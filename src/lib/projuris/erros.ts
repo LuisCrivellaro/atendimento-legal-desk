@@ -5,10 +5,13 @@ export type TipoErroProjuris = 'configuracao' | 'autenticacao' | 'sem_permissao'
 export class ErroProjuris extends Error {
   readonly tipo: TipoErroProjuris;
   readonly status: number | undefined;
-  constructor(tipo: TipoErroProjuris, mensagem: string, status?: number) {
+  /** Quem recusou, só com dados técnicos da resposta (servidor, ponto da Cloudflare, título da página). */
+  readonly diagnostico: string | undefined;
+  constructor(tipo: TipoErroProjuris, mensagem: string, status?: number, diagnostico?: string) {
     super(mensagem);
     this.name = 'ErroProjuris';
     this.tipo = tipo;
     this.status = status;
+    this.diagnostico = diagnostico;
   }
 }

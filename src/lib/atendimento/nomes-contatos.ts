@@ -110,6 +110,12 @@ export const chaveContatoConversa = (c: { telefone?: string | undefined; origem?
   return d ? chaveNomeContato(`${d}@c.us`) : '';
 };
 
+/**
+ * O escritório salva os clientes da casa com o código do caso ("RT 031 - Isabel", "AC - 293- Kelly", "Ac 346 Claudia").
+ * O código é prova de que a pessoa já é cliente, mesmo quando o telefone não está no cadastro do ProJuris.
+ */
+export const codigoDeCasoNoNome = (nome: string | undefined) => /^\s*(?:RT|AC)\s*[-–.:]?\s*\d{1,4}\b/i.test(nome ?? '');
+
 /** Nome salvo que vale para a tela: o da agenda, se a última leitura não disse que o contato deixou de estar salvo. */
 export const nomeSalvoContato = (contato: NomeContatoWhatsApp | undefined) =>
   contato && contato.salvo !== false ? limparNomeContato(contato.agenda) : '';

@@ -34,7 +34,7 @@ function captacaoJaIniciadaPelaAnne(historico: Mensagem[]): boolean {
   return historico.some(m => m.de === 'escritorio' && origemMensagem(m) !== 'equipe' && /primeira consulta [ée] on-line e gratuita/i.test(m.texto))
     && !historico.some(m => origemMensagem(m) === 'equipe');
 }
-export function relacionamentoAna(c: Conversa, telefone: string, canal: string, identidade?: Identificacao, ativos?: number): RelacionamentoAna {
+export function relacionamentoAna(c: Conversa, telefone: string, canal: string, identidade?: Identificacao, ativos?: number, salvoComoCliente = false): RelacionamentoAna {
   // Número estrangeiro com DDI também liga o histórico (08/12/2026); antes só o brasileiro, e a conversa do cliente de
   // Portugal era lida como se não tivesse histórico.
   const ligado = mesmoContatoTelefone(c.telefone, telefone);
@@ -53,7 +53,8 @@ export function relacionamentoAna(c: Conversa, telefone: string, canal: string, 
   else if (identidade?.tipo === 'unico' && ativos === 0) situacao = novaDemanda || demanda.relato ? 'novo_lead' : 'cadastro_anterior';
   // Vínculo em conferência: só sinal explícito (pedido de consulta ou "outro assunto" com relato).
   else if (novaDemanda || demanda.forte) situacao = 'novo_lead';
-  else if (identidade?.tipo === 'unico' || identidade === undefined || c.agenteAna?.tipoCliente === 'cadastrado' || c.tipoClienteAgenda === 'cadastrado') situacao = 'incerto';
+  // Salvo no WhatsApp do escritório com código de caso (15/12/2026): cliente da casa, nunca captação automática.
+  else if (salvoComoCliente || identidade?.tipo === 'unico' || identidade === undefined || c.agenteAna?.tipoCliente === 'cadastrado' || c.tipoClienteAgenda === 'cadastrado') situacao = 'incerto';
   else situacao = 'novo_lead';
   return { situacao, consultaInicial: situacao === 'novo_lead', quantidadeProcessos };
 }

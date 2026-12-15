@@ -12,7 +12,13 @@ import { aplicarResgate, chatsParaConferir, mensagensFaltando, numeroDoChat, typ
 import { resgatarMensagensWhatsApp } from '@/lib/atendimento/resgate-mensagens.server';
 import { chaveMensagem, registroRastreio, resumoAuditoriaSemResposta } from '@/lib/atendimento/rastreio';
 import type { Conversa, Mensagem } from '@/lib/mock-data';
-import { detalheFalhaAgenda } from '@/lib/atendimento/agenda-adiada';
+import { detalheFalhaAgenda, ERRO_AGENDA_EM_USO, falhaAntesDeGravar } from '@/lib/atendimento/agenda-adiada';
+import { relacionamentoAna } from '@/lib/atendimento/ana-relacionamento';
+import { decidirCancelamentoAna } from '@/lib/atendimento/appointment-management';
+import { soAgradecimentoInicial } from '@/lib/atendimento/atendimento-inicial';
+import { codigoDeCasoNoNome } from '@/lib/atendimento/nomes-contatos';
+import { conferirAcessoProjuris } from '@/lib/projuris/acesso.server';
+import { ErroProjuris } from '@/lib/projuris/erros';
 import { bancoEmMemoria } from './helpers/ambiente-anne';
 
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: {} }));
@@ -187,5 +193,41 @@ describe('rastreio', () => {
     expect(resumoAuditoriaSemResposta('envio_barrado')).toMatch(/^Mensagem sem resposta da Anne: /);
     expect(resumoAuditoriaSemResposta('terminou_sem_motivo_anotado')).toBeTruthy();
     for (const m of ['enviada', 'conversa_com_a_equipe', 'audio', 'triagem', 'outra_execucao', undefined]) expect(resumoAuditoriaSemResposta(m)).toBeUndefined();
+  });
+});
+
+describe('casos reais de 15/12/2026 em produção', () => {
+  const conversa = (textos: string[], o: Partial<Conversa> = {}) => ({ id: 'c', telefone: '5588900000000', etapa: 'inicial', timeline: [], mensagens: textos.map((texto, i) => ({ id: `ultramsg:5588900000000:${i}`, de: 'cliente', canal: 'ultramsg', texto, hora: '', dataHora: new Date().toISOString() })), ...o }) as unknown as Conversa;
+  const FORA = { tipo: 'nao_encontrado' } as never;
+
+  it('só falha anterior à gravação devolve o turno à recuperação', () => {
+    for (const tipo of ['autenticacao', 'sem_permissao', 'tempo', 'indisponivel', 'limite'] as const) expect(falhaAntesDeGravar(new ErroProjuris(tipo, 'x', 403))).toMatchObject({ tipo });
+    expect(falhaAntesDeGravar(new Error(ERRO_AGENDA_EM_USO))).toMatchObject({ tipo: 'em_uso' });
+    for (const e of [new ErroProjuris('resposta', 'x', 200), new ErroProjuris('configuracao', 'x'), new Error('Reserva não confirmada no ProJuris (inconclusivo)'), undefined]) expect(falhaAntesDeGravar(e)).toBeUndefined();
+  });
+  it('a conferência antes de remarcar ou cancelar lê o compromisso de verdade; inexistente não é falta de acesso', async () => {
+    const ok = async () => 'memoria', negado = async () => { throw new ErroProjuris('sem_permissao', 'x', 403, 'cloudflare FRA'); };
+    await expect(conferirAcessoProjuris(ok, 'pj:321', negado)).resolves.toEqual({ tipo: 'sem_permissao', status: 403, diagnostico: 'cloudflare FRA' });
+    await expect(conferirAcessoProjuris(ok, 'pj:321', async () => { throw new ErroProjuris('resposta', 'x', 404); })).resolves.toBeUndefined();
+    await expect(conferirAcessoProjuris(ok, undefined, negado)).resolves.toBeUndefined();
+  });
+  it('código de caso no nome salvo identifica o cliente da casa', () => {
+    for (const n of ['RT 031 - Isabel', 'AC 137 - Giovana', 'Ac 346 Claudia', 'AC - 293- Kelly', 'RT - 067 - VICTORIA', 'RT 33 + AC 409- Giuliano', 'AC 147 /400 - Katia']) expect(codigoDeCasoNoNome(n)).toBe(true);
+    for (const n of ['Isabel', 'Artur 31', 'Academia 24h', 'Dra. Sheila', '', undefined, '+55 11 97850-6319']) expect(codigoDeCasoNoNome(n)).toBe(false);
+    const rel = (texto: string, salvo: boolean) => relacionamentoAna(conversa([texto]), '5588900000000', 'ultramsg', FORA, 0, salvo);
+    expect(rel('Bom dia', true)).toMatchObject({ situacao: 'incerto', consultaInicial: false });
+    expect(rel('Bom dia', false)).toMatchObject({ situacao: 'novo_lead', consultaInicial: true });
+    expect(rel('Gostaria de agendar uma consulta gratuita', true).consultaInicial).toBe(true);
+  });
+  it('agradecimento abre conversa sem ser atendimento novo; cumprimento e pedido continuam sendo', () => {
+    for (const t of ['Obrigado, ótima semana', 'Muito obrigada Dra', 'Tchau, até mais', 'Valeu 🙏']) expect(soAgradecimentoInicial(conversa([t]))).toBe(true);
+    for (const t of ['Olá', 'Bom dia', 'Boa tarde, tudo bem?', 'Bom dia Dra Carolina', 'Obrigado por aceitar, quero uma consulta', '???', 'Olá! Obrigado pelo contato, gostaria de informações']) expect(soAgradecimentoInicial(conversa([t]))).toBe(false);
+    expect(soAgradecimentoInicial(conversa(['Quero marcar uma consulta', 'Obrigada']))).toBe(false);
+  });
+  it('"Sim, pode cancelar" confirma; ressalva ou negativa não', () => {
+    for (const t of ['Sim, pode cancelar', 'sim', 'Sim, por favor', 'Pode cancelar sim', 'Quero cancelar', 'Confirmo']) expect(decidirCancelamentoAna(t, true)).toBe('confirmar');
+    expect(decidirCancelamentoAna('Não, vou manter', true)).toBe('manter');
+    expect(decidirCancelamentoAna('Sim, mas queria ver outro dia antes', true)).not.toBe('confirmar');
+    expect(decidirCancelamentoAna('Quero cancelar', false)).toBe('pedir');
   });
 });

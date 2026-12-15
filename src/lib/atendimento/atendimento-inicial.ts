@@ -17,6 +17,7 @@ import { pedidoHumano } from './ana-scheduling';
 import { pedidoNoticiaProcesso } from './consulta-processo';
 import { pedidoAndamentoForte } from './consulta-processual/intencao';
 import { recusaAgendamento } from './fluxo-agendamento';
+import { lerMensagemComConsulta } from './intencao-consulta-agendada';
 import { nomeApresentado, nomeRegistrado } from './nome-cliente';
 import { pedidoAdvogadaAna } from './oferta-horarios';
 
@@ -110,6 +111,20 @@ export function respostaAtendimentoInicialAna(base: AnaResult, o: { horarios: st
     apresentado: false, tipoCliente: 'novo', horarios: o.horarios, agendaReal: o.agendaReal, agendaIndisponivel: o.agendaIndisponivel, semHorario: o.semHorario,
   });
   return o.urgente ? { ...r, urgente: true, proximo_passo: `URGENTE — assunto urgente no primeiro contato: priorizar o retorno da equipe. ${r.proximo_passo}`.trim() } : r;
+}
+
+/**
+ * Conversa em que o escritório ainda não falou e o cliente só agradeceu ou se despediu (15/12/2026). Caso real:
+ * "Obrigado, ótima semana", de cliente atendida por fora do sistema, recebeu a saudação de cliente novo com horários.
+ * Cumprimento ("Bom dia", "Olá, tudo bem?") continua sendo primeiro contato. Vale para tudo o que o cliente escreveu na
+ * conversa: com um pedido ainda sem resposta antes do "obrigada", é atendimento.
+ */
+export function soAgradecimentoInicial(c: Conversa): boolean {
+  if (c.consultaAgendada || c.mensagens.some(m => m.de === 'escritorio')) return false;
+  const cliente = c.mensagens.filter(m => m.de === 'cliente' && !m.apagadaParaTodos);
+  if (!cliente.length || cliente.some(m => !!m.arquivo)) return false;
+  const cortesia = lerMensagemComConsulta(cliente.map(m => m.texto ?? '')).cortesia;
+  return cortesia === 'agradecimento' || cortesia === 'despedida';
 }
 
 /**

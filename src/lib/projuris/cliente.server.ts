@@ -63,6 +63,16 @@ function diagnosticoResposta(r: Response, texto: string): Record<string, unknown
   return { status: r.status, servidor: h('server'), cf_ray: h('cf-ray'), cf_mitigated: h('cf-mitigated'), tipo_conteudo: h('content-type'), titulo, erro };
 }
 
+/**
+ * O mesmo diagnóstico em uma linha, para o Log de auditoria (15/12/2026: o painel da hospedagem não mostra os logs do
+ * servidor). O fim do `cf-ray` é o ponto da Cloudflare que atendeu a chamada (ex.: GRU, FRA).
+ */
+function resumoDiagnostico(d: Record<string, unknown>): string {
+  const s = (k: string) => typeof d[k] === 'string' ? String(d[k]) : '';
+  const ponto = /-([A-Z]{3})$/.exec(s('cf_ray'))?.[1] ?? '';
+  return [[s('servidor'), ponto].filter(Boolean).join(' '), s('cf_mitigated'), s('titulo') || s('erro')].filter(Boolean).join(', ').slice(0, 120);
+}
+
 export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
   const credenciais = o.credenciais ?? (() => ({
     clientId: process.env['PROJURIS_CLIENT_ID']?.trim() ?? '',
@@ -147,8 +157,9 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
       if (!r.ok || typeof corpo?.access_token !== 'string' || !corpo.access_token) {
         // 14/12/2026: o pedido de token era recusado (403) só em parte das chamadas; o registro diz quem recusou
         // (cabeçalhos do servidor e da Cloudflare, título da página) para a causa poder ser confirmada.
-        registrar({ evento: 'projuris_token_recusado', ...diagnosticoResposta(r, texto) });
-        throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', r.status);
+        const diagnostico = diagnosticoResposta(r, texto);
+        registrar({ evento: 'projuris_token_recusado', ...diagnostico });
+        throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', r.status, resumoDiagnostico(diagnostico));
       }
       const segundos = typeof corpo.expires_in === 'number' && corpo.expires_in > 0 ? corpo.expires_in : 300;
       const esquema = typeof corpo.token_type === 'string' && corpo.token_type.trim() ? corpo.token_type.trim() : undefined;
@@ -224,14 +235,17 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
         if (!texto.trim()) return null as T;
         try { return JSON.parse(texto) as T; } catch { throw new ErroProjuris('resposta', 'Resposta inválida do ProJuris.', r.status); }
       }
+      let negado: string | undefined;
       if (r.status === 403) {
         const texto = await r.text().catch(() => '');
-        registrar({ evento: 'projuris_acesso_negado', operacao: id, ...diagnosticoResposta(r, texto) });
+        const diagnostico = diagnosticoResposta(r, texto);
+        registrar({ evento: 'projuris_acesso_negado', operacao: id, ...diagnostico });
+        negado = resumoDiagnostico(diagnostico);
       } else await r.body?.cancel().catch(() => undefined);
       // Token vencido ou revogado: renova uma única vez, sem contar como tentativa.
       if (r.status === 401 && !renovado) { renovado = true; await tokenValido(true, t.valor); continue; }
       if (r.status === 401) throw new ErroProjuris('autenticacao', 'Credencial recusada pelo ProJuris.', 401);
-      if (r.status === 403) throw new ErroProjuris('sem_permissao', 'O usuário da integração não tem permissão para esta consulta no ProJuris.', 403);
+      if (r.status === 403) throw new ErroProjuris('sem_permissao', 'O usuário da integração não tem permissão para esta consulta no ProJuris.', 403, negado);
       if ((r.status === 429 || r.status >= 500) && tentativa < maxTentativas) {
         await esperar(espera(tentativa, r.headers.get('Retry-After')));
         tentativa++;

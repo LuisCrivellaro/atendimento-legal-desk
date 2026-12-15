@@ -611,9 +611,13 @@ vazia como "WhatsApp desligado", respondia 200 e as mensagens sumiam, sem aviso 
 - Envio recusado só é repetido depois de conferir na lista do UltraMsg que não saiu; na dúvida, nunca reenvia.
 - A agenda da Anne não depende de `modo_teste` (`agendaDaAnneLigada`). O id da conversa vem da linha de `casos`, nunca
   de `dados`.
+- Reserva, remarcação ou cancelamento que o ProJuris recusa antes de gravar volta para a recuperação
+  (`falhaAntesDeGravar`); o cliente só recebe aviso de falha na 3ª tentativa. Gravação incerta nunca é repetida.
+- Nome salvo com código RT ou AC é cliente da casa e não recebe a mensagem inicial sem pedir consulta; conversa que
+  começa com agradecimento também não.
 - Todo fim de turno diz o motivo (`anotar`, `rastreio.ts`), e o inesperado aparece no Log de auditoria.
 - `anne-ponta-a-ponta-2026-12-15.test.ts` cobre os 22 cenários do webhook ao envio; mudança na Anne não pode quebrá-lo.
-- Status em 15/12/2026: testado localmente (3.051 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação); não testado
+- Status em 15/12/2026: testado localmente (3.062 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação); não testado
   com o WhatsApp nem o ProJuris reais; quatro decisões da equipe no fim do registro.
 
 ## Identidade visual (obrigatória)

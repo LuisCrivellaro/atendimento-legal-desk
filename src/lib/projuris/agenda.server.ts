@@ -190,6 +190,8 @@ export type ResultadoReserva =
  * 3. Verificação de idempotência pelo codigoExterno (repetição segura após timeout).
  * 4. Criação e confirmação por leitura (GET) antes de declarar sucesso.
  * Nunca confirma sem evidência de registro; nunca tenta gravar duas vezes sem consultar antes.
+ * Contrato (15/12/2026, `falhaAntesDeGravar`): `ErroProjuris` de autenticação, permissão, tempo, indisponibilidade ou
+ * limite só é lançado quando nada foi gravado; gravação sem resposta volta como "inconclusivo".
  */
 export async function reservarCompromisso(
   db: Db,

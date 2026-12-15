@@ -8,17 +8,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bancoEmMemoria, ultramsgSimulado } from './helpers/ambiente-anne';
 
-const mocks = vi.hoisted(() => ({ admin: {} as any, gerar: vi.fn(), ocupados: vi.fn(), reservar: vi.fn(), rel: vi.fn() }));
+const mocks = vi.hoisted(() => ({ admin: {} as any, gerar: vi.fn(), ocupados: vi.fn(), reservar: vi.fn(), cancelar: vi.fn(), acesso: vi.fn(), rel: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ createFileRoute: () => (options: unknown) => options }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: new Proxy({}, { get: (_a, p) => mocks.admin[p] }) }));
 vi.mock('@/lib/atendimento/email.server', () => ({ registrarEmailConversa: vi.fn() }));
 vi.mock('@/lib/documentos.server', () => ({ analisarAnexoDoCaso: vi.fn() }));
 vi.mock('@/lib/atendimento/ana.functions', () => ({ gerarRespostaAna: mocks.gerar }));
 vi.mock('@/lib/atendimento/ana-relacionamento.server', () => ({ reconhecerRelacionamentoAna: (...a: unknown[]) => mocks.rel(...a) }));
-vi.mock('@/lib/projuris/acesso.server', () => ({ conferirAcessoProjuris: vi.fn(async () => undefined) }));
+vi.mock('@/lib/projuris/acesso.server', () => ({ conferirAcessoProjuris: (...a: unknown[]) => mocks.acesso(...a) }));
 vi.mock('@/lib/atendimento/google-calendar.server', () => ({ cancelarGoogleCalendar: vi.fn(), remarcarGoogleCalendar: vi.fn(), reservarGoogleCalendar: vi.fn(), ocupadosGoogleCalendar: vi.fn() }));
 vi.mock('@/lib/atendimento/projuris-agenda.server', () => ({
-  cancelarAgenda: vi.fn(), remarcarAgenda: vi.fn(),
+  cancelarAgenda: (_d: unknown, _o: unknown, ...a: unknown[]) => mocks.cancelar(...a), remarcarAgenda: vi.fn(),
   reservarAgenda: (_d: unknown, _o: unknown, ...a: unknown[]) => mocks.reservar(...a),
   ocupadosAgenda: (_d: unknown, _o: unknown, ...a: unknown[]) => mocks.ocupados(...a),
 }));
@@ -31,6 +31,7 @@ import { resgatarMensagensWhatsApp } from '@/lib/atendimento/resgate-mensagens.s
 import { PERGUNTA_HORARIO_ANA, SAUDACAO_CLIENTE_NOVO } from '@/lib/atendimento/ana-rules';
 import { defaultState } from '@/lib/office';
 import { reiniciarAvisoBanco } from '@/lib/monitoramento/aviso-banco.server';
+import { ErroProjuris } from '@/lib/projuris/erros';
 import type { Conversa } from '@/lib/mock-data';
 
 const ESCRITORIO = '5511900000000';
@@ -116,6 +117,8 @@ beforeEach(() => {
   for (const nivel of ['log', 'warn', 'error'] as const) vi.spyOn(console, nivel).mockImplementation(guardar);
   mocks.rel.mockReset().mockResolvedValue(LEAD);
   mocks.ocupados.mockReset().mockResolvedValue([]);
+  mocks.acesso.mockReset().mockResolvedValue(undefined);
+  mocks.cancelar.mockReset().mockResolvedValue('cancelado');
   mocks.gerar.mockReset().mockResolvedValue(doModelo('Posso ajudar com mais alguma informação sobre o atendimento?'));
   mocks.reservar.mockReset().mockImplementation(async (_id: string, inicio: string) => ({ id: 'projuris:900', inicio, fim: new Date(Date.parse(inicio) + 30 * 60000).toISOString(), meetUrl: 'https://meet.google.com/abc-defg-hij' }));
 });
@@ -157,6 +160,78 @@ describe('continuidade (cenários 6 a 11 e 22)', () => {
     expect(enviados()[2]).toContain('meet.google.com/abc-defg-hij');
     expect(c.mensagens.filter(m => m.de === 'escritorio')).toHaveLength(3);
     expect(enviados().filter(t => t.startsWith(SAUDACAO_CLIENTE_NOVO))).toHaveLength(1);
+  });
+
+  /** Caso real de 15/12/2026, 15h01 a 15h03: o ProJuris recusou a leitura feita dentro do webhook na hora de reservar. */
+  const recusa = () => new ErroProjuris('sem_permissao', 'O usuário da integração não tem permissão para esta consulta no ProJuris.', 403, 'cloudflare FRA');
+  const ateONome = async () => {
+    await cliente('Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.');
+    const opcoes = conversaDe()!.agenteAna!.horariosTeste!;
+    avancar(60000);
+    await cliente('o primeiro');
+    avancar(60000);
+    await cliente('Mariana Exemplo da Silva');
+    return opcoes;
+  };
+
+  it('6b. ProJuris recusa antes de gravar a reserva: nada é dito ao cliente e a recuperação reserva e confirma', async () => {
+    mocks.reservar.mockRejectedValueOnce(recusa());
+    const opcoes = await ateONome();
+    expect(enviados()).toHaveLength(2);
+    expect(conversaDe()!.agenteAna?.humano).not.toBe(true);
+    expect(banco.audit.map(a => String(a['p_resumo'])).some(t => /sem acesso para reservar; nada gravado \(sem_permissao\).*HTTP 403 · cloudflare FRA · webhook/.test(t))).toBe(true);
+    avancar(60000);
+    await monitor();
+    expect(mocks.reservar).toHaveBeenCalledTimes(2);
+    expect(mocks.reservar.mock.calls.map(x => x[1])).toEqual([opcoes[0], opcoes[0]]);
+    expect(enviados()).toHaveLength(3);
+    expect(enviados()[2]).toContain('meet.google.com/abc-defg-hij');
+    expect(conversaDe()!.consultaAgendada).toBe(opcoes[0]);
+    expect(enviados().join('\n')).not.toMatch(/não consegui/i);
+    avancar(5 * 60000);
+    await monitor();
+    expect(enviados()).toHaveLength(3);
+  });
+
+  it('6c. ProJuris recusa a reserva em todas as tentativas: o cliente é avisado uma vez e a equipe assume', async () => {
+    mocks.reservar.mockImplementation(async () => { throw recusa(); });
+    await ateONome();
+    for (let i = 0; i < 4; i++) { avancar(5 * 60000); await monitor(); }
+    expect(mocks.reservar).toHaveBeenCalledTimes(3);
+    expect(enviados()).toHaveLength(3);
+    expect(enviados()[2]).toMatch(/não considere o horário confirmado/);
+    const c = conversaDe()!;
+    expect(c.consultaAgendada).toBeUndefined();
+    expect(c.agenteAna?.humano).toBe(true);
+    expect((c.avisosEquipe ?? []).some(a => a.id.startsWith('falha-reserva:') && a.prioridade)).toBe(true);
+  });
+
+  it('6d. reserva com gravação incerta nunca é repetida: fica com a equipe', async () => {
+    mocks.reservar.mockRejectedValueOnce(new Error('Reserva não confirmada no ProJuris (inconclusivo)'));
+    await ateONome();
+    for (let i = 0; i < 2; i++) { avancar(5 * 60000); await monitor(); }
+    expect(mocks.reservar).toHaveBeenCalledTimes(1);
+    expect(conversaDe()!.consultaAgendada).toBeUndefined();
+    expect(conversaDe()!.agenteAna?.humano).toBe(true);
+  });
+
+  it('cancelamento com o ProJuris recusando: o turno espera e a consulta é cancelada uma vez, na recuperação', async () => {
+    await ateONome();
+    expect(conversaDe()!.consultaAgendada).toBeTruthy();
+    avancar(60000);
+    await cliente('Quero cancelar minha consulta');
+    avancar(60000);
+    const antes = enviados().length;
+    mocks.acesso.mockResolvedValueOnce({ tipo: 'sem_permissao', status: 403 });
+    await cliente('Sim, pode cancelar');
+    expect(enviados()).toHaveLength(antes);
+    expect(mocks.cancelar).not.toHaveBeenCalled();
+    avancar(60000);
+    await monitor();
+    expect(mocks.cancelar).toHaveBeenCalledTimes(1);
+    expect(enviados()).toHaveLength(antes + 1);
+    expect(enviados().at(-1)).toMatch(/foi cancelada/);
+    expect(conversaDe()!.consultaAgendada).toBeUndefined();
   });
 
   it('8. não pode nos horários oferecidos: recebe outros horários reais, sem repetir os recusados', async () => {
@@ -258,6 +333,27 @@ describe('clientes ativos, equipe e mensagens que a Anne não responde (cenário
     avancar(2 * 3600000);
     await monitor();
     expect(enviados()).toHaveLength(1);
+  });
+});
+
+describe('quem não é cliente novo', () => {
+  it('conversa que começa com agradecimento não recebe a mensagem inicial; o pedido seguinte recebe', async () => {
+    await cliente('Obrigado, ótima semana');
+    expect(enviados()).toEqual([]);
+    expect(mocks.ocupados).not.toHaveBeenCalled();
+    expect(etapas('decisao').at(-1)).toMatchObject({ motivo: 'nao_pede_resposta' });
+    avancar(3600000);
+    await cliente('Gostaria de agendar uma consulta');
+    conferirInicial();
+  });
+
+  it('pedido à espera da agenda seguido de "Obrigada" não é tratado como agradecimento', async () => {
+    mocks.ocupados.mockImplementationOnce(projurisFora);
+    await cliente('Gostaria de agendar uma consulta');
+    avancar(5000);
+    await cliente('Obrigada');
+    for (let i = 0; i < 2; i++) { avancar(5 * 60000); await monitor(); }
+    conferirInicial();
   });
 });
 

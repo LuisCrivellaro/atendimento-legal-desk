@@ -8,6 +8,7 @@ import type { Database, Json } from '@/integrations/supabase/types';
 import { idReservaCalendar, type ReservaCalendar } from './calendar-booking';
 import { atualizarCopiaAgenda, ID_COPIA_AGENDA, lerCopiaAgenda, leituraParaCopia, ocupadosDaCopia, type CopiaAgenda, type LeituraCopia } from './copia-agenda';
 import { registrarAviso } from './avisos-equipe';
+import { ERRO_AGENDA_EM_USO } from './agenda-adiada';
 import { DURACAO_REUNIAO, horarioPermitido } from './schedule-rules';
 import { telefoneAgenda, type TipoCliente } from './intake-rules';
 import {
@@ -47,7 +48,7 @@ export interface PortasAgenda {
    * Recebe o tipo da falha quando a leitura da agenda não deu certo (14/12/2026): a Anne decide se adia o turno para a
    * recuperação (falha que pode passar) ou se passa o atendimento para a equipe.
    */
-  aoFalhar?: (falha: { tipo: string; status: number | null }) => void;
+  aoFalhar?: (falha: { tipo: string; status: number | null; diagnostico?: string }) => void;
   /**
    * Sem reserva provisória (11/12/2026, Anne e secretaria): com o ProJuris fora na hora de gravar, a reserva falha e o
    * cliente não recebe confirmação; antes valia o evento do Google conferido pela cópia de até 7 dias (A06).
@@ -206,7 +207,8 @@ export async function ocupadosAgenda(db: Db, owner: string, now = new Date(), di
   } catch (e) {
     const tipo = (e as { tipo?: string }).tipo ?? 'erro';
     const status = (e as { status?: number }).status ?? null;
-    portas.aoFalhar?.({ tipo, status });
+    const diagnostico = (e as { diagnostico?: string }).diagnostico;
+    portas.aoFalhar?.({ tipo, status, ...(diagnostico ? { diagnostico } : {}) });
     if (portas.aoVivo) {
       console.error(JSON.stringify({ evento: 'anne_agenda_indisponivel', tipo, status, ao_vivo: true, copia: null }));
       return null;
@@ -305,7 +307,7 @@ export async function reservarAgenda(
     // A reserva oficial falhou: remover o evento-companheiro do Meet para não deixar órfão na agenda do Google.
     if (meet) await p.apagarMeet(meet.id).catch(() => undefined);
     if (resultado.motivo === 'conflito') throw new Error('Esse horário acabou de ficar ocupado. Escolha outro horário.');
-    if (resultado.motivo === 'ocupado') throw new Error('A agenda está em uso por outra operação. Tente novamente em instantes.');
+    if (resultado.motivo === 'ocupado') throw new Error(ERRO_AGENDA_EM_USO);
     throw new Error(`Reserva não confirmada no ProJuris (${resultado.motivo})${resultado.detalhe ? `: ${resultado.detalhe}` : ''}`);
   }
   return { id: idReciboProjuris(resultado.codigo), inicio, fim, ...(meet?.meetUrl ? { meetUrl: meet.meetUrl } : {}), ...(meet ? { meetId: meet.id } : {}) };
