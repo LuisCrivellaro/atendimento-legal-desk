@@ -101,7 +101,7 @@ export interface EntradaTriagem {
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Tipos do WhatsApp que só empresas mandam (botões, listas, modelos aprovados, catálogo, enquete). */
-const TIPOS_DE_EMPRESA = new Set(['buttons', 'list', 'template', 'interactive', 'hsm', 'order', 'product', 'poll_creation', 'native_flow']);
+export const TIPOS_DE_EMPRESA = new Set(['buttons', 'list', 'template', 'interactive', 'hsm', 'order', 'product', 'poll_creation', 'native_flow']);
 /** Eventos do próprio WhatsApp, sem conteúdo de pessoa (mensagem apagada, aviso de criptografia, protocolo). */
 const EVENTOS_WHATSAPP = new Set(['revoked', 'e2e_notification', 'notification_template', 'notification', 'protocol', 'ciphertext', 'gp2']);
 

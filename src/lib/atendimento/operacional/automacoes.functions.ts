@@ -166,7 +166,8 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
     const conta = await contaDoEscritorio(context.supabase, context.userId);
     const { lerConfigSecretaria } = await import('../secretaria/config');
     const cfg = lerConfigSecretaria(((workspaces.find(w => w.owner_id === conta)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
-    let numero: string, texto: string;
+    let numero: string, texto = '';
+    let partes: { texto: string }[] = [];
     if (data.tipo === 'relatorio_fernando') {
       // O WhatsApp do responsável é da equipe (03/12/2026): configurado por sênior/admin e ignorado pelo webhook. Uma
       // conversa com esse número no Atendimento (o próprio Fernando escrevendo ao escritório) não faz dele cliente;
@@ -174,16 +175,14 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       if (!cfg.encaminhamento.whatsapp) throw new Error('WhatsApp do responsável não configurado.');
       numero = cfg.encaminhamento.whatsapp;
       const { destinatariosRelatorio, pendenciasDoDestinatario, soConfigDeGestores } = await import('../relatorio-advogado.server');
-      const { linkFilaAdvogado, horaSP } = await import('../encaminhamento-advogado');
+      const { horaSP } = await import('../encaminhamento-advogado');
       const { textoRelatorioFernando } = await import('../relatorio-fernando');
-      const { urlPublicaApp } = await import('../url-publica');
       const { lista, configPorOwner } = destinatariosRelatorio(await soConfigDeGestores(db, workspaces), agora);
       const d = lista.find(x => x.numero === numero) ?? lista[0];
       if (!d) throw new Error('Relatório do responsável desligado na configuração.');
       numero = d.numero;
-      const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
-      const { itens } = await pendenciasDoDestinatario(db, d, configPorOwner, base, agora);
-      texto = `🧪 TESTE DO MANAGER ADV — não substitui o relatório das 09h/16h\n\n${textoRelatorioFernando(itens, agora, { horario: horaSP(agora), linkLista: linkFilaAdvogado(base), verificada: false })}`;
+      const { itens } = await pendenciasDoDestinatario(db, d, configPorOwner, agora);
+      partes = textoRelatorioFernando(itens, { horario: horaSP(agora), responsavel: d.responsavel }).partes.map(p => ({ texto: `🧪 TESTE DO MANAGER ADV — não substitui o relatório das 09h/16h\n\n${p.texto}` }));
     } else {
       if (!cfg.testeAutomacoes.numero) throw new Error('Configure o número de teste em Automações do atendimento → Secretaria digital (modo de teste) para testar a confirmação.');
       numero = cfg.testeAutomacoes.numero.startsWith('55') ? cfg.testeAutomacoes.numero : `55${cfg.testeAutomacoes.numero}`;
@@ -202,7 +201,7 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
     const reservada = avancar(tarefa, 'processando', agora, { tentativas: 1, processandoDesde: agora.toISOString() });
     if (!(await salvarTarefa(db, tarefa, reservada))) throw new Error('Teste já em andamento.');
     const ultramsg = await import('../canais/ultramsg');
-    const r = data.tipo === 'relatorio_fernando' ? await ultramsg.enviarTextoResponsavel(numero, texto) : await ultramsg.enviarTextoTesteAutorizado(numero, texto);
+    const r = data.tipo === 'relatorio_fernando' ? await (await import('../relatorio-advogado.server')).enviarPartesRelatorio(numero, partes, (n, t) => ultramsg.enviarTextoResponsavel(n, t)) : await ultramsg.enviarTextoTesteAutorizado(numero, texto);
     const final = r.ok ? avancar(reservada, 'enviada', agora, { aceitaEm: agora.toISOString(), ...(r.idExterno ? { idExterno: r.idExterno } : {}), processandoDesde: undefined }, 'teste aceito pelo WhatsApp')
       : avancar(reservada, classificarFalha(r) === 'ambigua' ? 'incerta' : 'falhou', agora, { erro: (r.erro ?? 'Envio recusado.').slice(0, 160), processandoDesde: undefined }, 'teste não confirmado');
     await salvarTarefa(db, reservada, final);

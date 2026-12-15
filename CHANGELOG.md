@@ -3,6 +3,18 @@
 Mudanças visíveis para a equipe, da mais recente para a mais antiga. O detalhe de cada rodada fica no documento
 indicado.
 
+## 15/12/2026: relatório do Fernando com nomes certos e só pedidos recentes
+
+Testado localmente; não publicado. Detalhes em `docs/RELATORIO_FERNANDO_2026-12-15.md`.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| Nome do cliente | Primeiro nome do cadastro ou telefone | Nome salvo na agenda do WhatsApp do escritório; sem contato salvo, o número |
+| Pedidos antigos | Continuavam na mensagem | Só até 5 dias corridos; os demais continuam no Atendimento |
+| Propaganda e robôs | Parte aparecia como cliente | Fora do relatório; caso duvidoso na auditoria da fila |
+| Mais de 10 clientes | "+ N clientes na lista completa" com link | Todos na mensagem, em partes numeradas se precisar |
+| Cliente respondido por áudio ou resposta curta | Continuava na lista | Sai da lista |
+
 ## 14/12/2026: foto do cliente sem arquivo ganha saída
 
 Pedido da equipe. Testado localmente e na demonstração e enviado à `main` do GitHub (publicação); ainda não

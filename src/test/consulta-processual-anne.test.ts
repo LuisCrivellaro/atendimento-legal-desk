@@ -457,10 +457,12 @@ describe('29 · fila e relatório das 09h/16h', () => {
     expect(dra.encaminhamentos?.[0]).toMatchObject({ responsavel: 'Dra. Carolina', destinos: ['dra_carolina'] });
     expect(dra.avisosEquipe?.[0]).toMatchObject({ prioridade: true });
     expect(somenteDra(dra.encaminhamentos![0]!)).toBe(true);
-    const lista = pendenciasFernando([{ id: 'c1', conversa: f }, { id: 'c2', conversa: dra }], AGORA);
-    expect(lista.map(x => [x.conversaId, x.motivo])).toEqual([['c1', 'Andamento do processo: consulta não concluída']]);
-    const texto = textoRelatorioFernando(lista, AGORA, { horario: '16:00', linkLista: 'https://x/atendimento?fila=advogado', verificada: true });
-    expect(texto).toContain('Marina — Andamento do processo: consulta não concluída');
+    const { itens: lista, fora } = pendenciasFernando([{ id: 'c1', conversa: f, nome: 'Marina Fictícia Souza', situacao: 'ativo' }, { id: 'c2', conversa: dra, nome: 'Outra', situacao: 'ativo' }], AGORA);
+    expect(lista.map(x => [x.conversaId, x.descricao])).toEqual([['c1', 'Andamento do processo']]);
+    expect(fora.map(x => [x.conversaId, x.motivo])).toEqual([['c2', 'dra_carolina']]);
+    const texto = textoRelatorioFernando(lista, { horario: '16:00', responsavel: 'Fernando' }).partes[0]!.texto;
+    // Motivo interno da consulta não vai ao relatório; só o assunto.
+    expect(texto).toContain('• Marina Fictícia Souza — Andamento do processo | Hoje');
     expect(texto).not.toContain('1000001');
   });
   it('reconciliação: pedido respondido pela consulta com informação conferida não vira pendência do Fernando', () => {
@@ -487,7 +489,7 @@ describe('29 · fila e relatório das 09h/16h', () => {
     const c2 = registrarPendenciaConsulta(c1, dados('m2'), { destino: 'dra_carolina', motivo: 'duvida_juridica', motivoRelatorio: 'Dúvida jurídica para a Dra. Carolina' }, AGORA);
     expect(c2.encaminhamentos).toHaveLength(1);
     expect(c2.encaminhamentos?.[0]?.destinos).toEqual(['fernando', 'dra_carolina']);
-    expect(pendenciasFernando([{ id: 'c1', conversa: c2 }], AGORA)).toHaveLength(1);
+    expect(pendenciasFernando([{ id: 'c1', conversa: c2, nome: 'Marina', situacao: 'ativo' }], AGORA).itens).toHaveLength(1);
   });
 });
 
@@ -699,7 +701,7 @@ describe('Ponta a ponta no servidor (processarAna)', () => {
     expect(h.enviados()[0]).toContain('Vamos encaminhar sua dúvida à Dra. Carolina');
     expect(h.saved.encaminhamentos?.[0]).toMatchObject({ responsavel: 'Dra. Carolina', destinos: ['dra_carolina'] });
     expect(h.saved.avisosEquipe?.some(a => a.prioridade && a.texto.includes('Dra. Carolina'))).toBe(true);
-    expect(pendenciasFernando([{ id: h.saved.id, conversa: h.saved }], AGORA)).toHaveLength(0);
+    expect(pendenciasFernando([{ id: h.saved.id, conversa: h.saved, nome: 'Marina', situacao: 'ativo' }], AGORA)).toMatchObject({ itens: [], fora: [{ motivo: 'dra_carolina' }] });
   });
   it('3/4 · lista entregue e "2" respondido: o processo escolhido, com nova consulta; "2" depois de outra mensagem não escolhe', async () => {
     const h = servidor();

@@ -52,12 +52,14 @@ const PROMESSA = new RegExp([
   '\\bja iremos retornar\\b',
   '\\bencaminh(?:ar|aremos|ei|amos|ado) (?:para|ao|a) (?:o )?(?:advogad|equipe|doutora|dra)',
 ].join('|'));
-const ASSUNTO_JURIDICO = /\b(?:process|acao|audiencia|pericia|sentenca|recurso|acordo|intimacao|citacao|prazo|direito|indeniza|rescis|demiss|pensao|guarda|divorc|inventario|contrato|advogad|juiz|forum|tribunal|honorari|caso)/;
-const ESCOLHA_HORARIO = /^\s*(?:(?:a |o )?op[cç][aã]o\s*)?[1-9]\s*$|^\s*\d{1,2}\s*(?:h|:)\s*\d{0,2}\s*$|^\s*(?:o |a )?(?:primeir[oa]|segund[oa])(?: (?:opcao|horario))?\s*$/i;
+/** Promessa ou aviso de retorno do escritório (equipe ou Anne). Usada também no relatório do Fernando. */
+export const prometeuRetorno = (texto: string) => PROMESSA.test(fold(texto));
+export const ASSUNTO_JURIDICO = /\b(?:process|acao|audiencia|pericia|sentenca|recurso|acordo|intimacao|citacao|prazo|direito|indeniza|rescis|demiss|pensao|guarda|divorc|inventario|contrato|advogad|juiz|forum|tribunal|honorari|caso)/;
+export const ESCOLHA_HORARIO = /^\s*(?:(?:a |o )?op[cç][aã]o\s*)?[1-9]\s*$|^\s*\d{1,2}\s*(?:h|:)\s*\d{0,2}\s*$|^\s*(?:o |a )?(?:primeir[oa]|segund[oa])(?: (?:opcao|horario))?\s*$/i;
 const MENSAGEM_AGENDA_ANNE = /hor[aá]rios? livres|nome completo|confirmar (?:a sua|o seu|sua) (?:consulta|atendimento)|consulta (?:inicial )?(?:com a dra\.? carolina )?(?:est[aá] )?agendada|o que fica melhor para voc[eê]/i;
 
 /** Mensagem do cliente que é da competência da Anne (agenda, escolha de horário, resposta a confirmação, coleta). */
-function competenciaAnne(m: Mensagem, anteriores: Mensagem[], c: Conversa): boolean {
+export function competenciaAnne(m: Mensagem, anteriores: Mensagem[], c: Conversa): boolean {
   if (m.tipo === 'audio') return false; // áudio é sempre da equipe
   if (m.arquivo) return emColeta(c);
   if (pedidoAgendaTexto(m.texto) || ESCOLHA_HORARIO.test(m.texto)) return true;
@@ -67,9 +69,16 @@ function competenciaAnne(m: Mensagem, anteriores: Mensagem[], c: Conversa): bool
 }
 
 /** Pedido de notícia processual já decidido pela revisão depois da pergunta (entregue ou recusado pela Dra.). */
-function processoJaDecidido(c: Conversa, m: Mensagem): boolean {
+export function processoJaDecidido(c: Conversa, m: Mensagem): boolean {
   const t = tempo(m);
   return (c.agenteAna?.pedidosProcesso ?? []).some(p => p.status !== 'pendente' && !p.evento && Date.parse(p.decisao?.em ?? '') >= (Number.isFinite(t) ? t : 0));
+}
+
+/** Pedido claro à equipe: áudio, falar com o advogado, cobrança de retorno, notícia do processo, nova demanda. */
+export function pedidoForte(m: Pick<Mensagem, 'tipo' | 'texto'>): boolean {
+  return m.tipo === 'audio' || pedidoHumano(m.texto) || motivoEncaminhamento(m.texto) === 'falar_dra' || cobraRetorno(m.texto)
+    || INDIRETO.test(fold(m.texto)) || pedidoNoticiaProcesso(m.texto) || leituraMensagemAna(m.texto) === 'nova_demanda'
+    || m.texto.includes('?') && ASSUNTO_JURIDICO.test(fold(m.texto));
 }
 
 export const DIAS_MAXIMOS_RECONCILIACAO = 30;
@@ -105,10 +114,8 @@ export function avaliarConversaAdvogado(c: Conversa, e: { situacao: string; agor
   const primeira = relevantes[0]!;
   const ultima = relevantes.at(-1)!;
   const base = { desde: primeira.dataHora ?? e.agora.toISOString(), origemId: primeira.id, mensagens: relevantes.map(m => m.id) };
-  const forte = relevantes.some(m => m.tipo === 'audio' || pedidoHumano(m.texto) || motivoEncaminhamento(m.texto) === 'falar_dra' || cobraRetorno(m.texto)
-    || INDIRETO.test(fold(m.texto)) || pedidoNoticiaProcesso(m.texto) || leituraMensagemAna(m.texto) === 'nova_demanda'
-    || m.texto.includes('?') && ASSUNTO_JURIDICO.test(fold(m.texto)));
-  const promessa = hist.slice(ultimaResposta + 1).some(m => m.de === 'escritorio' && PROMESSA.test(fold(m.texto)));
+  const forte = relevantes.some(pedidoForte);
+  const promessa = hist.slice(ultimaResposta + 1).some(m => m.de === 'escritorio' && prometeuRetorno(m.texto));
   const idade = (e.agora.getTime() - tempo(ultima)) / 86400000;
   if (Number.isFinite(idade) && idade > (e.diasMaximos ?? DIAS_MAXIMOS_RECONCILIACAO)) {
     return { tipo: 'antiga', motivo: `pedido sem retorno há ${Math.floor(idade)} dias: conferir se já foi resolvido fora do WhatsApp`, ...base };

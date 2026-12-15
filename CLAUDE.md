@@ -620,6 +620,21 @@ vazia como "WhatsApp desligado", respondia 200 e as mensagens sumiam, sem aviso 
 - Status em 15/12/2026: testado localmente (3.062 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação); não testado
   com o WhatsApp nem o ProJuris reais; quatro decisões da equipe no fim do registro.
 
+## Relatório do Fernando: nomes, 5 dias e só pessoas (15/12/2026)
+
+Pedido: as notificações das 09h e das 16h mostravam telefone no lugar do nome, pendências antigas, propaganda e mensagens
+automáticas. Registro em `docs/RELATORIO_FERNANDO_2026-12-15.md`; regra técnica em `src/lib/atendimento/AGENTS.md`. Valem
+daqui em diante (substituem o formato de 30/11):
+- O nome é o da agenda do WhatsApp do escritório ou o número, nunca o perfil do WhatsApp.
+- Só entra pedido de pessoa, sem resposta, aberto há no máximo 5 dias corridos. Cobrança não reinicia a contagem. Quem
+  fica de fora continua no Atendimento e na fila, sem alteração; caso ambíguo aparece na auditoria da fila.
+- A lista é lida na hora do envio (`relatorio-elegibilidade.ts`) e não depende da fila gravada. Falha de leitura não
+  reserva nem envia.
+- Texto só no modelo aprovado, com todos os clientes, sem link nem rodapé; acima de 3.500 caracteres, partes numeradas.
+- Não há transcrição de áudio: "Áudio precisa de análise".
+- Sai só em dia útil (decisão de 15/12/2026): segunda a sexta, fora de feriado nacional, às 09h e às 16h.
+- Status em 15/12/2026: testado localmente e commitado, **não publicado**; não testado com o WhatsApp real.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:
