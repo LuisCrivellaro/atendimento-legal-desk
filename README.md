@@ -53,7 +53,7 @@ A Ana é uma assistente virtual, não advogada. Ela atende 24h, tira dúvidas ge
 
 ### Regras de agenda
 
-- Clientes novos: seg a qui, 9h às 17h30.
+- Clientes novos: seg a qui, 11h `as 12h e das 13h às 17h30.
 - Clientes já cadastrados: sexta, 13h30 às 17h30.
 - Último início às 17h. Nunca em fins de semana ou feriados nacionais.
 - A disponibilidade é conferida na agenda real antes de reservar.
