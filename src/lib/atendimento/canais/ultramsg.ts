@@ -3,6 +3,7 @@ import type { AdaptadorCanal, ResultadoEnvio } from './tipos';
 import { numeroWhatsAppAtendido } from '../production-channel';
 import { chaveTelefone } from '../../projuris/telefone';
 import { whatsappResponsavelValido } from '../secretaria/encaminhamento-config';
+import { destinoColetivo, ERRO_DESTINO_COLETIVO, grupoEquipeNaLista, GRUPO_EQUIPE } from './grupos';
 
 const TIMEOUT_MS = 15000;
 
@@ -62,6 +63,12 @@ export async function enviarTextoRevisora(texto: string, env: Record<string, str
  * versões que o aceitam; se for ignorado, a conferência usa destino + texto). Nunca leva dado de cliente.
  */
 async function enviarSemLista(numero: string, texto: string, cred: { instancia: string; token: string }, referenceId?: string): Promise<ResultadoEnvio> {
+  if (destinoColetivo(numero)) return { ok: false, erro: ERRO_DESTINO_COLETIVO };
+  return postarTexto(`+${numeroWhatsApp(numero)}`, texto, cred, referenceId);
+}
+
+/** Chamada ao provedor, com o destino já conferido. Não exportar: todo envio passa por uma das funções acima. */
+async function postarTexto(to: string, texto: string, cred: { instancia: string; token: string }, referenceId?: string): Promise<ResultadoEnvio> {
   if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
   const ctrl = new AbortController();
   const limite = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -69,7 +76,7 @@ async function enviarSemLista(numero: string, texto: string, cred: { instancia: 
     const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/messages/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: cred.token, to: `+${numeroWhatsApp(numero)}`, body: texto, ...(referenceId ? { referenceId: referenceId.slice(0, 100) } : {}) }).toString(),
+      body: new URLSearchParams({ token: cred.token, to, body: texto, ...(referenceId ? { referenceId: referenceId.slice(0, 100) } : {}) }).toString(),
       signal: ctrl.signal,
     });
     const corpo = (await r.json().catch(() => undefined)) as { sent?: string | boolean; id?: string | number; error?: unknown } | undefined;
@@ -80,6 +87,27 @@ async function enviarSemLista(numero: string, texto: string, cred: { instancia: 
   } finally {
     clearTimeout(limite);
   }
+}
+
+/**
+ * Aviso no grupo da equipe: o ÚNICO grupo em que o sistema pode escrever (regra da Dra. Carolina, 15/12/2026). Não
+ * recebe destino: o id é lido agora na lista de grupos do WhatsApp pelo nome exato. Sem o grupo, com dois grupos de
+ * mesmo nome ou com a lista indisponível, nada é enviado.
+ */
+export async function enviarTextoGrupoEquipe(texto: string, env: Record<string, string | undefined> = process.env, referenceId?: string): Promise<ResultadoEnvio> {
+  const cred = { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' };
+  if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
+  let lista: unknown;
+  try {
+    const r = await fetch(`https://api.ultramsg.com/${encodeURIComponent(cred.instancia)}/groups?${new URLSearchParams({ token: cred.token }).toString()}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!r.ok) return { ok: false, erro: `Lista de grupos do WhatsApp indisponível (HTTP ${r.status}).` };
+    lista = await r.json();
+  } catch {
+    return { ok: false, erro: 'Lista de grupos do WhatsApp indisponível.' };
+  }
+  const grupo = grupoEquipeNaLista(lista);
+  if (!grupo.ok) return { ok: false, erro: grupo.motivo === 'repetido' ? `Há mais de um grupo "${GRUPO_EQUIPE}" no WhatsApp; nada foi enviado.` : `Grupo "${GRUPO_EQUIPE}" não encontrado no WhatsApp; nada foi enviado.` };
+  return postarTexto(grupo.id, texto, cred, referenceId);
 }
 
 /**
@@ -98,6 +126,7 @@ export async function enviarTextoResponsavel(numero: string, texto: string, env:
  * não é contato de cliente (o do responsável é da equipe).
  */
 export async function enviarTextoTesteAutorizado(numero: string, texto: string, env: Record<string, string | undefined> = process.env): Promise<ResultadoEnvio> {
+  if (destinoColetivo(numero)) return { ok: false, erro: ERRO_DESTINO_COLETIVO };
   const d = numeroWhatsApp(numero);
   if (d.length < 12 || d.length > 13 || !d.startsWith('55')) return { ok: false, erro: 'Número de teste inválido (use 55 + DDD + número).' };
   return enviarSemLista(d, texto, { instancia: env['ULTRAMSG_INSTANCE_ID']?.trim() ?? '', token: env['ULTRAMSG_TOKEN']?.trim() ?? '' });
@@ -135,6 +164,7 @@ export async function lerEstadoInstanciaUltramsg(env: Record<string, string | un
  * O formato da resposta não está documentado; vale o mesmo critério do texto ("sent" verdadeiro), senão é falha.
  */
 export async function enviarArquivoUltramsg(numero: string, arquivo: { tipo: 'documento' | 'imagem'; url: string; nome: string; legenda?: string | undefined }, cred: { instancia: string; token: string }, entradaAberta = false): Promise<ResultadoEnvio> {
+  if (destinoColetivo(numero)) return { ok: false, erro: ERRO_DESTINO_COLETIVO };
   if (!numeroWhatsAppAtendido(numero, entradaAberta)) return { ok: false, erro: 'Número não autorizado nesta fase de produção.' };
   if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
   if (!/^https:\/\//.test(arquivo.url)) return { ok: false, erro: 'Arquivo sem endereço seguro.' };
@@ -167,6 +197,7 @@ export async function enviarArquivoUltramsg(numero: string, arquivo: { tipo: 'do
  * (rede ou tempo esgotado) a nota pode ter saído: `ambiguo`, nunca reenviar sem conferir.
  */
 export async function enviarVozUltramsg(numero: string, url: string, cred: { instancia: string; token: string }, entradaAberta = false): Promise<ResultadoEnvio> {
+  if (destinoColetivo(numero)) return { ok: false, erro: ERRO_DESTINO_COLETIVO };
   if (!numeroWhatsAppAtendido(numero, entradaAberta)) return { ok: false, erro: 'Número não autorizado nesta fase de produção.' };
   if (!cred.instancia || !cred.token) return { ok: false, erro: 'WhatsApp não configurado.' };
   if (!/^https:\/\//.test(url)) return { ok: false, erro: 'Áudio sem endereço seguro.' };
