@@ -123,11 +123,11 @@ describe('agenda: cenários pedidos', () => {
   });
 
   it('um horário livre só: oferece esse; "Sim" pede o nome; o nome reserva exatamente ele', async () => {
-    const unico = sp('2026-12-08', '10:00');
+    const unico = sp('2026-12-08', '11:00');
     const h = setup();
     mocks.ocupados.mockResolvedValue([{ start: SEG_10H.toISOString(), end: unico }, { start: new Date(Date.parse(unico) + 1800000).toISOString(), end: new Date(SEG_10H.getTime() + 200 * 86400000).toISOString() }]);
     await h.message('Gostaria de agendar uma consulta.');
-    expect(h.enviados()[0]).toBe(`${SAUDACAO_CLIENTE_NOVO}\nTemos horário amanhã (terça-feira, 08/12) às 10h.\n\n${PERGUNTA_HORARIO_UNICO_ANA}`);
+    expect(h.enviados()[0]).toBe(`${SAUDACAO_CLIENTE_NOVO}\nTemos horário amanhã (terça-feira, 08/12) às 11h.\n\n${PERGUNTA_HORARIO_UNICO_ANA}`);
     expect(h.saved.agenteAna?.horariosTeste).toEqual([unico]);
     mocks.gerar.mockResolvedValue(resultado({ intencao: 'outro', encaminhar_humano: true, mensagem: 'Certo.' }));
     await h.message('Sim');
@@ -147,9 +147,9 @@ describe('agenda: cenários pedidos', () => {
     mocks.ocupados.mockResolvedValue([{ start: SEG_10H.toISOString(), end: sp('2026-12-09', '00:00') }]);
     await h.message('Gostaria de agendar uma consulta.');
     const { texto, oferecidos } = conferirPrimeiraMensagem(h);
-    expect(texto).toContain('Temos horários quarta-feira (09/12) às 9h');
+    expect(texto).toContain('Temos horários quarta-feira (09/12) às 11h');
     expect(texto).not.toMatch(/hoje|amanhã/);
-    expect(oferecidos.every(s => s >= sp('2026-12-09', '09:00'))).toBe(true);
+    expect(oferecidos.every(s => s >= sp('2026-12-09', '11:00'))).toBe(true);
   });
 
   it('fora do expediente (sexta, 20h): oferece a segunda-feira seguinte', async () => {
@@ -157,7 +157,7 @@ describe('agenda: cenários pedidos', () => {
     const h = setup({ agora: sexta20h });
     await h.message('Oi, tudo bem?');
     const { texto } = conferirPrimeiraMensagem(h, sexta20h);
-    expect(texto).toContain('Temos horários segunda-feira (14/12) às 9h');
+    expect(texto).toContain('Temos horários segunda-feira (14/12) às 11h');
   });
 
   it('leitura só ao vivo (11/12/2026): a Anne pede a agenda sem cópia nem agenda de reserva; sem leitura, nenhum horário antigo', async () => {

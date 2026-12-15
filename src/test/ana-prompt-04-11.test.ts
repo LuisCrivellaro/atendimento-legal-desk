@@ -3,7 +3,7 @@ import { primeiraMensagemAna, nomePrimeiroContatoAna, PEDIDO_NOME_AGENDA_ANA, re
 import { escolherHorarioAna, horariosMaisProximosAna, selecionarOpcoesAna, partesAgenda } from '@/lib/atendimento/ana-scheduling';
 import { mensagemLembreteAna, respostaLembreteAna, lembreteAtivo } from '@/lib/atendimento/lembrete-consulta';
 
-const manha='2026-11-05T13:00:00.000Z'; // qui 10h SP
+const manha='2026-11-05T14:00:00.000Z'; // qui 11h SP
 const tarde='2026-11-05T17:30:00.000Z'; // qui 14h30 SP
 
 describe('prompt da Ana de 04/11/2026', () => {
@@ -12,9 +12,9 @@ describe('prompt da Ana de 04/11/2026', () => {
   });
   // 11/12/2026: os 3 horários livres mais próximos, em ordem (antes 2: manhã e tarde mais próximas).
   it('apresenta os 3 horários livres mais próximos, em ordem', () => {
-    const now=new Date('2026-11-04T09:00:00Z'); // qua 6h SP: primeiro horário às 9h (3 h de antecedência)
+    const now=new Date('2026-11-04T11:00:00Z'); // qua 8h SP: primeiro horário às 11h (3 h de antecedência)
     const slots=selecionarOpcoesAna([],now,'novo').slots;
-    expect(slots).toEqual(['2026-11-04T12:00:00.000Z','2026-11-04T12:30:00.000Z','2026-11-04T13:00:00.000Z']);
+    expect(slots).toEqual(['2026-11-04T14:00:00.000Z','2026-11-04T14:30:00.000Z','2026-11-04T16:30:00.000Z']);
   });
   it('cliente cadastrado na sexta recebe os 3 primeiros horários da tarde', () => {
     const slots=selecionarOpcoesAna([],new Date('2026-11-04T12:00:00Z'),'cadastrado').slots;
@@ -23,7 +23,7 @@ describe('prompt da Ana de 04/11/2026', () => {
   });
   // Desde 10/12/2026 a sexta conta como qualquer dia para cliente novo (pedido da Dra. Carolina); fim de semana, nunca.
   it('novo cliente recebe a sexta livre e nunca sábado ou domingo', () => {
-    const slots=selecionarOpcoesAna([],new Date('2026-11-06T09:00:00Z'),'novo').slots; // sexta 6h SP: sexta 9h, 9h30 e 10h
+    const slots=selecionarOpcoesAna([],new Date('2026-11-06T11:00:00Z'),'novo').slots; // sexta 8h SP: sexta 11h, 11h30 e 13h30
     expect(slots.map(s=>partesAgenda(s)['weekday'])).toEqual(['Fri','Fri','Fri']);
     // Sexta 9h SP: o restante da sexta, em ordem (11/12/2026; antes o restante da sexta + a segunda).
     const tarde=selecionarOpcoesAna([],new Date('2026-11-06T12:00:00Z'),'novo').slots;

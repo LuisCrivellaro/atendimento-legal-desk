@@ -15,8 +15,8 @@ describe('limites Ana',()=>{
  it('não repete pergunta de nome seguida com palavras diferentes',()=>expect(mensagemBreveAna('Entendi. Pode me dizer seu nome completo?','Qual é seu nome?')).toBe('Entendi.'));
  it('mantém uma pergunta e mensagem breve',()=>{const r=mensagemBreveAna('Qual seu nome? Qual seu CPF? '+ 'Frase longa. '.repeat(100));expect((r.match(/\?/g)??[])).toHaveLength(1);expect(r.length).toBeLessThanOrEqual(420);});
  it('agenda fictícia só sai automaticamente em teste autorizado',()=>{const r={...response,intencao:'agendamento' as const};expect(aplicarRegrasAna(r,'Automática','Quero agendar',[],{teste:true,tipoCliente:'novo',nome:'Maria',telefone:'11987654321'}).acao).toBe('enviar');expect(aplicarRegrasAna(r,'Automática','Quero agendar',[],{teste:false}).acao).toBe('rascunho');});
- it('confirma horário de teste sem declarar reserva real',()=>{const slots=['2026-10-22T12:00:00Z','2026-10-23T12:00:00Z'];const r=respostaAgendaTeste('22/10 às 9h',slots);expect(r.selected).toBe(slots[0]);expect(r.mensagem).toContain('não há reserva real');});
- it('agenda de teste respeita Brasília independentemente do servidor',()=>expect(horariosTesteAna(new Date('2026-10-23T20:00:00Z'))).toEqual(['2026-10-26T12:00:00.000Z','2026-10-26T12:30:00.000Z','2026-10-26T13:00:00.000Z']));
+ it('confirma horário de teste sem declarar reserva real',()=>{const slots=['2026-10-22T14:00:00Z','2026-10-23T14:00:00Z'];const r=respostaAgendaTeste('22/10 às 11h',slots);expect(r.selected).toBe(slots[0]);expect(r.mensagem).toContain('não há reserva real');});
+ it('agenda de teste respeita Brasília independentemente do servidor',()=>expect(horariosTesteAna(new Date('2026-10-23T20:00:00Z'))).toEqual(['2026-10-26T14:00:00.000Z','2026-10-26T14:30:00.000Z','2026-10-26T16:30:00.000Z']));
  it('pedido humano encaminha sem insistir',()=>expect(aplicarRegrasAna(response,'Automática','Quero falar com uma pessoa',[]).encaminhar_humano).toBe(true));
  it('citação e risco pessoal são urgentes',()=>{expect(aplicarRegrasAna(response,'Automática','Chegou um oficial de justiça',[]).urgente).toBe(true);expect(aplicarRegrasAna(response,'Automática','Estou em perigo',[]).urgente).toBe(true);});
  it('perigo nunca recebe 190 espontâneo, mesmo se a IA incluir',()=>{const r=aplicarRegrasAna({...response,mensagem:'Se houver perigo imediato, ligue 190. Vamos te ajudar.'},'Automática','Estou em perigo',[]);expect(r.mensagem).not.toContain('190');expect(r.urgente).toBe(true);});
@@ -30,7 +30,7 @@ describe('agenda real',()=>{
   const now=new Date('2026-10-23T04:12:00Z');
   expect(expedienteAna(now)).toBe(false);
   const raw={...response,intencao:'outro' as const,encaminhar_humano:true};
-  const result=aplicarRegrasAna(priorizarAgendamentoAna(raw,'Quero agendar uma consulta'),'Automática','Quero agendar uma consulta',[],{now,teste:true,agendaReal:true,horarios:['2026-10-26T12:00:00.000Z'],tipoCliente:'novo',nome:'Maria',telefone:'5511999600306'});
+  const result=aplicarRegrasAna(priorizarAgendamentoAna(raw,'Quero agendar uma consulta'),'Automática','Quero agendar uma consulta',[],{now,teste:true,agendaReal:true,horarios:['2026-10-26T14:00:00.000Z'],tipoCliente:'novo',nome:'Maria',telefone:'5511999600306'});
   expect(result.intencao).toBe('agendamento');
   expect(result.acao).toBe('enviar');
   expect(result.encaminhar_humano).toBe(false);
@@ -43,8 +43,8 @@ describe('agenda real',()=>{
   expect(aplicarRegrasAna(priorizarAgendamentoAna(response,texto),'Automática',texto,[],{teste:true}).encaminhar_humano).toBe(true);
  });
  it('processo não vira agendamento por continuidade',()=>expect(priorizarAgendamentoAna({...response,intencao:'processo'},'Como está meu processo?',true).intencao).toBe('processo'));
- it('pula horário ocupado no Google Calendar',()=>{const s=horariosLivresAna([{start:'2026-10-26T12:00:00Z',end:'2026-10-26T13:00:00Z'}],new Date('2026-10-23T20:00:00Z'));expect(s[0]).toBe('2026-10-26T13:00:00.000Z');expect(s).not.toContain('2026-10-26T12:00:00.000Z');});
- it('oferta real ainda não é confirmação de reserva',()=>{const r=respostaAgendaTeste('26/10 às 10h30',['2026-10-26T13:30:00.000Z'],new Date(),true);expect(r.selected).toBe('2026-10-26T13:30:00.000Z');});
+ it('pula horário ocupado no Google Calendar',()=>{const s=horariosLivresAna([{start:'2026-10-26T14:00:00Z',end:'2026-10-26T15:00:00Z'}],new Date('2026-10-23T20:00:00Z'));expect(s[0]).toBe('2026-10-26T16:30:00.000Z');for(const ocupado of ['2026-10-26T14:00:00.000Z','2026-10-26T14:30:00.000Z'])expect(s).not.toContain(ocupado);});
+ it('oferta real ainda não é confirmação de reserva',()=>{const r=respostaAgendaTeste('26/10 às 11h30',['2026-10-26T14:30:00.000Z'],new Date(),true);expect(r.selected).toBe('2026-10-26T14:30:00.000Z');});
 });
 describe('escopo só de agendamento',()=>{
  it('pedido de informações não aceita transferência inventada pelo modelo',()=>{

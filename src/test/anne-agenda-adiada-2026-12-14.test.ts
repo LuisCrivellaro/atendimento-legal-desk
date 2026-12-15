@@ -175,11 +175,11 @@ describe('tabela de cenários pedida (cliente novo)', () => {
 
   it('um horário só no primeiro dia: completa com o dia seguinte', async () => {
     const h = setup();
-    mocks.ocupados.mockResolvedValue([oc('2026-12-14', '11:00', '17:30'), oc('2026-12-14', '18:00', '23:59'), oc('2026-12-15', '00:00', '10:00'), { start: sp('2026-12-15', '10:30'), end: sp('2027-12-31', '00:00') }]);
+    mocks.ocupados.mockResolvedValue([oc('2026-12-14', '11:00', '17:30'), oc('2026-12-14', '18:00', '23:59'), oc('2026-12-15', '00:00', '11:00'), { start: sp('2026-12-15', '11:30'), end: sp('2027-12-31', '00:00') }]);
     await h.message(ORIGINAL);
     const { texto, oferecidos } = conferirOferta(h, SEG_11H29);
-    expect(oferecidos).toEqual([sp('2026-12-14', '17:30'), sp('2026-12-15', '10:00')]);
-    expect(texto).toContain('hoje (segunda-feira, 14/12) às 17h30 ou amanhã (terça-feira, 15/12) às 10h');
+    expect(oferecidos).toEqual([sp('2026-12-14', '17:30'), sp('2026-12-15', '11:00')]);
+    expect(texto).toContain('hoje (segunda-feira, 14/12) às 17h30 ou amanhã (terça-feira, 15/12) às 11h');
   });
 
   it('nenhum horário no primeiro dia: procura nos dias seguintes', async () => {
@@ -191,7 +191,7 @@ describe('tabela de cenários pedida (cliente novo)', () => {
   });
 
   it('um único horário em todo o período: oferece esse, sem inventar outro', async () => {
-    const unico = sp('2026-12-16', '10:00');
+    const unico = sp('2026-12-16', '11:00');
     const h = setup();
     mocks.ocupados.mockResolvedValue([{ start: SEG_11H29.toISOString(), end: unico }, { start: new Date(Date.parse(unico) + 1800000).toISOString(), end: sp('2027-12-31', '00:00') }]);
     await h.message(ORIGINAL);

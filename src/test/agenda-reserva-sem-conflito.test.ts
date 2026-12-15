@@ -13,7 +13,7 @@ import { outrosEventosGoogle, TEMPO_GOOGLE_MS } from '@/lib/atendimento/google-c
  * Reserva sem conflito (A06 do plano de 08/12/2026): trava única da agenda do escritório, releitura com a espera da
  * oferta e com as audiências, reserva provisória conferida e tempo-limite no Google. Dados fictícios, sem rede.
  */
-const INICIO = '2026-10-26T12:00:00.000Z'; // segunda, 9h em São Paulo
+const INICIO = '2026-10-26T14:00:00.000Z'; // segunda, 11h em São Paulo
 const INICIO_MS = Date.parse(INICIO), FIM_MS = INICIO_MS + 30 * 60000;
 const AGORA = new Date('2026-10-23T04:06:00Z');
 const CLIENTE = { nome: 'Maria Teste', telefone: '5511999600306', tipo: 'novo' as const };

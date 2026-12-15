@@ -236,7 +236,7 @@ describe('aplicação no backend (Anne, rotinas e motor operacional)', () => {
   it('revalidação antes da reserva: porta `revalidar` recusa antes do Meet e da reserva oficial', async () => {
     const { reservarAgenda } = await import('@/lib/atendimento/projuris-agenda.server');
     const criarMeet = vi.fn();
-    await expect(reservarAgenda({} as never, 'dono', 'conv', sp('2026-12-07T10:00').toISOString(), AGORA, { nome: 'Cliente Teste', telefone: '11999990001', tipo: 'novo' }, {
+    await expect(reservarAgenda({} as never, 'dono', 'conv', sp('2026-12-07T11:00').toISOString(), AGORA, { nome: 'Cliente Teste', telefone: '11999990001', tipo: 'novo' }, {
       cliente: {} as never, criarMeet, revalidar: async () => { throw new Error(ERRO_HORARIO_BLOQUEADO); },
     })).rejects.toThrow(ERRO_HORARIO_BLOQUEADO);
     expect(criarMeet).not.toHaveBeenCalled();

@@ -104,7 +104,7 @@ describe('janela ampliada da oferta', () => {
     expect(r.slots.every(s => s >= sp('2027-01-11', '00:00'))).toBe(true);
   });
   it('um horário só em 15 dias úteis amplia a janela até achar o segundo (e oferece os 3 mais próximos dela)', () => {
-    const livre = sp('2026-12-09', '10:00');
+    const livre = sp('2026-12-09', '11:00');
     const busy = [
       { start: agora.toISOString(), end: livre },
       { start: new Date(Date.parse(livre) + 1800000).toISOString(), end: sp('2027-01-11', '00:00') },

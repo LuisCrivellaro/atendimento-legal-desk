@@ -33,11 +33,12 @@ vi.mock('@/lib/atendimento/projuris-agenda.server', () => ({
 }));
 vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: mocks.enviar }));
 
-// Domingo, 06/12/2026, 20h em São Paulo: a saudação ofereceu segunda (07/12) às 9h ou às 17h.
+// Domingo, 06/12/2026, 20h em São Paulo: a saudação ofereceu segunda (07/12) às 11h ou às 17h. No caso real era às 9h,
+// horário que deixou de existir para cliente novo em 15/12/2026.
 const AGORA = new Date('2026-12-06T23:00:00.000Z');
-const SEG_9 = '2026-12-07T12:00:00.000Z';
+const SEG_11 = '2026-12-07T14:00:00.000Z';
 const SEG_17 = '2026-12-07T20:00:00.000Z';
-const OFERTA = [SEG_9, SEG_17];
+const OFERTA = [SEG_11, SEG_17];
 const TEL = '5511999600306';
 const SAUDACAO = primeiraMensagemAna(OFERTA, AGORA);
 const NOVO_LEAD = { identidade: { tipo: 'nao_encontrado' }, rel: { situacao: 'novo_lead', consultaInicial: true, quantidadeProcessos: 0 }, nome: '' };
@@ -121,7 +122,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-const PERGUNTA_ESCOLHA = 'Perfeito! 😊 Qual horário fica melhor para você: às 9h ou às 17h?';
+const PERGUNTA_ESCOLHA = 'Perfeito! 😊 Qual horário fica melhor para você: às 11h ou às 17h?';
 
 // ---------- Tabela pedida (seção 8) e variações ----------
 describe('leitura das mensagens do cliente', () => {
@@ -242,7 +243,7 @@ describe('leitura das mensagens do cliente', () => {
 
 // ---------- Conversa completa (banco em memória, modelo e agenda simulados) ----------
 describe('erro real de 07/12/2026: "Siim está ótimo" depois da saudação', () => {
-  it('não vira nome, nada é gravado e a Anne pergunta o horário: "Perfeito! 😊 Qual horário fica melhor para você: às 9h ou às 17h?"', async () => {
+  it('não vira nome, nada é gravado e a Anne pergunta o horário: "Perfeito! 😊 Qual horário fica melhor para você: às 11h ou às 17h?"', async () => {
     const h = criarBanco(conversaInicial());
     // Pior caso: o modelo também lê a frase como nome e a usa no texto.
     mocks.gerar.mockResolvedValueOnce(resultado('Obrigada, Siim está ótimo! Qual horário prefere?', 'agendamento', 'Siim está ótimo'));
@@ -259,12 +260,12 @@ describe('erro real de 07/12/2026: "Siim está ótimo" depois da saudação', ()
     await h.turno(['Siim', 'está ótimo']);
     expect(h.ultimaAnne()).toBe(PERGUNTA_ESCOLHA);
     expect(h.c.agenteAna?.dados?.nome).toBe('');
-    await h.turno(['Às 9h']);
-    expect(h.c.agenteAna?.horarioPendente).toBe(SEG_9);
+    await h.turno(['Às 11h']);
+    expect(h.c.agenteAna?.horarioPendente).toBe(SEG_11);
     expect(h.ultimaAnne()).toBe(PEDIDO_NOME_AGENDA_ANA);
     await h.turno(['Mariana', 'Silva']);
     expect(mocks.reservar).toHaveBeenCalledTimes(1);
-    expect(mocks.reservar.mock.calls[0]?.[1]).toBe(SEG_9);
+    expect(mocks.reservar.mock.calls[0]?.[1]).toBe(SEG_11);
     expect(mocks.reservar.mock.calls[0]?.[3]).toMatchObject({ nome: 'Mariana Silva' });
     expect(h.c.agenteAna?.dados?.nome).toBe('Mariana Silva');
     expect(h.c.nomeInformado?.nome).toBe('Mariana Silva');
@@ -272,7 +273,7 @@ describe('erro real de 07/12/2026: "Siim está ótimo" depois da saudação', ()
 
   it('"Maria" depois do pedido do nome identifica Maria e conclui a reserva; "Sim" não é gravado como nome', async () => {
     const h = criarBanco(conversaInicial());
-    await h.turno(['Às 9h']);
+    await h.turno(['Às 11h']);
     expect(h.ultimaAnne()).toBe(PEDIDO_NOME_AGENDA_ANA);
     await h.turno(['Sim']);
     expect(h.c.agenteAna?.dados?.nome).toBe('');
@@ -324,7 +325,7 @@ describe('erro real de 07/12/2026: "Siim está ótimo" depois da saudação', ()
 
   it('nome errado gravado antes da correção: não é usado, sai com registro e a Anne pede o nome na hora da reserva', async () => {
     const h = criarBanco(conversaInicial({ nomeInformado: { nome: 'Siim está ótimo', em: '2026-12-06T22:59:00.000Z', mensagem: 'antiga' } }, { dados: { nome: 'Siim está ótimo', cpf: '', assunto: '', email: '' } }));
-    await h.turno(['Às 9h']);
+    await h.turno(['Às 11h']);
     expect(h.ultimaAnne()).toBe(PEDIDO_NOME_AGENDA_ANA);
     expect(h.c.agenteAna?.dados?.nome).toBe('');
     expect(h.c.nomeInformado).toBeUndefined();

@@ -18,7 +18,7 @@ function setup(canal:'telegram'|'ultramsg',marcada=true){
  vi.clearAllMocks();vi.useFakeTimers();vi.setSystemTime(new Date('2026-10-27T08:00:00Z'));
  const fixture=conversas[0];if(!fixture)throw new Error('Fixture missing');
  const telefone='5511999600306',contato=canal==='telegram'?'839854097':telefone;
- const reserva={id:'evento-cliente',inicio:'2026-10-28T12:00:00.000Z',fim:'2026-10-28T12:30:00.000Z'};
+ const reserva={id:'evento-cliente',inicio:'2026-10-28T14:00:00.000Z',fim:'2026-10-28T14:30:00.000Z'};
  let saved:Conversa={...fixture,modoIA:'Automática',tipoClienteAgenda:'novo',consultaAgendada:marcada?reserva.inicio:undefined,mensagens:[],timeline:[],agenteAna:{apresentado:true,agendaReal:true,horariosTeste:[],dados:{nome:'Maria Silva',email:'',cpf:'',assunto:''},reservaCalendar:marcada?reserva:undefined}};
  const audit=vi.fn().mockResolvedValue({error:null});
  const db={from(table:string){let patch:{dados:Conversa}|undefined;let updating=false;
@@ -56,11 +56,11 @@ describe.each(['telegram','ultramsg'] as const)('consentimento de agenda pelo %s
  });
  it('horários fictícios salvos antes da correção não contam como já oferecidos',async()=>{
   const h=setup('telegram',false);
-  h.patch(c=>({...c,agenteAna:{...c.agenteAna,horariosTeste:['2026-10-28T12:00:00.000Z','2026-10-28T12:30:00.000Z','2026-10-28T13:00:00.000Z'],agendaReal:false}}));
+  h.patch(c=>({...c,agenteAna:{...c.agenteAna,horariosTeste:['2026-10-28T14:00:00.000Z','2026-10-28T14:30:00.000Z','2026-10-28T16:30:00.000Z'],agendaReal:false}}));
   await h.message('quero agendar');
   const texto=String(mocks.enviar.mock.calls.at(-1)?.[0]?.texto??'');
   expect(texto.startsWith('Tenho estes horários livres na agenda:')).toBe(true);
-  expect(h.saved.agenteAna?.horariosTeste?.[0]).toBe('2026-10-27T12:00:00.000Z');
+  expect(h.saved.agenteAna?.horariosTeste?.[0]).toBe('2026-10-27T14:00:00.000Z');
  });
 });
 
@@ -98,7 +98,7 @@ describe('Primeiro contato completo',()=>{
  });
  it('ProJuris fora do ar com cliente já atendido: nenhum horário antigo sai como livre; um aviso só',async()=>{
   const h=setup('ultramsg',false);
-  h.patch(c=>({...c,agenteAna:{...c.agenteAna,agendaReal:true,horariosTeste:['2026-10-28T12:00:00.000Z','2026-10-28T19:00:00.000Z']}}));
+  h.patch(c=>({...c,agenteAna:{...c.agenteAna,agendaReal:true,horariosTeste:['2026-10-28T14:00:00.000Z','2026-10-28T19:00:00.000Z']}}));
   mocks.ocupados.mockResolvedValue(null);
   await h.message('quais horários vocês têm?');await h.esgotarAgenda();
   const texto=(mocks.enviar.mock.calls[0]?.[0] as {texto:string}).texto;
@@ -109,10 +109,10 @@ describe('Primeiro contato completo',()=>{
  });
  it('resposta do modelo com horário que a agenda não conferiu fica retida, com aviso à equipe',async()=>{
   const h=setup('ultramsg',false);
-  mocks.gerar.mockResolvedValue({acao:'enviar',mensagem:'Temos vaga na quinta às 10h, combinado?',intencao:'duvida_geral',encaminhar_humano:false,motivo_aprovacao:'',urgente:false,dados_coletados:{nome:'',cpf:'',email:'',assunto:''},proximo_passo:''});
+  mocks.gerar.mockResolvedValue({acao:'enviar',mensagem:'Temos vaga na quinta às 11h, combinado?',intencao:'duvida_geral',encaminhar_humano:false,motivo_aprovacao:'',urgente:false,dados_coletados:{nome:'',cpf:'',email:'',assunto:''},proximo_passo:''});
   await h.message('vocês atendem trabalhista?');
   expect(mocks.enviar).not.toHaveBeenCalled();
-  expect(h.saved.iaRetida).toBe('Temos vaga na quinta às 10h, combinado?');
+  expect(h.saved.iaRetida).toBe('Temos vaga na quinta às 11h, combinado?');
   expect(h.saved.avisosEquipe?.some(a=>a.id.startsWith('horario-nao-verificado:')&&a.prioridade)).toBe(true);
  });
  it('horário ocupado busca novas opções sem confirmar nem repetir reserva',async()=>{
@@ -161,9 +161,9 @@ describe('retomada de identificados',()=>{
 describe('Paulo — continuidade no servidor real com portas controladas',()=>{
  it('nome não reoferta e cobrança persiste tarefa antes do envio; equipe pausa Anne',async()=>{
   const h=setup('ultramsg',false);
-  h.patch(c=>({...c,agenteAna:{apresentado:true,agendaReal:true,horariosTeste:['2026-10-28T12:00:00Z'],dados:{nome:'',cpf:'',email:'',assunto:''}},mensagens:[{id:'assunto',de:'cliente',canal:'ultramsg',texto:'Aguardo conferência dos documentos que enviei',hora:''},{id:'promessa',de:'escritorio',canal:'ultramsg',texto:'Vou verificar com a doutora e dar um retorno',hora:''},...Array.from({length:30},(_,i)=>({id:`old${i}`,de:'cliente' as const,canal:'ultramsg',texto:'ok',hora:''})),{id:'boas',de:'escritorio',canal:'ultramsg',texto:'Olá, Seja bem vindo. Horários apresentados.',hora:''}]}));
+  h.patch(c=>({...c,agenteAna:{apresentado:true,agendaReal:true,horariosTeste:['2026-10-28T14:00:00Z'],dados:{nome:'',cpf:'',email:'',assunto:''}},mensagens:[{id:'assunto',de:'cliente',canal:'ultramsg',texto:'Aguardo conferência dos documentos que enviei',hora:''},{id:'promessa',de:'escritorio',canal:'ultramsg',texto:'Vou verificar com a doutora e dar um retorno',hora:''},...Array.from({length:30},(_,i)=>({id:`old${i}`,de:'cliente' as const,canal:'ultramsg',texto:'ok',hora:''})),{id:'boas',de:'escritorio',canal:'ultramsg',texto:'Olá, Seja bem vindo. Horários apresentados.',hora:''}]}));
   await h.message('Bom dia. É o Paulo.');
-  expect(h.saved.agenteAna?.dados?.nome).toBe('Paulo');expect(mocks.ocupados).not.toHaveBeenCalled();expect(h.saved.agenteAna?.horariosTeste).toEqual(['2026-10-28T12:00:00Z']);
+  expect(h.saved.agenteAna?.dados?.nome).toBe('Paulo');expect(mocks.ocupados).not.toHaveBeenCalled();expect(h.saved.agenteAna?.horariosTeste).toEqual(['2026-10-28T14:00:00Z']);
   expect(mocks.gerar.mock.calls[0]?.[1].historico.some((m:{id:string})=>m.id==='promessa')).toBe(true);
   mocks.enviar.mockImplementationOnce(async()=>{expect(h.saved.tarefasRetorno).toHaveLength(1);return {simulado:false,idExterno:'retorno-enviado'};});
   await h.message('Você ficou de me dar um retorno.');

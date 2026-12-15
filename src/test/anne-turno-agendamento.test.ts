@@ -12,6 +12,8 @@
 // 3. Ao receber o nome, a recuperação olhava uma única mensagem anterior ("Hoje") e o texto fixo pedia o horário
 //    de novo. Além disso, qualquer mensagem no meio (uma dúvida) apagava a escolha gravada no salvamento.
 //
+// Nas fixtures a opção de terça é às 11h: 9h deixou de existir para cliente novo em 15/12/2026.
+//
 // Tudo aqui roda com banco em memória (gravação condicional como no Supabase), modelo, agenda e WhatsApp simulados.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -41,12 +43,12 @@ vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: moc
 // Segunda-feira, 30/11/2026, 11:50 em São Paulo (dia do erro).
 const AGORA = new Date('2026-11-30T14:50:00.000Z');
 const HOJE_14 = '2026-11-30T17:00:00.000Z';
-const TER_9 = '2026-12-01T12:00:00.000Z';
+const TER_11 = '2026-12-01T14:00:00.000Z';
 const TER_1730 = '2026-12-01T20:30:00.000Z';
-const OFERTA = [HOJE_14, TER_9, TER_1730];
+const OFERTA = [HOJE_14, TER_11, TER_1730];
 const TEL = '5511999600306';
 const NOME = 'Hedléia Moraes Olentino';
-const SAUDACAO = 'Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários hoje (segunda-feira, 30/11) às 14h, ou terça-feira (01/12) às 9h ou às 17h30\n\nO que fica melhor para você?';
+const SAUDACAO = 'Olá!\n\nSeja bem vindo (a)😊\nEquipe CS Advocacia \nwww.carolinasantos.com.br\n\nVou te ajudar!\nNossa primeira consulta é on-line e gratuita.\nTemos horários hoje (segunda-feira, 30/11) às 14h, ou terça-feira (01/12) às 11h ou às 17h30\n\nO que fica melhor para você?';
 // Texto exato que o modelo escreveu no erro real.
 const RESPOSTA_MODELO_ERRO = 'Perfeito, então fica hoje, segunda-feira (30/11), às 14h. Para concluir a reserva, pode me informar seu nome completo?';
 const PERGUNTA_DE_NOVO = /qual (?:das|dos) (?:op[cç][oõ]es|hor[aá]rios)|tenho estes hor[aá]rios livres/i;
@@ -187,9 +189,9 @@ describe('mensagens fragmentadas', () => {
     [['Hoje', '14h'], HOJE_14],
     [['14h', 'Hoje'], HOJE_14],
     [['Hoje às 14h'], HOJE_14],
-    [['Amanhã', 'Às 9'], TER_9],
+    [['Amanhã', 'Às 11'], TER_11],
     [['Pode ser', '17h30'], TER_1730],
-    [['Terça', 'De manhã'], TER_9],
+    [['Terça', 'De manhã'], TER_11],
     [['Oi', 'Pode ser', 'hoje', '14h'], HOJE_14],
   ])('%j vira a escolha %s, gravada, e a Anne pede só o nome', async (textos, esperado) => {
     const h = criarBanco(conversaInicial());
@@ -231,9 +233,9 @@ describe('mensagens fragmentadas', () => {
     expect(h.anne().filter(t => /nome completo/i.test(t))).toHaveLength(0);
   });
 
-  it('ambiguidade real não vira escolha: "9h" + "Hoje" (não há 9h hoje)', async () => {
+  it('ambiguidade real não vira escolha: "11h" + "Hoje" (não há 11h hoje)', async () => {
     const h = criarBanco(conversaInicial());
-    await h.turno(['9h', 'Hoje']);
+    await h.turno(['11h', 'Hoje']);
     expect(h.c.agenteAna?.horarioPendente).toBeUndefined();
     expect(mocks.reservar).not.toHaveBeenCalled();
   });
@@ -276,13 +278,13 @@ describe('a escolha gravada nunca volta atrás sem motivo', () => {
   it('cliente troca o horário: a nova escolha substitui a anterior (motivo registrado) e é a reservada', async () => {
     const h = criarBanco(conversaInicial());
     await h.turno(['14h', 'Hoje']);
-    await h.turno(['Na verdade prefiro terça às 9h']);
-    expect(h.c.agenteAna?.horarioPendente).toBe(TER_9);
+    await h.turno(['Na verdade prefiro terça às 11h']);
+    expect(h.c.agenteAna?.horarioPendente).toBe(TER_11);
     expect(h.c.agenteAna?.fluxoAgendamento?.transicoes.at(-1)).toMatchObject({ motivo: 'alteracao_cliente' });
     await h.turno(['Sim']);
     await h.turno([NOME]);
-    expect(mocks.reservar.mock.calls.at(-1)?.[1]).toBe(TER_9);
-    expect(h.c.consultaAgendada).toBe(TER_9);
+    expect(mocks.reservar.mock.calls.at(-1)?.[1]).toBe(TER_11);
+    expect(h.c.consultaAgendada).toBe(TER_11);
   });
 
   it('horário escolhido ficou indisponível: novas opções reais, escolha anterior sai com motivo "indisponivel"', async () => {
@@ -318,10 +320,10 @@ describe('List Message (lista numerada) e texto digitado', () => {
     await h.turno([textoEscolhaHorario(HOJE_14)]);
     expect(h.c.agenteAna?.horarioPendente).toBe(HOJE_14);
   });
-  it('resposta digitada em vez da lista ("terça às 9h") escolhe o horário', async () => {
+  it('resposta digitada em vez da lista ("terça às 11h") escolhe o horário', async () => {
     const h = criarBanco(conversaInicial());
-    await h.turno(['terça às 9h']);
-    expect(h.c.agenteAna?.horarioPendente).toBe(TER_9);
+    await h.turno(['terça às 11h']);
+    expect(h.c.agenteAna?.horarioPendente).toBe(TER_11);
   });
 });
 
@@ -480,21 +482,21 @@ describe('turno do cliente (regras puras)', () => {
 describe('leitura de escolha, nome e estado (regras puras)', () => {
   it('"hoje"/"amanhã", dia + período, recusa e "segunda" como dia da semana', () => {
     expect(escolherHorarioAna(OFERTA, 'Hoje', AGORA)).toBe(HOJE_14);
-    expect(escolherHorarioAna(OFERTA, 'amanhã de manhã', AGORA)).toBe(TER_9);
+    expect(escolherHorarioAna(OFERTA, 'amanhã de manhã', AGORA)).toBe(TER_11);
     expect(escolherHorarioAna(OFERTA, 'terça à tarde', AGORA)).toBe(TER_1730);
     expect(escolherHorarioAna(OFERTA, 'Segunda', AGORA)).toBe(HOJE_14);
-    expect(escolherHorarioAna(OFERTA, 'a segunda opção', AGORA)).toBe(TER_9);
+    expect(escolherHorarioAna(OFERTA, 'a segunda opção', AGORA)).toBe(TER_11);
     expect(escolherHorarioAna(OFERTA, 'hoje não dá', AGORA)).toBeUndefined();
-    expect(escolherHorarioAna(OFERTA, 'hoje às 9h', AGORA)).toBeUndefined();
+    expect(escolherHorarioAna(OFERTA, 'hoje às 11h', AGORA)).toBeUndefined();
     expect(escolherHorarioAna(OFERTA, 'tem hoje mais tarde?', AGORA)).toBeUndefined();
     expect(escolherHorarioAna(OFERTA, 'outro dia de manhã', AGORA)).toBeUndefined();
   });
   it('turno: todas as partes concordam; correção explícita na última vale; complemento não vira correção', () => {
     expect(escolhaDoTurno(OFERTA, ['14h', 'Hoje'], AGORA)).toBe(HOJE_14);
-    expect(escolhaDoTurno(OFERTA, ['14h', 'não, amanhã às 9h'], AGORA)).toBe(TER_9);
+    expect(escolhaDoTurno(OFERTA, ['14h', 'não, amanhã às 11h'], AGORA)).toBe(TER_11);
     expect(escolhaDoTurno(OFERTA, ['14h', 'prefiro 17h30'], AGORA)).toBe(TER_1730);
-    expect(escolhaDoTurno(OFERTA, ['Hoje', '9h'], AGORA)).toBeUndefined();
-    expect(escolhaDoTurno(OFERTA, ['9h', 'Hoje'], AGORA)).toBeUndefined();
+    expect(escolhaDoTurno(OFERTA, ['Hoje', '11h'], AGORA)).toBeUndefined();
+    expect(escolhaDoTurno(OFERTA, ['11h', 'Hoje'], AGORA)).toBeUndefined();
     expect(escolhaDoTurno(OFERTA, ['É online?', '14h', 'Hoje'], AGORA)).toBe(HOJE_14);
     expect(pedidoEspecificoDoTurno(['Amanhã', '15h'], AGORA)?.iso).toBe('2026-12-01T18:00:00.000Z');
   });
@@ -519,7 +521,7 @@ describe('leitura de escolha, nome e estado (regras puras)', () => {
     const escolhida = registrarFluxoAgendamento({ ...c, agenteAna: { ...c.agenteAna, horarioPendente: HOJE_14, horarioPendenteDesde: AGORA.toISOString() } }, 'escolha', AGORA);
     expect(escolhida.agenteAna?.fluxoAgendamento).toMatchObject({ etapa: 'horario_escolhido', horarioEscolhido: HOJE_14, pendentes: ['nome'], escolhidoEm: AGORA.toISOString() });
     // Depois do horário, a escolha expira sozinha; as outras opções ainda futuras voltam a valer.
-    expect(estadoAgendamento(escolhida, new Date('2026-11-30T17:01:00Z'))).toMatchObject({ etapa: 'horarios_apresentados', horariosOferecidos: [TER_9, TER_1730] });
+    expect(estadoAgendamento(escolhida, new Date('2026-11-30T17:01:00Z'))).toMatchObject({ etapa: 'horarios_apresentados', horariosOferecidos: [TER_11, TER_1730] });
     expect(estadoAgendamento(escolhida, new Date('2026-12-02T12:00:00Z')).etapa).toBe('sem_pedido');
     expect(retrocessoIndevido('horario_escolhido', 'horarios_apresentados', 'nome')).toBe(true);
     expect(retrocessoIndevido('horario_escolhido', 'horarios_apresentados', 'indisponivel')).toBe(false);

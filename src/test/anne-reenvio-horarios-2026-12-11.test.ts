@@ -43,11 +43,12 @@ const oc = (dia: string, de: string, ate: string): Ocupado => ({ start: sp(dia, 
 // Quinta-feira, 10/12/2026: às 10h e às 15h em São Paulo.
 const QUI_10H = new Date('2026-12-10T13:00:00Z');
 const QUI_15H = new Date('2026-12-10T18:00:00Z');
-// Exemplo do pedido: livres mais próximos sexta (11/12) às 17h30 e segunda (14/12) às 10h30 e às 17h.
-const AGENDA_EXEMPLO = [oc('2026-12-11', '09:00', '17:30'), oc('2026-12-14', '09:00', '10:30'), oc('2026-12-14', '11:00', '17:00')];
-const EXEMPLO = [sp('2026-12-11', '17:30'), sp('2026-12-14', '10:30'), sp('2026-12-14', '17:00')];
-const LINHA_EXEMPLO = 'Temos horários amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 10h30 ou às 17h';
-// Na quinta às 10h, agenda vazia: hoje às 13h30, 14h e 14h30 (almoço das 12h30 às 13h30).
+// Exemplo do pedido: livres mais próximos sexta (11/12) às 17h30 e segunda (14/12) às 11h30 e às 17h. No pedido era às
+// 10h30, horário que deixou de existir para cliente novo em 15/12/2026.
+const AGENDA_EXEMPLO = [oc('2026-12-11', '09:00', '17:30'), oc('2026-12-14', '09:00', '11:30'), oc('2026-12-14', '12:00', '17:00')];
+const EXEMPLO = [sp('2026-12-11', '17:30'), sp('2026-12-14', '11:30'), sp('2026-12-14', '17:00')];
+const LINHA_EXEMPLO = 'Temos horários amanhã (sexta-feira, 11/12) às 17h30 ou segunda-feira (14/12) às 11h30 ou às 17h';
+// Na quinta às 10h, agenda vazia: hoje às 13h30, 14h e 14h30 (nada começa entre 12h00 e 13h30).
 const HOJE_3 = [sp('2026-12-10', '13:30'), sp('2026-12-10', '14:00'), sp('2026-12-10', '14:30')];
 
 const LEAD = { identidade: { tipo: 'nao_encontrado' }, rel: { situacao: 'novo_lead', consultaInicial: true, quantidadeProcessos: 0 }, nome: '' };
@@ -89,7 +90,7 @@ async function saudado() {
 const PROMESSAS = /vou (?:enviar|reenviar|mandar|verificar|consultar|ver)|j[aá] (?:envio|mando)|anteriores|j[aá] apresentad|enviados|n[aã]o temos hor/i;
 
 describe('ordem: os horários reais mais próximos (exemplo do pedido de 11/12/2026)', () => {
-  it('quinta às 15h: sexta às 17h30 e segunda às 10h30 e às 17h, nessa ordem', () => {
+  it('quinta às 15h: sexta às 17h30 e segunda às 11h30 e às 17h, nessa ordem', () => {
     expect(selecionarOpcoesAmpliadasAna(AGENDA_EXEMPLO, QUI_15H, 'novo').slots).toEqual(EXEMPLO);
     expect(ofertaHorariosAna(EXEMPLO, QUI_15H)).toBe(`${LINHA_EXEMPLO}.\n\nO que fica melhor para você?`);
     expect(respostaPedidoHorariosAna(EXEMPLO, QUI_15H)).toBe(`Claro! 😊 ${LINHA_EXEMPLO}.\n\nO que fica melhor para você?`);
@@ -107,26 +108,26 @@ describe('ordem: os horários reais mais próximos (exemplo do pedido de 11/12/2
     expect(QUANTIDADE_OPCOES_ANA).toBe(3);
     expect(selecionarOpcoesAna([], QUI_10H, 'novo').slots).toEqual(HOJE_3);
     // Antes: um horário de hoje e um de amanhã, deixando 14h e 14h30 de hoje de fora.
-    expect(selecionarOpcoesAna([], new Date(sp('2026-12-10', '08:00')), 'novo').slots).toEqual([sp('2026-12-10', '11:00'), sp('2026-12-10', '11:30'), sp('2026-12-10', '12:00')]);
+    expect(selecionarOpcoesAna([], new Date(sp('2026-12-10', '08:00')), 'novo').slots).toEqual([sp('2026-12-10', '11:00'), sp('2026-12-10', '11:30'), sp('2026-12-10', '13:30')]);
   });
   it('nenhum dia com horário livre é pulado: o único livre de hoje vem antes dos de amanhã', () => {
     const busy = [oc('2026-12-10', '09:00', '17:00')];
-    expect(selecionarOpcoesAna(busy, QUI_10H, 'novo').slots).toEqual([sp('2026-12-10', '17:00'), sp('2026-12-10', '17:30'), sp('2026-12-11', '09:00')]);
+    expect(selecionarOpcoesAna(busy, QUI_10H, 'novo').slots).toEqual([sp('2026-12-10', '17:00'), sp('2026-12-10', '17:30'), sp('2026-12-11', '11:00')]);
   });
   it('horariosMaisProximosAna: tira repetidos e datas inválidas e ordena', () => {
-    expect(horariosMaisProximosAna([EXEMPLO[2]!, 'x', EXEMPLO[0]!, EXEMPLO[0]!, EXEMPLO[1]!, sp('2026-12-15', '09:00')])).toEqual(EXEMPLO);
+    expect(horariosMaisProximosAna([EXEMPLO[2]!, 'x', EXEMPLO[0]!, EXEMPLO[0]!, EXEMPLO[1]!, sp('2026-12-15', '11:00')])).toEqual(EXEMPLO);
   });
   it('antecedência mínima de 3 horas', () => {
     expect(ANTECEDENCIA_MINIMA_MS).toBe(3 * 3600000);
     // 14h30: o último horário de hoje (17h30) ainda cabe; 14h31, não.
     expect(selecionarOpcoesAna([], new Date(sp('2026-12-10', '14:30')), 'novo').slots[0]).toBe(sp('2026-12-10', '17:30'));
-    expect(selecionarOpcoesAna([], new Date('2026-12-10T17:31:00Z'), 'novo').slots[0]).toBe(sp('2026-12-11', '09:00'));
+    expect(selecionarOpcoesAna([], new Date('2026-12-10T17:31:00Z'), 'novo').slots[0]).toBe(sp('2026-12-11', '11:00'));
   });
-  it('fuso de Brasília: às 22h30 de quinta (já sexta em UTC), sexta 9h é "amanhã"', () => {
+  it('fuso de Brasília: às 22h30 de quinta (já sexta em UTC), sexta 11h é "amanhã"', () => {
     const noite = new Date('2026-12-11T01:30:00Z');
     const slots = selecionarOpcoesAna([], noite, 'novo').slots;
-    expect(slots[0]).toBe(sp('2026-12-11', '09:00'));
-    expect(linhaDoisHorariosAna(slots, noite)).toBe('Temos horários amanhã (sexta-feira, 11/12) às 9h, às 9h30 ou às 10h');
+    expect(slots[0]).toBe(sp('2026-12-11', '11:00'));
+    expect(linhaDoisHorariosAna(slots, noite)).toBe('Temos horários amanhã (sexta-feira, 11/12) às 11h, às 11h30 ou às 13h30');
   });
   it('limite de busca: amplia até 45 dias úteis; sem horário nenhum, lista vazia (nunca inventa)', () => {
     const quase = [{ start: QUI_10H.toISOString(), end: sp('2027-01-18', '17:00') }];
@@ -203,7 +204,7 @@ describe('reenvio e pedido imediato de ponta a ponta: a agenda é relida e os ho
 });
 
 describe('preferência que aponta mais de uma opção oferecida', () => {
-  const OFERTA = [sp('2026-12-10', '17:30'), sp('2026-12-11', '09:30'), sp('2026-12-11', '10:00')];
+  const OFERTA = [sp('2026-12-10', '17:30'), sp('2026-12-11', '11:00'), sp('2026-12-11', '11:30')];
   it('candidatos e escolha: uma opção é escolha; duas ou mais, pergunta entre elas', () => {
     expect(candidatosEscolhaAna(OFERTA, 'Sexta de manhã', QUI_10H)).toEqual(OFERTA.slice(1));
     expect(escolherHorarioAna(OFERTA, 'Sexta de manhã', QUI_10H)).toBeUndefined();
@@ -214,16 +215,16 @@ describe('preferência que aponta mais de uma opção oferecida', () => {
     // Outra palavra, pergunta, recusa ou pedido de outras opções não é preferência entre as oferecidas.
     for (const t of ['sexta eu trabalho', 'Sexta de manhã?', 'sexta não posso', 'tem outro horário na sexta?', 'mais tarde']) expect(opcoesDaPreferenciaAna(OFERTA, t, QUI_10H)).toEqual([]);
   });
-  it('de ponta a ponta: "Sexta" + "De manhã" pergunta só entre sexta às 9h30 e às 10h, sem reler a agenda', async () => {
+  it('de ponta a ponta: "Sexta" + "De manhã" pergunta só entre sexta às 11h e às 11h30, sem reler a agenda', async () => {
     const h = setup({ agora: new Date(sp('2026-12-10', '14:00')) });
-    mocks.ocupados.mockResolvedValue([oc('2026-12-10', '17:00', '17:30'), oc('2026-12-11', '09:00', '09:30')]);
+    mocks.ocupados.mockResolvedValue([oc('2026-12-10', '17:00', '17:30'), oc('2026-12-11', '09:00', '11:00')]);
     await h.message('Olá Dra. Carolina, gostaria de agendar uma consulta gratuita.');
     expect(h.saved.agenteAna?.horariosTeste).toEqual(OFERTA);
     mocks.gerar.mockResolvedValue(resultado({ intencao: 'agendamento', mensagem: 'Vou verificar outros horários de sexta de manhã.' }));
     await h.message('Sexta de manhã');
     expect(mocks.ocupados).toHaveBeenCalledTimes(1);
     expect(h.enviados()[1]).toBe(`Perfeito! 😊 ${perguntaOpcoesAbertasAna(OFERTA.slice(1), new Date(sp('2026-12-10', '14:00')))}`);
-    expect(h.enviados()[1]).toBe('Perfeito! 😊 Qual horário fica melhor para você: amanhã (sexta-feira, 11/12) às 9h30 ou às 10h?');
+    expect(h.enviados()[1]).toBe('Perfeito! 😊 Qual horário fica melhor para você: amanhã (sexta-feira, 11/12) às 11h ou às 11h30?');
     expect(h.saved.agenteAna?.horariosTeste).toEqual(OFERTA);
   });
 });
@@ -312,7 +313,7 @@ describe('lembrete do dia: "NÃO" cancela e nunca promete horários sem enviá-l
 
 describe('secretaria (reagendamento): reenvio consulta a agenda de novo', () => {
   const consulta = { inicio: sp('2026-12-10', '16:00'), eventoId: 'ev1' };
-  const livres = [sp('2026-12-11', '09:00'), sp('2026-12-11', '09:30'), sp('2026-12-11', '10:00')];
+  const livres = [sp('2026-12-11', '11:00'), sp('2026-12-11', '11:30'), sp('2026-12-11', '13:30')];
   it.each(['Não apareceu a hora.', 'Pode mandar novamente?', 'Quais são os horários?'])('%s', texto => {
     const inicio = iniciarReagendamento(consulta);
     const oferta = passoReagendamento(inicio.estado, { tipo: 'agenda', livres });

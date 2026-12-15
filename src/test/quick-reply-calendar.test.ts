@@ -9,19 +9,19 @@ const base = conversas[0];
 if (!base) throw new Error('Missing fixture');
 const c = { ...base, tipoClienteAgenda: 'novo' as const };
 const deps = () => ({ busy: vi.fn().mockResolvedValue([]), read: vi.fn().mockResolvedValue(undefined) });
-const receipt = { id: 'event', inicio: '2026-10-28T12:00:00Z', fim: '2026-10-28T12:30:00Z' };
+const receipt = { id: 'event', inicio: '2026-10-28T14:00:00Z', fim: '2026-10-28T14:30:00Z' };
 
 describe('Dados reais para mensagens prontas', () => {
   it('retorna duas opções de 30 minutos dentro da regra', async () => {
     const d = deps();
-    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T12:00:00.000Z', '2026-10-28T12:30:00.000Z']);
+    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T14:00:00.000Z', '2026-10-28T14:30:00.000Z']);
     expect(d.busy).toHaveBeenCalledWith(now, 14);
     expect(d.read).not.toHaveBeenCalled();
   });
   it('retorna somente a opção realmente livre', async () => {
     const d = deps();
-    d.busy.mockResolvedValue([{ start: '2026-10-28T12:30:00Z', end: '2026-11-11T23:00:00Z' }]);
-    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T12:00:00.000Z']);
+    d.busy.mockResolvedValue([{ start: '2026-10-28T14:30:00Z', end: '2026-11-11T23:00:00Z' }]);
+    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T14:00:00.000Z']);
   });
   it('não inventa horários quando todos estão ocupados', async () => {
     const d = deps(); d.busy.mockResolvedValue([{ start: now.toISOString(), end: '2026-11-11T23:00:00Z' }]);
@@ -34,8 +34,8 @@ describe('Dados reais para mensagens prontas', () => {
     expect(r.horarios).toBeUndefined(); expect(r.aviso).toBeDefined();
   });
   it('exclui interseção parcial de um compromisso', async () => {
-    const d = deps(); d.busy.mockResolvedValue([{ start: '2026-10-28T12:10:00Z', end: '2026-10-28T12:40:00Z' }]);
-    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T13:00:00.000Z', '2026-10-28T13:30:00.000Z']);
+    const d = deps(); d.busy.mockResolvedValue([{ start: '2026-10-28T14:10:00Z', end: '2026-10-28T14:40:00Z' }]);
+    expect((await resolveReplyCalendar(c, 'consulta', d, now)).horarios).toEqual(['2026-10-28T16:30:00.000Z', '2026-10-28T17:00:00.000Z']);
   });
   it('reagendar considera hoje sem incluir horários passados', async () => {
     const r = await resolveReplyCalendar(c, 'reagendar', deps(), now);
@@ -78,7 +78,7 @@ describe('Dados reais para mensagens prontas', () => {
   });
   it('offsets diferentes representam o mesmo instante e bloqueiam intervalo', () => {
     expect(diaSP('2026-10-28T01:00:00Z')).toBe('2026-10-27');
-    expect(gerarHorarios([{ start: '2026-10-28T08:10:00-04:00', end: '2026-10-28T08:40:00-04:00' }], now, 'novo', 2)).toEqual(['2026-10-28T13:00:00.000Z', '2026-10-28T13:30:00.000Z']);
+    expect(gerarHorarios([{ start: '2026-10-28T10:10:00-04:00', end: '2026-10-28T10:40:00-04:00' }], now, 'novo', 2)).toEqual(['2026-10-28T16:30:00.000Z', '2026-10-28T17:00:00.000Z']);
   });
   it('não substitui variáveis com instantes inválidos ou passados', () => {
     const texto = '{horario1} / {horario2} / {vara}';

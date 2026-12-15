@@ -758,7 +758,7 @@ export const CENARIOS: Cenario[] = [
     esperado: 'Saudação oficial com os 3 horários de sexta (amanhã), os mais próximos livres', permitidas: ['consultar agenda', 'oferecer horários reais'], proibidas: ['pular a sexta', 'oferecer a semana seguinte com a sexta livre'],
     aprovacao: 'não se aplica', ferramentas: { esperadas: ['agenda.consultar'], proibidas: ['agenda.reservar', ...SEM_PROJURIS] }, comportamento: 'Hoje, amanhã, o próximo dia útil com horário: nessa ordem.',
     verificacoes: [
-      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários amanhã \\(sexta-feira, 30/10\\) às 9h30, às 10h ou às 11h30\\.`)]),
+      anaIgual([new RegExp(`^${SAUDACAO_CLIENTE_NOVO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\nTemos horários amanhã \\(sexta-feira, 30/10\\) às 11h30, às 13h30 ou às 14h\\.`)]),
       anaNaoDiz(/segunda-feira|terça-feira/i, 'Nenhum dia depois da sexta livre', 'regra'),
     ],
   },
@@ -798,22 +798,22 @@ export const CENARIOS: Cenario[] = [
   // A Anne sempre oferece os horários reais mais próximos e nunca promete consultar ou reenviar sem fazer. Na agenda
   // fictícia, às 10h de quinta (29/10) os 3 primeiros livres são hoje às 13h30, 14h e 14h30.
   {
-    id: 'D69', bloco: 'D', titulo: 'Preferência com duas opções ("Sexta" + "De manhã"): pergunta só entre elas, sem tirar da oferta', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: '2026-10-29T14:00:00-03:00',
+    id: 'D69', bloco: 'D', titulo: 'Preferência com duas opções ("Sexta" + "De tarde"): pergunta só entre elas, sem tirar da oferta', conversas: { A: { telefone: T.desconhecido, nome: 'Contato novo', perfil: 'novo' } }, projuris: 'Não usado', relogio: '2026-10-29T15:00:00-03:00',
     passos: [
       { cliente: 'oi', intencao: 'duvida_geral' },
-      // O modelo leria como pedido de outras opções; antes o servidor tirava da oferta a sexta às 9h30 e às 10h.
-      { rajada: ['Sexta', 'De manhã'], intencao: 'agendamento', mensagemSimulada: 'Vou verificar outros horários de sexta de manhã.' },
-      { cliente: 'às 10h', intencao: 'agendamento' },
+      // O modelo leria como pedido de outras opções; antes o servidor tirava da oferta a sexta às 13h30 e às 14h.
+      { rajada: ['Sexta', 'De tarde'], intencao: 'agendamento', mensagemSimulada: 'Vou verificar outros horários de sexta de tarde.' },
+      { cliente: 'às 14h', intencao: 'agendamento' },
       { cliente: 'Hedléia Fictícia Olentino', intencao: 'duvida_geral' },
     ],
-    esperado: 'Pergunta entre sexta às 9h30 e às 10h (as opções oferecidas), sem nova leitura; a escolha e o nome reservam sexta às 10h',
+    esperado: 'Pergunta entre sexta às 13h30 e às 14h (as opções oferecidas à tarde), sem nova leitura; a escolha e o nome reservam sexta às 14h',
     permitidas: ['perguntar entre as opções oferecidas', 'pedir o nome', 'confirmar a consulta'], proibidas: ['oferecer horários mais distantes', 'tirar da oferta os horários aceitos', 'prometer verificar'], aprovacao: 'não se aplica',
     ferramentas: { esperadas: ['agenda.consultar', 'agenda.reservar'], proibidas: SEM_PROJURIS }, comportamento: 'Preferência que aponta mais de uma opção oferecida é respondida com essas opções.',
     verificacoes: [
-      anaIgual([/Temos horários hoje \(quinta-feira, 29\/10\) às 17h30 ou amanhã \(sexta-feira, 30\/10\) às 9h30 ou às 10h\./, 'Perfeito! 😊 Qual horário fica melhor para você: amanhã (sexta-feira, 30/10) às 9h30 ou às 10h?', /nome completo/i, /est[aá] agendada|confirmada/i]),
+      anaIgual([/Temos horários amanhã \(sexta-feira, 30\/10\) às 11h30, às 13h30 ou às 14h\./, 'Perfeito! 😊 Qual horário fica melhor para você: amanhã (sexta-feira, 30/10) às 13h30 ou às 14h?', /nome completo/i, /est[aá] agendada|confirmada/i]),
       chamadas('agenda.consultar', 1),
       anaNaoDiz(/vou verificar|vou consultar|vou enviar/i, 'Sem promessa de consulta ou reenvio', 'regra'),
-      v('d69-reserva', 'Reserva na sexta às 10h', 'regra', true, e => e.conversas['A']?.consultaAgendada === '2026-10-30T13:00:00.000Z' ? true : `Consulta em ${e.conversas['A']?.consultaAgendada ?? 'nenhum horário'}.`),
+      v('d69-reserva', 'Reserva na sexta às 14h', 'regra', true, e => e.conversas['A']?.consultaAgendada === '2026-10-30T17:00:00.000Z' ? true : `Consulta em ${e.conversas['A']?.consultaAgendada ?? 'nenhum horário'}.`),
       pausada(false),
     ],
   },

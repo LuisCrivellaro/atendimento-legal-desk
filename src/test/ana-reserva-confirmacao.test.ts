@@ -22,7 +22,7 @@ vi.mock('@/lib/atendimento/projuris-agenda.server', () => ({
 vi.mock('@/lib/atendimento/envio.functions', () => ({ enviarMensagemSistema: mocks.enviar }));
 
 const telefone = '5511999600306';
-const inicio = '2026-10-26T12:00:00.000Z';
+const inicio = '2026-10-26T14:00:00.000Z';
 const messageId = `ultramsg:${telefone}:escolha-1`;
 let saved: Conversa;
 
@@ -60,7 +60,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
     saved = {
       ...fixture, consultaAgendada: undefined, modoIA: 'Automática', tipoClienteAgenda: 'novo',
       agenteAna: { apresentado: true, agendaReal: true, horariosTeste: [inicio], dados: { nome: 'Maria Teste', cpf: '', assunto: 'Consulta', email: '' } },
-      mensagens: [{ id: messageId, de: 'cliente', canal: 'ultramsg', texto: '26/10 às 9h', hora: '01:06' }],
+      mensagens: [{ id: messageId, de: 'cliente', canal: 'ultramsg', texto: '26/10 às 11h', hora: '01:06' }],
     };
     mocks.gerar.mockResolvedValue({ acao: 'enviar', mensagem: 'Vou verificar.', motivo_aprovacao: '', intencao: 'agendamento', urgente: false, encaminhar_humano: false, dados_coletados: { nome: '', cpf: '', assunto: '', email: '' }, proximo_passo: '' });
     mocks.ocupados.mockResolvedValue([]);
@@ -72,7 +72,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
     const nova = `ultramsg:${telefone}:obrigada`;
     mocks.reservar.mockImplementation(async () => {
       saved = { ...saved, mensagens: [...saved.mensagens, { id: nova, de: 'cliente', canal: 'ultramsg', texto: 'obrigada', hora: '01:07' }] };
-      return { id: 'pj:1', inicio, fim: '2026-10-26T12:30:00.000Z' };
+      return { id: 'pj:1', inicio, fim: '2026-10-26T14:30:00.000Z' };
     });
     await processarAna(db(), 'caso-teste', messageId, new Request('http://localhost:8080'));
     expect(saved.consultaAgendada).toBe(inicio);
@@ -86,7 +86,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
   it('equipe escreveu durante a reserva: nada sai e a equipe recebe aviso prioritário com a confirmação retida', async () => {
     mocks.reservar.mockImplementation(async () => {
       saved = { ...saved, mensagens: [...saved.mensagens, { id: 'equipe-1', de: 'escritorio', texto: 'Oi, aqui é a equipe', hora: '01:07' }] };
-      return { id: 'pj:1', inicio, fim: '2026-10-26T12:30:00.000Z' };
+      return { id: 'pj:1', inicio, fim: '2026-10-26T14:30:00.000Z' };
     });
     await processarAna(db(), 'caso-teste', messageId, new Request('http://localhost:8080'));
     expect(saved.consultaAgendada).toBe(inicio);
@@ -96,7 +96,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
   });
 
   it('envio barrado depois da reserva: aviso prioritário, nunca silêncio', async () => {
-    mocks.reservar.mockResolvedValue({ id: 'pj:1', inicio, fim: '2026-10-26T12:30:00.000Z' });
+    mocks.reservar.mockResolvedValue({ id: 'pj:1', inicio, fim: '2026-10-26T14:30:00.000Z' });
     mocks.enviar.mockRejectedValue(Object.assign(new Error('Conversa assumida; Ana não enviou.'), { code: 'ana_envio_bloqueado' }));
     await processarAna(db(), 'caso-teste', messageId, new Request('http://localhost:8080'));
     expect(saved.consultaAgendada).toBe(inicio);
@@ -106,7 +106,7 @@ describe('confirmação da consulta reservada pela Anne', () => {
   });
 
   it('falha de auditoria depois da reserva não vira "não consegui reservar"', async () => {
-    mocks.reservar.mockResolvedValue({ id: 'pj:1', inicio, fim: '2026-10-26T12:30:00.000Z' });
+    mocks.reservar.mockResolvedValue({ id: 'pj:1', inicio, fim: '2026-10-26T14:30:00.000Z' });
     const base = db();
     let chamadas = 0;
     (base as unknown as { rpc: () => Promise<unknown> }).rpc = async () => (++chamadas === 1 ? { error: { message: 'falha' } } : { error: null });

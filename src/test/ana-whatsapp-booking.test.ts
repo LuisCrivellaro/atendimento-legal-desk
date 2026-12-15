@@ -23,11 +23,11 @@ describe('reserva WhatsApp com telefone do canal', () => {
       const fixture = conversas[0];
       if (!fixture) throw new Error('Fixture missing');
       const telefone = '5511999600306';
-      const inicio = '2026-10-26T12:00:00.000Z';
+      const inicio = '2026-10-26T14:00:00.000Z';
       const externo = canal === 'telegram' ? '839854097' : telefone;
       const messageId = `${canal}:${externo}:escolha-1`;
-      const anterior={id:'anavelho',inicio:'2026-10-27T12:00:00.000Z',fim:'2026-10-27T12:30:00.000Z'};
-      const texto=cenario==='informacoes'?'Gostaria de umas informações se for possível?':cenario==='aceiteCaptacao'?'Sim':cenario==='escolhaSemNome'?'Às 9h':cenario==='inicio'?'Olá':cenario==='nome'?'Maria Silva Souza':cenario==='nomePendente'||cenario==='nomePendenteTardio'?'Maria vitória Ferreira Pimentel':cenario==='recusa'?'Mas eu não quero agendar.':cenario==='humano'?'Poderia me passar para eu falar com alguém por favor':cenario==='especifico'?'tem segunda às 16h?':cenario==='aceite'?'sim':cenario==='tarde'?'e à tarde?':cenario==='numero'?'1':cenario==='cancelar'?'Quero cancelar minha consulta':cenario==='perguntar'?'Quero agendar uma consulta':cenario==='ofertar'?'Quero agendar uma consulta':'26/10 às 9h';
+      const anterior={id:'anavelho',inicio:'2026-10-27T14:00:00.000Z',fim:'2026-10-27T14:30:00.000Z'};
+      const texto=cenario==='informacoes'?'Gostaria de umas informações se for possível?':cenario==='aceiteCaptacao'?'Sim':cenario==='escolhaSemNome'?'Às 11h':cenario==='inicio'?'Olá':cenario==='nome'?'Maria Silva Souza':cenario==='nomePendente'||cenario==='nomePendenteTardio'?'Maria vitória Ferreira Pimentel':cenario==='recusa'?'Mas eu não quero agendar.':cenario==='humano'?'Poderia me passar para eu falar com alguém por favor':cenario==='especifico'?'tem segunda às 16h?':cenario==='aceite'?'sim':cenario==='tarde'?'e à tarde?':cenario==='numero'?'1':cenario==='cancelar'?'Quero cancelar minha consulta':cenario==='perguntar'?'Quero agendar uma consulta':cenario==='ofertar'?'Quero agendar uma consulta':'26/10 às 11h';
       let saved:Conversa = {
         ...fixture, consultaAgendada: undefined, modoIA: 'Automática', tipoClienteAgenda: 'novo',
         agenteAna: { apresentado: true, agendaReal: true, horariosTeste: [inicio], dados: { nome: 'Maria Teste', cpf: '', assunto: 'Consulta', email: '' } },
@@ -82,7 +82,7 @@ describe('reserva WhatsApp com telefone do canal', () => {
       if(cenario==='reservarComLink')mocks.reservar.mockResolvedValue({id:'evento-teste',inicio,meetUrl:'https://meet.google.com/abc-defg-hij'});
       mocks.remarcar.mockResolvedValue({id:'evento-teste',inicio});
       mocks.cancelar.mockResolvedValue(undefined);
-      mocks.ocupados.mockResolvedValue([{start:inicio,end:'2026-10-26T12:30:00.000Z'}]);
+      mocks.ocupados.mockResolvedValue([{start:inicio,end:'2026-10-26T14:30:00.000Z'}]);
       mocks.enviar.mockResolvedValue({ simulado: false, idExterno: 'envio-teste' });
       await processarAna(db as unknown as SupabaseClient<Database>, 'caso-teste', messageId, new Request('http://localhost:8080'));
       // 08/12/2026: o primeiro contato de cliente novo é resposta do servidor (atendimento inicial), sem modelo.

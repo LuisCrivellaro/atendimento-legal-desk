@@ -2,9 +2,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { escolherReservaAna, idReservaCalendar, intervaloLivre,linkMeet } from '@/lib/atendimento/calendar-booking';
 import { reservarGoogleCalendar } from '@/lib/atendimento/google-calendar.server';
 
-const inicio='2026-10-26T12:00:00.000Z', fim='2026-10-26T12:30:00.000Z';
+const inicio='2026-10-26T14:00:00.000Z', fim='2026-10-26T14:30:00.000Z';
 const now=new Date('2026-10-22T21:24:00Z');
-const input={texto:'26/10 às 9h',horarios:[inicio],real:true,teste:true,modo:'Automática',bloqueado:false,now};
+const input={texto:'26/10 às 11h',horarios:[inicio],real:true,teste:true,modo:'Automática',bloqueado:false,now};
 const cliente={nome:'Maria Teste',telefone:'11987654321',tipo:'novo' as const};
 const event={id:'ana123',start:{dateTime:inicio},end:{dateTime:fim},extendedProperties:{private:{conversa:'caso-1'}}};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
@@ -18,10 +18,10 @@ describe('reserva automática autorizada',()=>{
   it.each(['Sugerir','Desligada'])('modo %s nunca reserva',modo=>expect(escolherReservaAna({...input,modo})).toBeUndefined());
   it('contato fora do teste autorizado não reserva',()=>expect(escolherReservaAna({...input,teste:false})).toBeUndefined());
   it('bloqueio humano impede reserva',()=>expect(escolherReservaAna({...input,bloqueado:true})).toBeUndefined());
-  it('escolha ambígua não reserva',()=>expect(escolherReservaAna({...input,texto:'9h',horarios:[inicio,'2026-10-27T12:00:00Z']})).toBeUndefined());
+  it('escolha ambígua não reserva',()=>expect(escolherReservaAna({...input,texto:'11h',horarios:[inicio,'2026-10-27T14:00:00Z']})).toBeUndefined());
   it('horário passado não reserva',()=>expect(escolherReservaAna({...input,now:new Date('2026-10-27T00:00:00Z')})).toBeUndefined());
-  it('id único é estável para o mesmo instante',async()=>expect(await idReservaCalendar(inicio)).toBe(await idReservaCalendar('2026-10-26T09:00:00-03:00')));
-  it('período ocupado bloqueia reserva, limite adjacente não',()=>{expect(intervaloLivre([{start:inicio,end:fim}],inicio,fim)).toBe(false);expect(intervaloLivre([{start:fim,end:'2026-10-26T14:00:00Z'}],inicio,fim)).toBe(true);});
+  it('id único é estável para o mesmo instante',async()=>expect(await idReservaCalendar(inicio)).toBe(await idReservaCalendar('2026-10-26T11:00:00-03:00')));
+  it('período ocupado bloqueia reserva, limite adjacente não',()=>{expect(intervaloLivre([{start:inicio,end:fim}],inicio,fim)).toBe(false);expect(intervaloLivre([{start:fim,end:'2026-10-26T16:00:00Z'}],inicio,fim)).toBe(true);});
   it('cria evento de 30 minutos e retorna recibo apenas após sucesso',async()=>{
     const mock=setup().mockResolvedValueOnce(json({},404)).mockResolvedValueOnce(json({calendars:{primary:{busy:[]}}})).mockResolvedValueOnce(json(event));vi.stubGlobal('fetch',mock);
     const receipt=await reservarGoogleCalendar('caso-1',inicio,now,cliente);

@@ -1,8 +1,8 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {decidirAlteracaoConsulta,decidirCancelamentoAna,operacaoExpirada} from '@/lib/atendimento/appointment-management';
 import {cancelarGoogleCalendar,remarcarGoogleCalendar,ocupadosGoogleCalendar} from '@/lib/atendimento/google-calendar.server';
-const inicio='2026-10-26T12:00:00.000Z',fim='2026-10-26T12:30:00.000Z';
-const novaInicio='2026-10-27T12:00:00.000Z',novaFim='2026-10-27T12:30:00.000Z';
+const inicio='2026-10-26T14:00:00.000Z',fim='2026-10-26T14:30:00.000Z';
+const novaInicio='2026-10-27T14:00:00.000Z',novaFim='2026-10-27T14:30:00.000Z';
 const reserva={id:'anavelho',inicio,fim};
 const original={...reserva,start:{dateTime:inicio},end:{dateTime:fim},extendedProperties:{private:{conversa:'caso-1'}}};
 const novo={id:'ananovo',start:{dateTime:novaInicio},end:{dateTime:novaFim},extendedProperties:{private:{conversa:'caso-1'}}};
