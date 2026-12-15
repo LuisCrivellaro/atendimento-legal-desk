@@ -19,6 +19,7 @@ import { classificarMensagemComercial, contextoFiltroComercial, ROTULO_CLASSE, t
 import { pedidoAdvogadaAna } from './oferta-horarios';
 import { origemMensagem } from './secretaria/origem';
 import { instanteMensagem } from './turno-cliente';
+import { chaveMensagem } from './rastreio';
 
 export type AcaoTriagem = 'atender' | 'ignorar' | 'equipe';
 export type ClassificacaoTriagem = ClasseAutomatica | 'ambigua' | 'atendimento';
@@ -329,7 +330,7 @@ export function liberarCicloRobo(c: Conversa, agora = new Date()): Conversa {
 /** Campos do registro estruturado (sem texto, nome nem número: só o id da mensagem no provedor). */
 export function registroTriagem(conversaId: string, mensagemId: string, d: DecisaoTriagem) {
   return {
-    evento: 'anne_triagem', conversa: conversaId, mensagem: mensagemId.split(':').at(-1) ?? '', acao: d.acao, classificacao: d.classificacao,
+    evento: 'anne_triagem', conversa: conversaId, mensagem: chaveMensagem(mensagemId), acao: d.acao, classificacao: d.classificacao,
     origem: d.origem, ...(d.intencao ? { intencao: d.intencao } : {}), sinais: d.sinais.slice(0, 3), pontos: d.pontos,
     ...(d.abrirCiclo ? { ciclo: 'aberto' } : d.liberarCiclo ? { ciclo: 'liberado' } : {}),
   };

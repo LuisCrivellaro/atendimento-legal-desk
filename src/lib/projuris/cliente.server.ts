@@ -264,8 +264,13 @@ export function criarClienteProjuris(o: OpcoesClienteProjuris = {}) {
     // Sem credencial a integração não está configurada: nenhum token (nem o compartilhado) vale.
     const { clientId, clientSecret } = credenciais();
     if (!clientId || !clientSecret) throw new ErroProjuris('configuracao', 'Credenciais do ProJuris não configuradas.');
-    if (token && agora() + margemMs < token.expiraEm) return 'memoria';
     const guardado = await lerCompartilhado();
+    if (token && agora() + margemMs < token.expiraEm) {
+      // O token desta instância pode não ter chegado ao registro (15/12/2026: obtido com o banco fora do ar). Sem isto o
+      // monitor respondia "memoria" e o webhook, em outra instância, continuava sem token nenhum para usar.
+      if (porta && !(guardado && agora() + margemMs < guardado.expiraEm)) await porta.gravar(token).catch(() => undefined);
+      return 'memoria';
+    }
     if (guardado && agora() + margemMs < guardado.expiraEm) { token = guardado; return 'compartilhado'; }
     if (margemMs <= 0) { await tokenValido(); return origemUltimo; }
     const t = await novoToken();

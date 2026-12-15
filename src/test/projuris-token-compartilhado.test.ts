@@ -128,6 +128,26 @@ describe('token compartilhado entre as instâncias', () => {
 });
 
 describe('renovação pelo monitor e verificação de prontidão', () => {
+  // 15/12/2026: o banco ficou fora do ar; o token obtido nesse período nunca chegou ao registro, o monitor respondia
+  // "memoria" a cada ciclo e o webhook, em outra instância, continuou sem token (recusa às 15:01, com o banco de volta).
+  it('token só na memória desta instância: é gravado para as outras assim que o banco volta', async () => {
+    const r = relogio();
+    let guardado: TokenProjuris | null = null, bancoFora = true;
+    const p = { ler: async () => { if (bancoFora) throw new Error('banco fora'); return guardado; }, gravar: vi.fn(async (t: TokenProjuris) => { if (bancoFora) throw new Error('banco fora'); guardado = t; }) };
+    const { f, auth: nAuth } = simulado(() => token('do-monitor', 3600));
+    const c = criarClienteProjuris({ credenciais: () => CRED, fetch: f, agora: r.agora, esperar: r.esperar, tokenCompartilhado: p });
+    await expect(c.garantirToken(360_000)).resolves.toBe('novo');
+    expect(guardado).toBeNull();
+    bancoFora = false;
+    await expect(c.garantirToken(360_000)).resolves.toBe('memoria');
+    expect(guardado).toMatchObject({ valor: 'do-monitor' });
+    expect(nAuth()).toBe(1);
+    // Já gravado: não grava de novo a cada ciclo.
+    p.gravar.mockClear();
+    await c.garantirToken(360_000);
+    expect(p.gravar).not.toHaveBeenCalled();
+  });
+
   it('garantirToken com margem: renova o token que venceria antes da próxima verificação e grava', async () => {
     const r = relogio();
     const p = porta({ valor: 'quase-vencido', esquema: 'Bearer', expiraEm: r.agora() + 120_000 });

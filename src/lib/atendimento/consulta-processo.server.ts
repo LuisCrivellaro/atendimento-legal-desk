@@ -7,6 +7,7 @@ import { enviarMensagemSistema } from './envio.functions';
 import { enviarTextoRevisora } from './canais/ultramsg';
 import { pedidoHumano } from './ana-scheduling';
 import { ultimaParaAnne } from './audio-anne';
+import { registrarAviso } from './avisos-equipe';
 import { criarConsultasProjuris } from '../projuris/consultas.server';
 import { redigirNoticiaProcesso } from './processo-redacao.server';
 import { variaveisPendentes } from './biblioteca/renderizar';
@@ -113,7 +114,9 @@ export async function fluxoProcessoReal(db: Db, e: { conversa: Conversa; owner: 
       try { await notificarRevisora(notificacao); } catch { await auditarProcesso(db, 'notificacao_revisora_pendente'); }
     } else {
       await enviarAvisoProcesso(db, c.id, result.tipo === 'nao_cliente' ? mensagemNaoCliente(new Date()) : result.mensagem, e.contato);
-      if (result.tipo !== 'factual' && result.tipo !== 'perguntar_assunto' && result.tipo !== 'pedir_cpf' && result.tipo !== 'vinculo_pendente') await atualizarConversa(db, c.id, current => ({ ...current, agenteAna: { ...current.agenteAna, humano: true, proximoPasso: 'Equipe: conferir consulta processual.' } }));
+      if (result.tipo !== 'factual' && result.tipo !== 'perguntar_assunto' && result.tipo !== 'pedir_cpf' && result.tipo !== 'vinculo_pendente') await atualizarConversa(db, c.id, current => registrarAviso({ ...current, agenteAna: { ...current.agenteAna, humano: true, proximoPasso: 'Equipe: conferir consulta processual.' } },
+        // 15/12/2026: a conversa ia para a equipe sem aviso nenhum; só quem abrisse a conversa descobria o pedido.
+        { id: `consulta-processo-equipe:${e.messageId}`, tipo: 'projuris', prioridade: true, criadoEm: new Date().toISOString(), texto: 'O cliente pediu informação do processo e a Anne passou a conversa para a equipe. Consultar o ProJuris e responder o cliente.' }));
     }
     return true;
   } finally {

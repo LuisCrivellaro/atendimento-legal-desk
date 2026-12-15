@@ -4,10 +4,17 @@ import type { Conversa } from '../mock-data';
 import { podeExecutarAna } from './ana-execution';
 import { ultimaParaAnne } from './audio-anne';
 import { processarAna, atualizarConversa } from './ana.server';
+import { rastrear } from './rastreio';
+import { avisarSemResposta, PREFIXO_AVISO_SEM_RESPOSTA, situacaoSemResposta } from './sem-resposta';
+import { limitesCicloRobo } from './triagem-mensagem';
 
 /** Mensagem nunca reivindicada: espera o webhook terminar antes de assumir que ele foi cortado. */
 export const ESPERA_WEBHOOK_MS = 90000;
-/** Depois disso, mensagem nunca reivindicada fica com a equipe (não responder horas depois). */
+/**
+ * Até aqui, mensagem nunca reivindicada é sempre respondida. Depois disso vale a regra de `sem-resposta.ts`
+ * (15/12/2026): cliente novo ou marcação em andamento ainda é respondido pela Anne (até 24 h, entre 8h e 20h); os
+ * demais ficam com a equipe, com aviso prioritário. Antes, a mensagem era esquecida sem resposta e sem aviso.
+ */
 export const JANELA_SEM_CLAIM_MS = 30 * 60000;
 /** Resposta em envio sem confirmação há mais que isto: a equipe confere. */
 export const ENVIO_SEM_CONFIRMACAO_MS = 10 * 60000;
@@ -24,7 +31,13 @@ export function precisaRecuperar(c: Conversa, agora: number): boolean {
   if (c.agenteAna?.humano || c.agenteAna?.pausa || m?.de !== 'cliente' || m.canal !== 'ultramsg' || m.tipo === 'audio' || m.recebidaNaPausaAnne) return false;
   if (m.iaExecucao) return podeExecutarAna(m, agora);
   const t = Date.parse(m.dataHora ?? '');
-  return !m.iaProcessada && Number.isFinite(t) && agora - t >= ESPERA_WEBHOOK_MS && agora - t <= JANELA_SEM_CLAIM_MS;
+  if (m.iaProcessada || !Number.isFinite(t) || agora - t < ESPERA_WEBHOOK_MS) return false;
+  return agora - t <= JANELA_SEM_CLAIM_MS || respostaAtrasada(c, agora);
+}
+
+/** Mensagem nunca assumida há mais de 30 min que a Anne ainda responde (cliente novo ou marcação em andamento). */
+export function respostaAtrasada(c: Conversa, agora: number): boolean {
+  return situacaoSemResposta(c, agora).tipo === 'anne';
 }
 
 /**
@@ -45,18 +58,28 @@ export function motivoEsgotada(c: Conversa, agora: number): string | undefined {
   return undefined;
 }
 
-export async function recuperarAna(db: SupabaseClient<Database>, request: Request, agora = new Date()) {
-  // Só conversas com mensagem nas últimas 24 h. Antes: todas as conversas liberadas, com o histórico inteiro, a cada
+/** Leitura das conversas: 24 h de resposta atrasada, mais a espera até as 8h. */
+export const JANELA_RECUPERACAO_MS = 36 * 3600000;
+/** Avisos de mensagem sem resposta gravados por ciclo (o resto fica para o próximo). */
+const AVISOS_POR_CICLO = 15;
+
+export interface OpcoesRecuperacao {
+  /** Leitura do chat antes de uma resposta atrasada; false = não deu para conferir, a resposta espera. */
+  conferirNoWhatsApp?: (caso: { id: string; owner_id: string }, contato: string) => Promise<boolean>;
+}
+
+export async function recuperarAna(db: SupabaseClient<Database>, request: Request, agora = new Date(), o: OpcoesRecuperacao = {}) {
+  // Só conversas com mensagem nas últimas 36 h. Antes: todas as conversas liberadas, com o histórico inteiro, a cada
   // ciclo, e um filtro `in` com todos os ids (que passa do tamanho de URL aceito quando os contatos crescem).
-  const desde = new Date(agora.getTime() - 24 * 3600000).toISOString();
-  const rows = await db.from('casos').select('id,dados').gte('last_message_at', desde).order('last_message_at', { ascending: false }).limit(150);
+  const desde = new Date(agora.getTime() - JANELA_RECUPERACAO_MS).toISOString();
+  const rows = await db.from('casos').select('id,owner_id,dados').gte('last_message_at', desde).order('last_message_at', { ascending: false }).limit(150);
   if (rows.error) throw new Error('Conversas indisponíveis.');
   const ids = (rows.data ?? []).map(r => r.id);
   if (!ids.length) return { processados: 0, devolvidas: 0 };
-  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id').eq('canal', 'ultramsg').eq('status', 'liberado').in('conversa_id', ids);
+  const contatos = await db.from('atendimento_contatos_teste').select('conversa_id,contato_externo').eq('canal', 'ultramsg').eq('status', 'liberado').in('conversa_id', ids);
   if (contatos.error) throw new Error('Contatos indisponíveis.');
-  const liberadas = new Set((contatos.data ?? []).map(c => c.conversa_id));
-  const lista = (rows.data ?? []).filter(r => liberadas.has(r.id)).map(r => ({ id: r.id, c: r.dados as unknown as Conversa }));
+  const liberadas = new Map((contatos.data ?? []).map(c => [c.conversa_id, c.contato_externo]));
+  const lista = (rows.data ?? []).filter(r => liberadas.has(r.id)).map(r => ({ id: r.id, owner: r.owner_id, c: r.dados as unknown as Conversa }));
   const t = agora.getTime();
 
   let devolvidas = 0;
@@ -77,8 +100,60 @@ export async function recuperarAna(db: SupabaseClient<Database>, request: Reques
 
   const ordem = (c: Conversa) => { const m = ultimaParaAnne(c.mensagens); return String(m?.iaExecucao?.desde ?? m?.dataHora ?? ''); };
   const candidatos = lista.filter(({ c }) => precisaRecuperar(c, t)).sort((a, b) => ordem(a.c).localeCompare(ordem(b.c))).slice(0, 2);
-  await Promise.all(candidatos.map(async ({ id, c }) => { const m = ultimaParaAnne(c.mensagens); if (m) await processarAna(db, id, m.id, request, { origem: 'recuperacao' }); }));
-  return { processados: candidatos.length, devolvidas };
+  const conferir = o.conferirNoWhatsApp ?? (async (caso: { id: string; owner_id: string }, contato: string) => (await import('./resgate-mensagens.server')).conferirConversaNoWhatsApp(db, caso, contato, agora));
+  let processados = 0, semConferencia = 0;
+  await Promise.all(candidatos.map(async ({ id, owner, c }) => {
+    let m = ultimaParaAnne(c.mensagens);
+    if (!m) return;
+    // Resposta atrasada: antes, o chat do WhatsApp é lido (a equipe pode ter respondido pelo celular, ou o cliente ter
+    // escrito mais, enquanto o sistema não gravava). Sem essa leitura, espera o próximo ciclo.
+    if (!m.iaExecucao && respostaAtrasada(c, t)) {
+      if (!(await conferir({ id, owner_id: owner }, liberadas.get(id) ?? ''))) { semConferencia++; return; }
+      const nova = await db.from('casos').select('dados').eq('id', id).single();
+      if (nova.error) return;
+      const atual = nova.data.dados as unknown as Conversa;
+      if (!precisaRecuperar(atual, Math.max(t, Date.now()))) return;
+      m = ultimaParaAnne(atual.mensagens)!;
+      rastrear({ etapa: 'decisao', motivo: 'resposta_atrasada', mensagem: m.id, conversa: id, origem: 'recuperacao', detalhe: { atrasoMin: Math.round((t - Date.parse(m.dataHora ?? '')) / 60000) } });
+    }
+    processados++;
+    await processarAna(db, id, m.id, request, { origem: 'recuperacao' });
+  }));
+  const avisadas = await avisarConversasSemResposta(db, lista, agora);
+  return { processados, devolvidas, ...(avisadas ? { avisadas } : {}), ...(semConferencia ? { semConferencia } : {}) };
+}
+
+/**
+ * Mensagem legítima sem resposta, sem equipe e sem aviso (`sem-resposta.ts`): aviso prioritário na conversa e registro
+ * do motivo. Com a Anne pausada ou desligada, o aviso é o da pausa (`pausa-geral.ts`), não este.
+ */
+export async function avisarConversasSemResposta(db: SupabaseClient<Database>, lista: { id: string; owner: string; c: Conversa }[], agora: Date): Promise<number> {
+  const t = agora.getTime();
+  const alvo = lista.filter(x => situacaoSemResposta(x.c, t).tipo === 'equipe').slice(0, AVISOS_POR_CICLO);
+  if (!alvo.length) return 0;
+  const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).maybeSingle();
+  if (cfg.error) throw new Error('Configuração do canal indisponível.');
+  if (cfg.data?.canal_ativo !== 'ultramsg' || cfg.data.agente_ativo === false) return 0;
+  const { modoPadraoDoDono } = await import('./resgate-mensagens.server');
+  const limites = limitesCicloRobo(process.env);
+  let avisadas = 0;
+  for (const { id, owner } of alvo) {
+    const modo = await modoPadraoDoDono(db, owner);
+    let aviso: { mensagem: string; motivo: string } | undefined;
+    await atualizarConversa(db, id, x => {
+      aviso = undefined;
+      const s = situacaoSemResposta(x, t, modo);
+      const y = avisarSemResposta(x, agora, modo, limites);
+      if (s.tipo === 'equipe' && y !== x && (y.avisosEquipe ?? []).some(a => a.id === `${PREFIXO_AVISO_SEM_RESPOSTA}${s.mensagemId}`)) aviso = { mensagem: s.mensagemId, motivo: s.motivo };
+      return y;
+    }).catch(e => { aviso = undefined; console.error('Aviso de mensagem sem resposta não gravado', e instanceof Error ? e.message : 'erro'); });
+    const feito = aviso as { mensagem: string; motivo: string } | undefined;
+    if (!feito) continue;
+    avisadas++;
+    rastrear({ etapa: 'sem_resposta', motivo: feito.motivo, mensagem: feito.mensagem, conversa: id, origem: 'monitor' });
+    await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: 'anneSemResposta', p_resumo: feito.motivo === 'turno_sem_resposta' ? 'Mensagem lida pela Anne e sem resposta; equipe avisada' : 'Mensagem que a Anne não chegou a atender; equipe avisada', p_status: 'erro' }).then(() => undefined, () => undefined);
+  }
+  return avisadas;
 }
 
 /** Turnos adiados por falta de leitura da agenda são retomados se a última mensagem chegou nos últimos 30 min. */

@@ -19,6 +19,8 @@ import { marcarArquivosPendentes, type ResultadoArquivoCliente } from '@/lib/ate
 import { AUTOR_CELULAR, TEXTO_ANEXO_CELULAR, tipoAudioWhatsApp } from '@/lib/atendimento/audio';
 import { emColeta } from '@/lib/atendimento/coleta';
 import { exclusaoNoEvento } from '@/lib/atendimento/exclusao-whatsapp';
+import { lerCanalAtivo } from '@/lib/atendimento/leitura-canal';
+import { rastrear } from '@/lib/atendimento/rastreio';
 import { analiseDepoisDaResposta, medidorEtapas, protegerTurno, turnoNoModoAnterior } from '@/lib/atendimento/turno-tempo';
 
 function seguroIgual(a: string, b: string) {
@@ -214,6 +216,18 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         // equipe quando o job de 1 min e o monitor de 5 min param juntos.
         void import('@/lib/monitoramento/aviso-rotinas.server').then(m => m.conferirRotinasPeloWebhook(request)).catch(() => undefined);
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        // Rastreio (15/12/2026): cada evento de mensagem diz no registro o que aconteceu com ele, pela chave do WhatsApp.
+        const anotar = (etapa: 'recebida' | 'ignorada' | 'recusada' | 'gravada', motivo: string, detalhe: Record<string, string | number | boolean | undefined> = {}) => {
+          if (!ack) rastrear({ etapa, motivo, mensagem: data.id, origem: 'webhook', detalhe: { tipo: data.type, tipoEvento: event_type, ...detalhe, ms: Date.now() - t0 } });
+        };
+        // Leitura do banco com erro: 503 (nunca 200), registro do motivo e aviso à equipe fora do banco. Responder 200 aqui
+        // fazia o UltraMsg dar a mensagem por entregue, e ela sumia (parada do banco de 14–15/12/2026).
+        const recusar = async (motivo: string, erro: string) => {
+          rastrear({ etapa: 'recusada', motivo, mensagem: data.id, origem: 'webhook', detalhe: { tipo: data.type, tipoEvento: event_type, ms: Date.now() - t0 } });
+          await import('@/lib/monitoramento/aviso-banco.server').then(m => m.avisarBancoPeloWebhook(request, supabaseAdmin)).catch(() => false);
+          return Response.json({ error: erro }, { status: 503 });
+        };
+        anotar('recebida', manual ? 'celular_do_escritorio' : exclusao ? 'exclusao' : 'cliente');
         const auditar = (acao: string, resumo: string, status: string) =>
           supabaseAdmin.rpc('registrar_audit_log', { p_ator: 'canal', p_perfil: 'whatsapp', p_acao: acao, p_resumo: resumo, p_status: status });
 
@@ -231,8 +245,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         };
         // Leituras independentes em paralelo (antes: uma depois da outra, antes de gravar a mensagem). Só leituras:
         // nada é gravado se o canal estiver desligado ou o número não for atendido.
-        // `.then` dispara a consulta agora (o construtor do Supabase só executa quando alguém a aguarda).
-        const pConfig = supabaseAdmin.from('atendimento_canal_config').select('canal_ativo').eq('id', true).maybeSingle().then(r => r);
+        // O canal é lido com prazo e segunda tentativa (`leitura-canal.ts`).
+        const pCanal = lerCanalAtivo(supabaseAdmin);
         const pDona: Promise<{ ownerId?: string; motivo?: string; falha?: boolean }> = import('@/lib/atendimento/entrada-whatsapp.server')
           .then(m => m.donaEntradaWhatsApp(supabaseAdmin)).then(d => d ?? {}, () => ({ motivo: 'Configuração de entrada indisponível', falha: true }));
         const pContatos = lerContatos().then(c => ({ ok: true as const, c }), () => ({ ok: false as const }));
@@ -248,8 +262,10 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           return [m.WHATSAPP_ENCAMINHAMENTO_PADRAO, ...configurados].filter((n): n is string => !!n);
         }).catch(() => [] as string[]);
 
-        const config = await pConfig;
-        if (config.data?.canal_ativo !== 'ultramsg') { if (!ack && !exclusao) await auditar('mensagemRecebida', 'WhatsApp desligado · mensagem ignorada', 'bloqueado'); return Response.json({ ok: true, ignorado: true }); }
+        // Erro de leitura não é "WhatsApp desligado" (15/12/2026): só a configuração lida diz que o canal está desligado.
+        const leituraCanal = await pCanal;
+        if (!leituraCanal.ok) return recusar(`banco_indisponivel_${leituraCanal.motivo}`, 'Banco de dados indisponível');
+        if (leituraCanal.canal !== 'ultramsg') { if (!ack && !exclusao) await auditar('mensagemRecebida', 'WhatsApp desligado · mensagem ignorada', 'bloqueado'); anotar('ignorada', 'canal_desligado'); return Response.json({ ok: true, ignorado: true }); }
         if (ack && statusAck) return registrarRecibo(supabaseAdmin, await pContatos, data.id, statusAck);
         if (exclusao) return registrarExclusao(supabaseAdmin, await pContatos, data);
 
@@ -274,6 +290,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         const { numerosAvisoRotinas } = await import('@/lib/monitoramento/aviso-rotinas');
         if ([...(await pResponsaveis), ...numerosAvisoRotinas(process.env)].some(n => mesmoNumeroWhatsApp(n, numero))) {
           if (!manual) await auditar('mensagemRecebida', 'Mensagem de número da equipe (relatório do advogado ou aviso de rotina): não entra no Atendimento', 'bloqueado');
+          anotar('ignorada', 'numero_da_equipe');
           return Response.json({ ok: true, ignorado: true, responsavel: true });
         }
         // Checagem única de produção: entrada aberta atende qualquer número; fechada, só contatos já liberados com
@@ -286,14 +303,15 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           if (dona.falha || !lidos.ok) {
             // Leitura falhou: nada gravado e 503, para a mensagem não sumir como "número fora da lista".
             await auditar('mensagemRecebida', 'Configuração da entrada ou contatos indisponíveis; mensagem não processada', 'erro');
-            return Response.json({ error: 'Configuração indisponível' }, { status: 503 });
+            return recusar('entrada_ou_contatos_indisponiveis', 'Configuração indisponível');
           }
           await auditar('mensagemRecebida', 'Número fora da lista autorizada; nenhuma mensagem processada', 'bloqueado');
+          anotar('ignorada', 'entrada_fechada');
           return Response.json({ ok: true, ignorado: true });
         }
         if (!lidos.ok) {
           await auditar('mensagemRecebida', 'Contatos indisponíveis; entrada interrompida sem liberar números', 'erro');
-          return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });
+          return recusar('contatos_indisponiveis', 'Contatos indisponíveis');
         }
         let contato = lidos.c;
         if (manual) return registrarRespostaManual(supabaseAdmin, contato, data, auditar);
@@ -313,7 +331,7 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           }
           try { contato = await lerContatos(); } catch {
             await auditar('mensagemRecebida', 'Não foi possível conferir o vínculo do contato', 'erro');
-            return Response.json({ error: 'Contatos indisponíveis' }, { status: 503 });
+            return recusar('contatos_indisponiveis', 'Contatos indisponíveis');
           }
           if (excesso && contato?.status === 'liberado' && contato.conversa_id) {
             const e = excesso, conversaNova = contato.conversa_id, agoraLimite = new Date();
@@ -328,16 +346,17 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
         }
         if (!contato || contato.status !== 'liberado' || !contato.conversa_id) {
           await auditar('mensagemRecebida', decisao === 'bloqueado' ? `Contato WhatsApp bloqueado · ${mascararContato(numero)}` : `Contato WhatsApp não liberado · ${mascararContato(numero)}${dona.motivo ? ` · ${dona.motivo}` : ''}`, 'bloqueado');
+          anotar('ignorada', decisao === 'bloqueado' ? 'contato_bloqueado' : 'contato_nao_liberado');
           return Response.json({ ok: true, ignorado: true });
         }
         const caso = await supabaseAdmin.from('casos').select('id,owner_id,dados').eq('id', contato.conversa_id).maybeSingle();
-        if (caso.error || !caso.data) return Response.json({ error: 'Conversa indisponível' }, { status: 503 });
+        if (caso.error || !caso.data) return recusar(caso.error ? 'conversa_indisponivel' : 'conversa_inexistente', 'Conversa indisponível');
         const mensagens = (caso.data.dados as unknown as { mensagens?: Mensagem[] }).mensagens ?? [];
         // Mensagens seguidas do cliente ("14h" + "Hoje") viram um turno só: cada webhook espera o cliente parar de
         // escrever (janela renovada a cada mensagem, com limite) e só o da mensagem mais nova chama a Anne.
         const conversaId = caso.data.id;
         const contatoConversa = contato.contato_externo;
-        const anneDoTurno = async (mensagemId: string, repetida: boolean) => {
+        const executarTurno = async (mensagemId: string, repetida: boolean) => {
           const { aguardarAgrupamento, janelaAgrupamento } = await import('@/lib/atendimento/turno-cliente');
           const ler = async () => {
             const r = await supabaseAdmin.from('casos').select('dados').eq('id', conversaId).maybeSingle();
@@ -346,7 +365,8 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           };
           const ag = await aguardarAgrupamento({ ler, canal: 'ultramsg', mensagemId, opcoes: janelaAgrupamento() });
           console.log(JSON.stringify({ evento: 'anne_agrupamento', conversa: conversaId, decisao: ag.motivo, esperaMs: ag.esperouMs, mensagens: ag.mensagens, repetida }));
-          if (!ag.mensagemId) return;
+          // Outra mensagem do cliente chegou depois (é ela que responde ao turno inteiro) ou o turno já foi respondido.
+          if (!ag.mensagemId) { rastrear({ etapa: 'decisao', motivo: `agrupada_${ag.motivo}`, mensagem: mensagemId, conversa: conversaId, origem: 'webhook' }); return; }
           // Mensagem apagada para todos durante a espera (11/12/2026): uma leitura curta do chat antes da Anne, para ela
           // nunca responder nem usar como contexto o que o cliente apagou. Falha ou demora não param a resposta.
           const { conferirExclusoesConversa } = await import('@/lib/atendimento/exclusao-whatsapp.server');
@@ -355,6 +375,12 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           const { processarAna } = await import('@/lib/atendimento/ana.server');
           await processarAna(supabaseAdmin, conversaId, ag.mensagemId, request);
         };
+        // Erro antes de a Anne assumir: a mensagem está gravada e livre, e a recuperação do monitor a retoma. O motivo
+        // fica no registro e o erro sobe como antes (HTTP 500).
+        const anneDoTurno = (mensagemId: string, repetida: boolean) => executarTurno(mensagemId, repetida).catch((e: unknown) => {
+          rastrear({ etapa: 'decisao', motivo: 'erro_antes_de_assumir', mensagem: mensagemId, conversa: conversaId, origem: 'webhook', detalhe: { erro: e instanceof Error ? e.name : 'erro' } });
+          throw e;
+        });
         const jaGravada = mensagens.find(m => m.id === `ultramsg:${contato.contato_externo}:${data.id}`);
         // Áudio repetido: a Anne nunca responde áudio (07/12/2026), nem pela repetição do webhook.
         if (jaGravada && jaGravada.de === 'cliente' && jaGravada.tipo === 'audio') return Response.json({ ok: true, repetido: true, ignorado: 'audio' });
@@ -411,11 +437,13 @@ export const Route = createFileRoute('/api/public/atendimento/whatsapp')({
           await atualizarConversa(supabaseAdmin, caso.data.id, c => {inserida=false;if(c.mensagens.some(m=>m.id===nova.id))return c;inserida=true;if(tipo==='audio'){const com={...c,mensagens:[...c.mensagens,nova]};return audioAnne?audioAnne.registrarAvisoAudio(com,nova.id,modoPadrao,new Date()):com;}const entrada=classificarEntrada({...iniciarAtendimentoAutomatico(c),mensagens:[...c.mensagens,nova]});return arquivoCliente?marcarArquivosPendentes(entrada,new Date()):entrada;});
         } catch {
           await auditar('mensagemRecebida', 'Falha ao gravar mensagem WhatsApp', 'erro');
+          anotar('recusada', 'falha_ao_gravar', { conversa: conversaId });
           return Response.json({ error: 'Falha ao registrar' }, { status: 500 });
         }
         if(!inserida)return Response.json({ok:true,repetido:true});
         // Log estruturado (sem texto nem telefone): a partir daqui a mensagem já está no banco e chega à tela pelo tempo real.
         const tGravada = Date.now();
+        anotar('gravada', excesso ? 'limite_de_contatos_novos' : tipo === 'audio' ? 'audio_com_a_equipe' : 'segue_para_a_anne', { conversa: conversaId });
         console.log(JSON.stringify({ evento: 'webhook_whatsapp', fase: 'gravada', tipo, ms: tGravada - t0 }));
         if (tipo === 'audio' && data.media) {
           // Áudio: original guardado na chegada (o link do provedor pode expirar), só para a equipe ouvir; nunca à Anne.

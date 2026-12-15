@@ -67,6 +67,11 @@ export interface Mensagem {
   tipoWhatsApp?: string | undefined;
   /** Chegou com a Anne pausada (início da pausa): fica com a equipe e nunca é respondida depois pela Anne (`pausa-geral.ts`). */
   recebidaNaPausaAnne?: string | undefined;
+  /**
+   * Buscada no chat do WhatsApp porque o webhook não a gravou (15/12/2026, `resgate-mensagens.ts`): quando entrou no
+   * MANAGER ADV e se o escritório já tinha falado com este contato antes dela (então não é cliente novo).
+   */
+  resgatada?: { em: string; contatoAnterior?: boolean | undefined } | undefined;
   /** Id da mensagem no WhatsApp, lido do eco (message_create): liga os recibos de entrega e leitura à mensagem. */
   idWhatsApp?: string | undefined;
 }

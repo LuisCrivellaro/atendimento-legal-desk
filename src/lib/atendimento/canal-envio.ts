@@ -82,6 +82,15 @@ export function sanitizarConfig(entrada: Partial<CanalConfig>): CanalConfig {
   };
 }
 
+/**
+ * A Anne pode oferecer e reservar horários reais? Com o WhatsApp ligado, sempre (15/12/2026). Antes dependia de
+ * `modo_teste` gravado como verdadeiro na linha da configuração: com ele falso, todo cliente novo ia para a equipe sem
+ * horário e sem aviso. `sanitizarConfig` já tratava canal ligado como `modo_teste`; agora a leitura direta também.
+ */
+export function agendaDaAnneLigada(config: { canal_ativo?: unknown; modo_teste?: unknown } | null | undefined): boolean {
+  return config?.canal_ativo === 'ultramsg' || config?.modo_teste === true;
+}
+
 /** Mascara chat_id para exibição e logs: "••••1234". */
 export function mascararContato(contatoExterno: string): string {
   return `••••${contatoExterno.slice(-4).padStart(4, '•')}`;

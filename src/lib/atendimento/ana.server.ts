@@ -8,6 +8,9 @@ import { avisarConsultaSemLink, avisarConfirmacaoNaoEnviada } from './situacao-c
 import { aplicarAtendimentoInicialAnne, registrarNomeInformado } from './contato-anne';
 import { aplicarRegrasAna, expedienteAna, mensagemSemResposta, aceitarRespostaAna, respostaAgendaTeste, priorizarAgendamentoAna, saudacaoClienteNovo, pediuNomeInicialAna, nomePrimeiroContatoAna, nomeParaHorarioPendenteAna, saudacaoInicialAna, linhaDoisHorariosAna, PERGUNTA_HORARIO_ANA, PEDIDO_NOME_AGENDA_ANA, resumoTransbordoAna, validarNome, aceiteSemEscolhaAna, perguntaEscolhaHorarioAna, TEXTO_ENCAMINHAMENTO_AGENDA_ANA, ofertaHorariosAna, PERGUNTA_HORARIO_UNICO_ANA, MOTIVO_HORARIO_NAO_VERIFICADO, horarioNaoVerificadoAna, horariosCitadosAna, perguntaOpcoesAbertasAna, respostaPedidoHorariosAna } from './ana-rules';
 import { avisosPendentes, registrarAviso } from './avisos-equipe';
+import { rastrear, resumoAuditoriaSemResposta } from './rastreio';
+import { agendaDaAnneLigada } from './canal-envio';
+import { conferirNoUltramsg, enviarConferido, erroEnvioNaoSaiu } from './envio-conferido';
 import { nomeConfiavel, nomeRegistrado, sanearNomesConversa, semVocativoNaoVerificado } from './nome-cliente';
 import { classificarAgenda, etiquetaConversa, identificarTipoCliente } from './intake-rules';
 import { telefoneRemetenteAna } from './telegram-intake';
@@ -28,7 +31,7 @@ import { atendimentoIniciadoAntesDoTurno, baseAtendimentoInicialAna, decidirAten
 import { apenasInsistencia, TEXTOS_CONSULTA } from './consulta-processo';
 import { retornoIdentificadoAna, pedidoAgendaRetornoAna, mensagemRetornoAna } from './ana-retomada';
 import { podeExecutarAna } from './ana-execution';
-import { deveAdiarTurnoSemAgenda, ErroAgendaAdiada, erroAgendaAdiada, ERRO_AGENDA_ADIADA, ESPERA_AGENDA_ADIADA_MS, pontoExecucao, textoAvisoAgendaIndisponivel, type FalhaAgenda } from './agenda-adiada';
+import { deveAdiarTurnoSemAgenda, ErroAgendaAdiada, erroAgendaAdiada, ERRO_AGENDA_ADIADA, detalheFalhaAgenda, ESPERA_AGENDA_ADIADA_MS, pontoExecucao, textoAvisoAgendaIndisponivel, type FalhaAgenda } from './agenda-adiada';
 // A Anne nunca responde áudio nem fala dele (07/12/2026): para ela, o áudio do cliente não é a última mensagem.
 import { registrarAvisoRespostaAudio, semMencaoAudio, ultimaParaAnne } from './audio-anne';
 // Pausa geral (07/12/2026): com a Anne pausada nada sai; quem escreve vira aviso para a equipe.
@@ -97,10 +100,19 @@ export async function atualizarConversa(db:Db,id:string,fn:(c:Conversa)=>Convers
  * pela recuperação do monitor; o webhook repetido não o executa de novo.
  */
 export interface OpcoesProcessarAna { origem?: 'webhook' | 'recuperacao' }
+interface SaidaTurno { substituta?: string; motivo?: string }
 
 export async function processarAna(db:Db,id:string,messageId:string,request:Request,opcoes:OpcoesProcessarAna={}) {
   let alvo:string|undefined=messageId;
-  for(let i=0;alvo&&i<3;i++){const saida:{substituta?:string}={};await processarMensagemAna(db,id,alvo,request,saida,opcoes);alvo=saida.substituta;}
+  for(let i=0;alvo&&i<3;i++){
+    const saida:SaidaTurno={};
+    await processarMensagemAna(db,id,alvo,request,saida,opcoes);
+    // Nenhum turno termina sem registro (15/12/2026): caminho que não anotou o motivo aparece assim.
+    if(!saida.motivo){saida.motivo='terminou_sem_motivo_anotado';rastrear({etapa:'decisao',motivo:saida.motivo,mensagem:alvo,conversa:id,origem:opcoes.origem??'webhook'});}
+    const semResposta=resumoAuditoriaSemResposta(saida.motivo);
+    if(semResposta)await Promise.resolve().then(()=>db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'anneSemResposta',p_resumo:semResposta,p_status:/^(?:nao_pede|saudacao)/.test(saida.motivo??'')?'sucesso':'erro'})).catch(()=>undefined);
+    alvo=saida.substituta;
+  }
 }
 
 /**
@@ -117,19 +129,33 @@ async function turnoSemApagada(db:Db,id:string,canal:string,messageId:string,con
   return outra;
 }
 
-async function processarMensagemAna(db:Db,id:string,messageId:string,request:Request,saida:{substituta?:string},opcoes:OpcoesProcessarAna={}) {
+/** Espera antes de reler o banco quando uma leitura falha no meio do turno (15/12/2026). */
+const ESPERA_RELEITURA_MS=400;
+const pausaCurta=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+
+async function processarMensagemAna(db:Db,id:string,messageId:string,request:Request,saida:SaidaTurno,opcoes:OpcoesProcessarAna={}) {
   const canal = messageId.startsWith('telegram:') ? 'telegram' as const : 'ultramsg' as const;
-  const [row,config,remetente]=await Promise.all([db.from('casos').select('owner_id,dados').eq('id',id).single(),db.from('atendimento_canal_config').select('*').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle()]);
-  if(row.error||config.error||config.data.canal_ativo!==canal)return;
+  // Rastreio (15/12/2026): todo caminho que termina sem resposta diz o motivo no registro do servidor.
+  const inicioTurno=Date.now();
+  const anotar=(motivo:string,detalhe:Record<string,string|number|boolean|null|undefined>={},etapa:'decisao'|'envio'='decisao')=>{saida.motivo=motivo;rastrear({etapa,motivo,mensagem:messageId,conversa:id,origem:opcoes.origem??'webhook',detalhe:{...detalhe,ms:Date.now()-inicioTurno}});};
+  const lerInicio=()=>Promise.all([db.from('casos').select('owner_id,dados').eq('id',id).single(),db.from('atendimento_canal_config').select('*').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,telefone_ficticio').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle()]);
+  let [row,config,remetente]=await lerInicio();
+  // Leitura com erro: mais uma tentativa; depois disso a mensagem continua livre e a recuperação do monitor a retoma.
+  if(row.error||config.error||remetente.error){await pausaCurta(ESPERA_RELEITURA_MS);[row,config,remetente]=await lerInicio();}
+  if(row.error||config.error||remetente.error){anotar('leitura_falhou',{conversaLida:!row.error,configLida:!config.error,contatoLido:!remetente.error});return;}
+  if(config.data.canal_ativo!==canal){anotar('canal_desligado');return;}
   // Anne pausada (botão geral ou chave "Agente de IA"): nenhuma resposta, nem a determinística; a mensagem fica com a
   // equipe, com aviso na conversa, e não é respondida depois pela recuperação nem pela retomada.
   if(!config.data.agente_ativo){
     if(canal==='ultramsg')await anotarMensagemNaPausa(db,{ownerId:row.data.owner_id,conversaId:id,messageId,config:config.data,atualizar:atualizarConversa}).catch(e=>console.error('Aviso da pausa da Anne não gravado',e instanceof Error?e.message:'erro'));
+    anotar('anne_pausada');
     return;
   }
   const telefone=telefoneRemetenteAna(canal,remetente.data??undefined,messageId);
-  if(remetente.error||!telefone)return;
-  const c=row.data.dados as unknown as Conversa;
+  if(!telefone){anotar('contato_nao_liberado');return;}
+  // O id vem da linha, nunca de `dados` (que não o guarda, ver `casos.ts`). Sem ele, o pedido de andamento de cliente
+  // ativo falhava em `consulta-processo.server.ts` ("Conversa indisponível") e ficava sem resposta (15/12/2026).
+  const c={...(row.data.dados as unknown as Conversa),id} as Conversa;
   const ws=await db.from('office_workspace').select('dados').eq('owner_id',row.data.owner_id).maybeSingle();
   if(ws.error)throw new Error('Treinamento indisponível.');
   const state=(ws.data?.dados as unknown as OfficeState)??defaultState;
@@ -138,11 +164,12 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
   const retomada=retornoIdentificadoAna(c,messageId,canal);
   const m=c.mensagens.find(m=>m.id===messageId);
   // Regra obrigatória: áudios/mensagens de voz (audio, ptt) ficam sem resposta da Anne.
-  if(m?.tipo==='audio')return;
+  if(m?.tipo==='audio'){anotar('audio');return;}
   // Apagada para todos pelo cliente: nunca respondida; o resto do turno segue pela mensagem real mais nova.
   if(m?.apagadaParaTodos){
     const outra=await turnoSemApagada(db,id,canal,messageId,c);
     if(outra)saida.substituta=outra;
+    anotar('mensagem_apagada');
     return;
   }
   // Turno: tudo o que o cliente mandou seguido desde a última mensagem do escritório ("14h" + "Hoje"), em ordem
@@ -165,6 +192,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     if(triagem.acao!=='atender'){
       await atualizarConversa(db,id,x=>{const alvo=x.mensagens.find(y=>y.id===messageId);return alvo&&podeExecutarAna(alvo)?registrarTriagem(x,messageId,turno.ids,triagem,new Date(),limites.horas):x;});
       await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'triagemMensagem',p_resumo:`${triagem.acao==='ignorar'?'Mensagem ignorada':'Sem resposta; a equipe confere'} · ${triagem.classificacao} · ${triagem.origem}${triagem.sinais.length?` · ${triagem.sinais.slice(0,2).join(', ')}`:''}`,p_status:'bloqueado'});
+      anotar('triagem',{classificacao:triagem.classificacao,acao:triagem.acao});
       return;
     }
     if(triagem.liberarCiclo)await atualizarConversa(db,id,x=>liberarCicloRobo(x));
@@ -187,15 +215,18 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     if(modoEfetivo(c,modoPadrao).modo==='hibrido'){
       const {tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
       const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),fase:'hibrido',state}).catch(erro=>{console.error('Consulta processual (Híbrido) interrompida',erro instanceof Error?erro.message:'erro');return 'ignorada' as const;});
-      if(consulta==='tratada')return;
+      if(consulta==='tratada'){anotar('consulta_processual');return;}
     }
     const operacional=await tratarMensagemOperacional(portasSupabase(db,row.data.owner_id,id),ctx,id,messageId);
-    if(operacional.tratada||modoEfetivo(c,modoPadrao).modo!=='automatico')return;
+    if(operacional.tratada||modoEfetivo(c,modoPadrao).modo!=='automatico'){anotar(operacional.tratada?'camada_operacional':'conversa_com_a_equipe',{modo:modoEfetivo(c,modoPadrao).modo});return;}
   }
   // A pausa da IA (chave recusada) não para o que vem antes do modelo: ela é conferida logo antes da geração.
   // Turno adiado por falta de leitura da agenda: só a recuperação o retoma (o webhook repetido falharia no mesmo ponto).
   const soRecuperacao=(x:{iaExecucao?:{adiadaAgenda?:string}})=>!!x.iaExecucao?.adiadaAgenda&&opcoes.origem!=='recuperacao';
-  if(!m||!podeExecutarAna(m)||soRecuperacao(m)||c.agenteAna?.humano||c.agenteAna?.pausa)return;
+  if(!m||!podeExecutarAna(m)||soRecuperacao(m)||c.agenteAna?.humano||c.agenteAna?.pausa){
+    anotar(!m?'mensagem_nao_encontrada':c.agenteAna?.pausa?'anne_pausada_na_conversa':c.agenteAna?.humano?'conversa_com_a_equipe':soRecuperacao(m)?'espera_a_agenda':'ja_processada',{execucao:m?.iaExecucao?.estado,tentativas:m?.iaExecucao?.tentativas});
+    return;
+  }
   let claimed=false;
   // Número desta execução (1 = primeira): decide se a falha de leitura da agenda adia o turno ou vai para a equipe.
   let tentativaTurno=1;
@@ -208,12 +239,13 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     // As outras mensagens do turno são respondidas junto com esta: nunca viram uma segunda resposta.
     return {...current,mensagens:current.mensagens.map(m=>m.id===messageId?{...m,iaProcessada:true,iaExecucao:{estado:'executando' as const,tentativas:(m.iaExecucao?.tentativas??0)+1,desde:new Date().toISOString(),...(m.iaExecucao?.adiadaAgenda?{adiadaAgenda:m.iaExecucao.adiadaAgenda}:{})}}:turno.ids.includes(m.id)&&!m.iaExecucao&&!m.iaProcessada?{...m,iaProcessada:true,agrupadaCom:messageId}:m)};
   });
-  if(!claimed)return;
+  if(!claimed){anotar('outra_execucao');return;}
   let efeitosIniciados=false;
   const marcarEfeito=()=>atualizarConversa(db,id,x=>({...x,mensagens:x.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'enviando' as const}}:m)}));
   // A Anne decidiu não responder (ou o envio foi barrado antes de sair): a mensagem fica concluída, sem ocupar a
   // recuperação com novas tentativas inúteis nem aparecer como "em andamento" para sempre.
-  const encerrarSemResposta=()=>atualizarConversa(db,id,x=>({...x,...(x.agenteAna?.envioAna?.mensagemId===messageId?{agenteAna:{...x.agenteAna,envioAna:undefined}}:{}),mensagens:x.mensagens.map(y=>y.id===messageId&&(y.iaExecucao?.estado==='executando'||y.iaExecucao?.estado==='enviando')?{...y,iaExecucao:{...y.iaExecucao,estado:'concluida' as const}}:y)})).then(()=>undefined,()=>undefined);
+  // O motivo fica na própria mensagem (15/12/2026): o que foi decidido não vira aviso; o resto avisa a equipe depois.
+  const encerrarSemResposta=(motivo:string)=>{anotar(motivo);return atualizarConversa(db,id,x=>({...x,...(x.agenteAna?.envioAna?.mensagemId===messageId?{agenteAna:{...x.agenteAna,envioAna:undefined}}:{}),mensagens:x.mensagens.map(y=>y.id===messageId&&(y.iaExecucao?.estado==='executando'||y.iaExecucao?.estado==='enviando')?{...y,iaExecucao:{...y.iaExecucao,estado:'concluida' as const,motivo}}:y)})).then(()=>undefined,()=>undefined);};
   // Anne pausada no meio da resposta (o envio foi barrado antes de sair): encerra e avisa a equipe, nunca em silêncio.
   const avisarSePausada=async()=>{
     if(canal!=='ultramsg')return;
@@ -233,7 +265,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
   if(canal==='ultramsg'&&mode==='Automática'&&(c.funilInternacional?c.funilInternacional.etapa!=='pago':gatilhoLandingInternacional(m.texto)&&!c.mensagens.some(x=>x.de!=='cliente'))){
     const funil=c.funilInternacional;
     const passo=funil?passoFunil(funil,m.texto,!!m.arquivo):{mensagem:MSG_BOAS_VINDAS,funil:{etapa:'nome' as const,inicio:new Date().toISOString()}};
-    if(!passo){await encerrarSemResposta();return;}
+    if(!passo){await encerrarSemResposta('funil_sem_proximo_passo');return;}
     efeitosIniciados=true;
     await marcarEfeito();
     const {enviarMensagemSistema}=await import('./envio.functions');
@@ -244,9 +276,9 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
   // "ok" em resposta à confirmação de 40 min registra presença; fora disso, continua sem resposta.
   // No turno, só fica sem resposta quando todas as mensagens são desse tipo ("14h" + "ok" ainda é uma escolha).
   const semRespostaTurno=turno.mensagens.length>1?turno.mensagens.every(x=>mensagemSemResposta(x.texto,!!x.arquivo)):mensagemSemResposta(m.texto,!!m.arquivo);
-  if(semRespostaTurno&&!(confirmacao40Respondivel(c,canal)&&respostaConfirmacao40(m.texto))){await encerrarSemResposta();return;}
+  if(semRespostaTurno&&!(confirmacao40Respondivel(c,canal)&&respostaConfirmacao40(m.texto))){await encerrarSemResposta('nao_pede_resposta');return;}
   // Duas saudações seguidas na mesma sessão: o escritório já respondeu à primeira; uma resposta só, sem modelo.
-  if(saudacaoRepetidaAna(c,messageId,canal)){await atualizarConversa(db,id,x=>({...x,mensagens:x.mensagens.map(y=>y.id===messageId&&y.iaExecucao?{...y,iaExecucao:{...y.iaExecucao,estado:'concluida' as const}}:y)}));return;}
+  if(saudacaoRepetidaAna(c,messageId,canal)){await encerrarSemResposta('saudacao_repetida');return;}
   // O filtro comercial que ficava aqui (depois da camada operacional e da consulta processual) passou para a triagem
   // do início desta função em 10/12/2026: antes dele, a camada operacional já lia horários de qualquer mensagem.
   // Instruções dirigidas à IA no texto do cliente: sem chamada ao modelo; a equipe assume (Híbrido) e é avisada.
@@ -270,7 +302,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
   const social=mode==='Automática'&&canal==='ultramsg'?pedidoRedeSocial(m.texto):undefined;
   if(social){
     const oficial=renderizarOficial(social,{},{biblioteca});
-    if(oficial.ok){await responderOficial({texto:oficial.texto,modelo:{id:oficial.id,versao:oficial.versao}});return;}
+    if(oficial.ok){await responderOficial({texto:oficial.texto,modelo:{id:oficial.id,versao:oficial.versao}});anotar('texto_oficial',{modelo:oficial.id},'envio');return;}
   }
   // "Não vou conseguir" à confirmação ou ao lembrete (modo Automático): registra e a Anne já oferece horários reais
   // (reagendamento automático com o modelo oficial 06 ou a lista aprovada), sem chamar o modelo. Sem permissão,
@@ -337,7 +369,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     if(canal==='ultramsg'&&mode==='Automática'){
       const {tentarConsultaProcessual}=await import('./consulta-processual/fluxo.server');
       const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),fase:'antes_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
-      if(consulta==='tratada')return;
+      if(consulta==='tratada'){anotar('consulta_processual',{fase:'antes_do_modelo'},'envio');return;}
     }
     // Consulta marcada não decide a intenção (10/12/2026, caso "Posso tirar uma dúvida ??" respondido com "Deseja
     // remarcar ou cancelar esse agendamento?"; docs/ANNE_INTENCAO_CONSULTA_2026-12-10.md). Com consulta vigente, o
@@ -357,24 +389,25 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       console.log(JSON.stringify({evento:'anne_intencao_consulta',conversa:id,fluxo:dc.fluxo,motivo:dc.motivo,tratada:tratar,pergunta_aberta:perguntaAberta}));
       if(tratar){
         // Cliente ativo com o encaminhamento ao advogado ligado: a passagem é a do Fernando (pendência na fila dele).
-        if(dc.fluxo==='equipe'&&decisaoEncaminhamento){await encaminhar('enviando');return;}
+        if(dc.fluxo==='equipe'&&decisaoEncaminhamento){anotar('encaminhada_ao_advogado',{caso:'consulta_marcada'},'envio');await encaminhar('enviando');return;}
         if(dc.fluxo==='equipe'){
           // Nome só de `nomeParaCliente` (cadastro, registro conferido, apresentação, agenda do WhatsApp), nunca do perfil.
           const salvoAgenda=await (await import('./nomes-contatos.server')).nomeSalvoDaConversa(db,row.data.owner_id,c);
           dc=lerDecisao(nomeVerificado(c,salvoAgenda)??(reconhecimento.identidade.tipo==='unico'?primeiroNomeCliente(reconhecimento.nome):undefined));
         }
-        if(!dc.resposta){await encerrarSemResposta();return;}
+        if(!dc.resposta){await encerrarSemResposta('nao_pede_resposta');return;}
         const {responderComConsultaAgendada}=await import('./consulta-agendada.server');
         const enviado=await responderComConsultaAgendada(db,{conversaId:id,messageId,canal,contato:remetente.data?.contato_externo??'',controleHumanoEm:c.agenteAna?.controleHumanoEm,inicio:c.consultaAgendada??'',decisao:dc,textoCliente:texto,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
         // Envio barrado porque a Anne foi pausada no meio: anota a mensagem no aviso da pausa, como no caminho normal.
         if(enviado==='nao_enviado'||enviado==='conversa_mudou')await avisarSePausada();
+        anotar('consulta_agendada',{fluxo:dc.fluxo,resultado:String(enviado)},'envio');
         return;
       }
       // Remarcar ou cancelar com uma dúvida junto: o pedido de alteração segue; a equipe é avisada da dúvida.
       if(dc.avisoDuvida)avisoDuvidaConsulta=true;
     }
     // Antes do modelo só o que é claramente do advogado; com a IA pausada, tudo o que não é agenda/processo (nada fica parado).
-    if(decisaoEncaminhamento&&(iaPausada(state)||encaminhamentoSemModelo(texto,cobranca))){await encaminhar('enviando');return;}
+    if(decisaoEncaminhamento&&(iaPausada(state)||encaminhamentoSemModelo(texto,cobranca))){anotar('encaminhada_ao_advogado',{caso:'assunto_do_advogado'},'envio');await encaminhar('enviando');return;}
     // Vínculo ativo vem do cadastro (base local sincronizada), nunca do histórico da conversa.
     const classificacao=classificarAgenda({persistida:c.tipoClienteAgenda,local:localIdentidade,autodeclaracao:identificarTipoCliente(texto),contexto:c.agenteAna?.tipoCliente,padraoLead:c.etapa==='inicial'});
     // Funil internacional pago: os horários ofertados após o PIX valem como cliente novo (seg–sex desde 10/12/2026).
@@ -394,12 +427,12 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     // fila quando a chave for aceita de novo (monitor de 5 min ou botão no Atendimento).
     const pausada=iaPausada(state);
     const presencaFixa=pausada&&mode==='Automática'&&!!c.consultaAgendada&&!pedidoHumano(texto)&&(confirmacao40Respondivel(c,canal)?respostaConfirmacao40(m.texto)==='sim':lembreteAtivo(c.agenteAna?.lembreteConsulta,c.consultaAgendada)&&respostaLembreteAna(m.texto)==='sim');
-    if(pausada&&!cobranca&&!presencaFixa&&!inicial.inicial){await atualizarConversa(db,id,x=>estacionarMensagem(x,messageId));return;}
+    if(pausada&&!cobranca&&!presencaFixa&&!inicial.inicial){anotar('estacionada_ia_pausada');await atualizarConversa(db,id,x=>estacionarMensagem(x,messageId));return;}
     // Agenda do turno (07/12/2026). No primeiro contato de cliente novo a leitura começa já, junto com o modelo: a
     // resposta sai com os horários reais e a espera do cliente não soma as duas. Nas outras mensagens a leitura só
     // acontece quando o turno pede horários, como antes. `busyTurno`: undefined = não lida; null = sem leitura.
     // Leitura antecipada só quando a resposta vai usar a agenda: o atendimento inicial (08/12/2026).
-    const leadPrimeiraVez=config.data.modo_teste===true&&inicial.inicial;
+    const leadPrimeiraVez=agendaDaAnneLigada(config.data)&&inicial.inicial;
     // Só leitura ao vivo do ProJuris (11/12/2026): falhou, null e nenhum horário é oferecido (a Anne passa o atendimento
     // para a equipe). Antes valiam a cópia de até 15 min e a agenda de reserva (cópia de até 7 dias + Google Agenda).
     // Tipo da falha da leitura deste turno (14/12/2026): decide entre adiar o turno e passar para a equipe.
@@ -435,7 +468,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     }
     if(lidaComoAutomatica)console.log(JSON.stringify({evento:'anne_triagem_modelo_descartada',conversa:id,classificacao:lidaComoAutomatica}));
     // Depois da classificação: notícia de processo e agendamento seguem com a Anne; o resto vai para o advogado.
-    if(decisaoEncaminhamento&&!intencaoDaAnne(gerada.intencao)){await encaminhar('enviando');return;}
+    if(decisaoEncaminhamento&&!intencaoDaAnne(gerada.intencao)){anotar('encaminhada_ao_advogado',{caso:'lida_pelo_modelo',intencao:gerada.intencao},'envio');await encaminhar('enviando');return;}
     const respostaAnterior=c.mensagens.filter(x=>x.canal===canal&&x.de==='escritorio').at(-1)?.texto??'';
     const aceiteCaptacao=rel.consultaInicial&&aceiteConsultaAna(m.texto,respostaAnterior);
     // Pedido de informações de quem já tem consulta marcada fica com a resposta do modelo (07/12/2026): o atalho oferecia
@@ -494,7 +527,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     const opcoesPreferencia=!escolhaTurno&&!primeiroContato&&!bloqueada&&(!c.consultaAgendada||c.agenteAna?.alteracaoConsulta==='remarcar')?opcoesDaPreferenciaDoTurno(ofertaUnica,textosTurno,agoraTurno):[];
     if(opcoesPreferencia.length>1){raw.encaminhar_humano=false;if(raw.intencao==='outro')raw.intencao='duvida_geral';}
     if(!bloqueada&&(escolhaTurno??(turno.ids.length<=1?chosenSlot(oferecidos,m.texto):undefined)))raw.intencao='agendamento';
-    const teste=config.data.modo_teste===true;
+    const teste=agendaDaAnneLigada(config.data);
     const previous=c.mensagens.filter(m=>m.canal===canal&&m.de==='escritorio').at(-1)?.texto??'';
     // Resposta direta à saudação oficial ("Qual o seu nome?"): texto curto só com letras vale como nome.
     // Horário já escolhido aguardando o nome: vale mesmo se outra mensagem entrou no meio ou se passou mais
@@ -614,19 +647,19 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         // Consulta nova ligada: a classificação do modelo só reforça a leitura do pedido (o fluxo anterior não roda).
         if(raw.intencao==='consulta_processo'||raw.intencao==='processo'){
           const consulta=await tentarConsultaProcessual(db,{conversaId:id,owner:row.data.owner_id,mensagemId:messageId,telefone,contato:remetente.data?.contato_externo??'',texto,turnoIds:turno.ids.filter(x=>x!==messageId),intencaoModelo:raw.intencao,fase:'depois_modelo',state,marcarEfeito:async()=>{efeitosIniciados=true;await marcarEfeito();}});
-          if(consulta==='tratada')return;
+          if(consulta==='tratada'){anotar('consulta_processual',{fase:'depois_do_modelo'},'envio');return;}
         }
       }else{
         const { fluxoProcessoReal } = await import('./consulta-processo.server');
         efeitosIniciados=true;
         await marcarEfeito();
-        if(await fluxoProcessoReal(db,{conversa:c,owner:row.data.owner_id,telefone,contato:remetente.data?.contato_externo??'',texto:m.texto,intencao:raw.intencao,messageId}))return;
+        if(await fluxoProcessoReal(db,{conversa:c,owner:row.data.owner_id,telefone,contato:remetente.data?.contato_externo??'',texto:m.texto,intencao:raw.intencao,messageId})){anotar('consulta_processual',{fase:'fluxo_anterior'},'envio');return;}
         efeitosIniciados=false;
       }
       // Pedido de andamento que nenhum fluxo respondeu (03/12/2026): antes virava rascunho silencioso e o cliente
       // ficava sem resposta. Cliente ativo ou pedido claro recebe a mensagem fixa de encaminhamento e a pendência
       // do Fernando (sem dado do processo); o rascunho fica só para quem não é cliente nem pediu claramente.
-      if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano&&(rel.situacao==='ativo'||pedidoAndamentoForte(texto))){await encaminhar('enviando');return;}
+      if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano&&(rel.situacao==='ativo'||pedidoAndamentoForte(texto))){anotar('encaminhada_ao_advogado',{caso:'andamento_sem_resposta'},'envio');await encaminhar('enviando');return;}
     }
     // Caminhos excluídos ou outros modos nunca liberam conteúdo processual produzido pelo modelo.
     if(raw.intencao==='consulta_processo'&&!r.encaminhar_humano){r.acao='rascunho';r.motivo_aprovacao='Notícia processual exige revisão individual.';}
@@ -790,7 +823,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       accepted=false;
       if(!aceitarRespostaAna(messageId,ultimaParaAnne(current.mensagens)?.id,current.agenteAna))return current;
       accepted=true;
-      const base=cobranca?registrarRetorno(current,canal,messageId,row.data.owner_id):current;
+      const base=cobranca?registrarRetorno({...current,id},canal,messageId,row.data.owner_id):current;
       // Escolha alterada por outra execução ou pela equipe durante a geração: vale a gravada, nunca a lida antes.
       const concorrente=current.agenteAna?.horarioPendente!==c.agenteAna?.horarioPendente;
       const novoPendente=horarioPendente??(aceitouPendente?c.agenteAna?.horarioPendente:concorrente?current.agenteAna?.horarioPendente:mantida.horario);
@@ -798,7 +831,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
       return sanearNomesConversa(avisosDoTurno(registrarFluxoAgendamento(registrarNomeInformado({...base,...(current.etiquetaAcao||etiqueta==='sem'?{}:{etiquetaAcao:etiqueta}),...(rel.situacao==='ativo'&&reconhecimento.identidade.tipo==='unico'?{tipoClienteAgenda:'cadastrado' as const}:!current.tipoClienteAgenda&&classificacao.fonte==='cadastro'&&tipoCliente?{tipoClienteAgenda:tipoCliente}:{}),agenteAna:{...current.agenteAna,...(gerenciar&&alteracao==='remarcar'&&current.agenteAna?.reservaCalendar?{alteracaoConsulta:'remarcar' as const,autorizacaoRemarcacao:{eventoId:current.agenteAna.reservaCalendar.id,inicio:current.agenteAna.reservaCalendar.inicio,contato:telefone,expira:new Date(Date.now()+30*60000).toISOString()}}:{}),tipoCliente,telefone,horarioPendente:novoPendente,horarioPendenteDesde:novoPendente?novoDesde:undefined,...(horarioPendente?{horariosTeste:[horarioPendente],agendaReal:true}:{}),...(agenda&&agendaReal?{horariosTeste:agenda.slots,agendaReal}:{}),resultado:r,dados:{...(current.agenteAna?.dados??{nome:'',cpf:'',assunto:'',email:''}),...Object.fromEntries(Object.entries(r.dados_coletados).filter(([,v])=>v))},humano:r.encaminhar_humano,urgente:r.urgente||current.agenteAna?.urgente||false,motivo:r.motivo_aprovacao,proximoPasso:r.proximo_passo,erro:undefined},iaRetida:r.acao==='rascunho'?r.mensagem:current.iaRetida,...(resumoTransbordo?{timeline:[...base.timeline,{data:new Date().toISOString(),evento:resumoTransbordo}]}:{})},nomeCliente,messageId),motivoFluxo,new Date(),turno.ids.length,fluxoAntes.etapa)));
     });
     if(!accepted){
-      await encerrarSemResposta();
+      await encerrarSemResposta('mensagem_mais_nova_ou_equipe');
       // Apagada para todos durante a geração: a resposta escrita com ela não sai; o que sobrou do turno é respondido.
       const outra=await turnoSemApagada(db,id,canal,messageId);
       if(outra)saida.substituta=outra;
@@ -819,22 +852,24 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     if(decisaoCancel==='manter'||decisaoCancel==='remarcar')await atualizarConversa(db,id,x=>({...x,agenteAna:{...x.agenteAna,confirmacaoCancelamento:undefined,...(decisaoCancel==='manter'?{alteracaoConsulta:undefined,autorizacaoRemarcacao:undefined,horarioPendente:undefined,horarioPendenteDesde:undefined}:{})}}));
     if(r.acao==='enviar'&&(r.mensagem.trim()||cancelar)) {
       // Relê bloqueios imediatamente antes de enviar; alteração de modo/canal vence a geração.
-      const [fresh,cfg,contact,freshWorkspace]=await Promise.all([db.from('casos').select('dados').eq('id',id).single(),db.from('atendimento_canal_config').select('canal_ativo,agente_ativo,modo_teste').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,status').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle(),db.from('office_workspace').select('dados').eq('owner_id',row.data.owner_id).maybeSingle()]);
+      const lerFinal=()=>Promise.all([db.from('casos').select('dados').eq('id',id).single(),db.from('atendimento_canal_config').select('canal_ativo,agente_ativo,modo_teste').eq('id',true).single(),db.from('atendimento_contatos_teste').select('contato_externo,status').eq('conversa_id',id).eq('canal',canal).eq('status','liberado').maybeSingle(),db.from('office_workspace').select('dados').eq('owner_id',row.data.owner_id).maybeSingle()]);
+      let [fresh,cfg,contact,freshWorkspace]=await lerFinal();
+      if(fresh.error||cfg.error||contact.error||freshWorkspace.error){await pausaCurta(ESPERA_RELEITURA_MS);[fresh,cfg,contact,freshWorkspace]=await lerFinal();}
       const current=fresh.data?.dados as unknown as Conversa|undefined;
       const currentState=(freshWorkspace.data?.dados as unknown as OfficeState)??defaultState;
       // Leitura com erro: a mensagem fica para a recuperação. Bloqueio real (equipe, modo, mensagem nova): concluída.
-      if(fresh.error||cfg.error||contact.error||freshWorkspace.error)return;
+      if(fresh.error||cfg.error||contact.error||freshWorkspace.error){anotar('leitura_falhou_antes_do_envio');return;}
       // Pausada durante a geração: a resposta não sai e a equipe é avisada.
-      if(cfg.data?.canal_ativo===canal&&cfg.data.agente_ativo===false){await encerrarSemResposta();await avisarSePausada();return;}
+      if(cfg.data?.canal_ativo===canal&&cfg.data.agente_ativo===false){await encerrarSemResposta('anne_pausada');await avisarSePausada();return;}
       if(!contact.data||!current||cfg.data?.canal_ativo!==canal||!cfg.data.agente_ativo||(current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA)!=='Automática'||ultimaParaAnne(current.mensagens)?.id!==messageId||current.agenteAna?.pausa||current.agenteAna?.humano&&!r.encaminhar_humano||current.mensagens.some(x=>x.respostaAnaDe===messageId)){
-        await encerrarSemResposta();
+        await encerrarSemResposta(!contact.data?'contato_nao_liberado':current?.mensagens.some(x=>x.respostaAnaDe===messageId)?'ja_respondida':current&&ultimaParaAnne(current.mensagens)?.id!==messageId?'mensagem_mais_nova':'conversa_com_a_equipe');
         // O cliente apagou a mensagem enquanto a resposta era escrita: ela não sai (foi escrita com o que ele apagou)
         // e o turno que sobrou é respondido de novo, sem a mensagem apagada.
         const outra=current?await turnoSemApagada(db,id,canal,messageId,current):undefined;
         if(outra)saida.substituta=outra;
         return;
       }
-      if(!messageId.startsWith(`${canal}:${contact.data.contato_externo}:`)){await encerrarSemResposta();return;}
+      if(!messageId.startsWith(`${canal}:${contact.data.contato_externo}:`)){await encerrarSemResposta('contato_mudou');return;}
       let novasLembrete:string[]=[];
       let origemEnvio=messageId;
       // Consulta reservada sem confirmação entregue: resposta retida + aviso prioritário (nunca silêncio).
@@ -880,7 +915,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         }
       }
       const ofertasEquipe=(current.horariosOfertados??[]).filter(s=>tipoCliente&&horarioPermitido(s,tipoCliente)&&Date.parse(s)>Date.now());
-      const escolhido=escolherReservaAna({texto:m.texto,selecionado,horarios:agendaReal?[...(c.agenteAna?.horariosTeste??[]),...ofertasEquipe]:ofertasEquipe,real:agendaReal||ofertasEquipe.length>0,tipoCliente,teste:cfg.data.modo_teste===true,modo:current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA,bloqueado:!permiteAgenda||pedirNome||(bloqueada&&!pendenteNome)||consultaEspecifica||cancelar||perguntar||!tipoCliente||!nome||!telefone||(r.intencao!=='agendamento'&&!selecionado)||r.encaminhar_humano||!!r.motivo_aprovacao});
+      const escolhido=escolherReservaAna({texto:m.texto,selecionado,horarios:agendaReal?[...(c.agenteAna?.horariosTeste??[]),...ofertasEquipe]:ofertasEquipe,real:agendaReal||ofertasEquipe.length>0,tipoCliente,teste:agendaDaAnneLigada(cfg.data),modo:current.modoIA??currentState.automations?.modoIA??defaultAutomations.modoIA,bloqueado:!permiteAgenda||pedirNome||(bloqueada&&!pendenteNome)||consultaEspecifica||cancelar||perguntar||!tipoCliente||!nome||!telefone||(r.intencao!=='agendamento'&&!selecionado)||r.encaminhar_humano||!!r.motivo_aprovacao});
       if(escolhido){
         // Antes de marcar qualquer efeito (14/12/2026): sem acesso ao ProJuris neste ponto de execução, o turno é adiado
         // para a recuperação (que reserva de lá) em vez de virar "Não consegui concluir a reserva".
@@ -986,7 +1021,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         r.mensagem=semAudio.texto;
         if(!r.mensagem.trim()){
           if(reservaFeita){await avisarConfirmacaoPendente('a resposta falava de áudio');return;}
-          await encerrarSemResposta();
+          await encerrarSemResposta('resposta_falava_de_audio');
           await atualizarConversa(db,id,x=>registrarAvisoRespostaAudio(x,messageId,new Date())).catch(()=>undefined);
           await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'anneAudio',p_resumo:'Resposta que falava de áudio não enviada; equipe avisada',p_status:'bloqueado'});
           return;
@@ -1002,15 +1037,24 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         if(faltando.length){
           await atualizarConversa(db,id,x=>reterRespostaNaoVerificada(x,r.mensagem,faltando,messageId));
           await db.rpc('registrar_audit_log',{p_ator:'Anne',p_perfil:'sistema',p_acao:'secretariaFatos',p_resumo:`Resposta retida: dado sem fonte verificada (${faltando.length})`,p_status:'bloqueado'});
+          anotar('resposta_retida',{dados:faltando.length});
           return;
         }
       }
       efeitosIniciados=true;
-      let sent:Awaited<ReturnType<typeof enviarMensagemSistema>>;
+      let sent:{idExterno?:string|undefined};
+      const destino=contact.data.contato_externo;
       try{
-        sent=await enviarMensagemSistema({supabase:db,conversaId:id,texto:r.mensagem,motivo:'ana',contatoEsperado:contact.data.contato_externo,mensagemOrigem:origemEnvio,controleHumanoEm:c.agenteAna?.controleHumanoEm,permitirEncaminhamento:r.encaminhar_humano,...(novosOferecidos.length&&!horarioPendente?{horarios:novosOferecidos}:{})});
-        if(sent.simulado)throw new Error('Canal desligado; resposta não enviada.');
+        // Recusa temporária do UltraMsg: nova tentativa no mesmo turno, só depois de conferir que a mensagem não saiu.
+        const r1=await enviarConferido(()=>enviarMensagemSistema({supabase:db,conversaId:id,texto:r.mensagem,motivo:'ana',contatoEsperado:destino,mensagemOrigem:origemEnvio,controleHumanoEm:c.agenteAna?.controleHumanoEm,permitirEncaminhamento:r.encaminhar_humano,...(novosOferecidos.length&&!horarioPendente?{horarios:novosOferecidos}:{})}),
+          {conferir:desde=>conferirNoUltramsg(destino,r.mensagem,desde),anotar:f=>anotar('tentativa_falhou',f,'envio')});
+        if('encontrada' in r1)sent={idExterno:r1.idExterno};
+        else{if(r1.simulado)throw new Error('Canal desligado; resposta não enviada.');sent={idExterno:r1.idExterno};}
+        anotar('enviada',{intencao:r.intencao,equipe:r.encaminhar_humano,horarios:novosOferecidos.length},'envio');
       }catch(error){
+        // Conferido que nada saiu, sem reserva nem cancelamento neste turno: nada aconteceu para o cliente, e o turno
+        // volta para a fila da recuperação (até 3 tentativas) em vez de ir direto para a equipe.
+        if(erroEnvioNaoSaiu(error)&&!reservaFeita&&!cancelar)efeitosIniciados=false;
         const bloqueado=(error as {code?:string})?.code==='ana_envio_bloqueado';
         await avisarConfirmacaoPendente(bloqueado?'envio barrado: equipe assumiu, pausa ou limite de respostas':'falha no envio pelo WhatsApp; conferir se chegou antes de reenviar');
         if(bloqueado&&reservaFeita)return;
@@ -1022,9 +1066,10 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     await atualizarConversa(db,id,x=>({...x,agenteAna:{...x.agenteAna,envioAna:undefined},mensagens:x.mensagens.map(m=>(m.id===messageId||m.id===origemFinal)&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'concluida' as const}}:m)}));
     const audit=await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'agenteAna',p_resumo:`${mode} · ${r.acao} · ${r.intencao}${r.urgente?' · urgente':''}`,p_status:'sucesso'});
     if(audit.error)throw new Error('Falha ao registrar auditoria.');
+    if(r.acao!=='enviar'||!origemFinal)anotar(r.acao==='rascunho'?'resposta_retida':'sem_resposta',{acao:r.acao,intencao:r.intencao,equipe:r.encaminhar_humano});
   } catch(error) {
     const e=error as {statusCode?:number;responseBody?:string;message?:string;retryable?:boolean;code?:string;name?:string};
-    if(e.code==='ana_envio_bloqueado'){await encerrarSemResposta();await avisarSePausada();const outra=await turnoSemApagada(db,id,canal,messageId).catch(()=>undefined);if(outra)saida.substituta=outra;return;}
+    if(e.code==='ana_envio_bloqueado'){await encerrarSemResposta('envio_barrado');await avisarSePausada();const outra=await turnoSemApagada(db,id,canal,messageId).catch(()=>undefined);if(outra)saida.substituta=outra;return;}
     const semAgenda=erroAgendaAdiada(error)?error:undefined;
     if(!semAgenda)console.error('Ana interrompida',error);
     const temporaria=!efeitosIniciados&&(e.retryable===true||e.code==='cancelled'||e.name==='TimeoutError');
@@ -1037,14 +1082,15 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
         agendada=true;
         // Agenda sem leitura (14/12/2026): a recuperação do monitor retoma logo na próxima verificação; nada vai ao cliente.
         const retryEm=new Date(Date.now()+(semAgenda?ESPERA_AGENDA_ADIADA_MS:target.iaExecucao.tentativas*60000)).toISOString();
-        return {...x,agenteAna:{...x.agenteAna,erro:semAgenda?ERRO_AGENDA_ADIADA:'Falha temporária; nova tentativa automática pendente.'},mensagens:x.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'aguardando' as const,retryEm,...(semAgenda?{adiadaAgenda:semAgenda.falha.tipo}:{})}}:m)};
+        return {...x,agenteAna:{...x.agenteAna,...(x.agenteAna?.envioAna?.mensagemId===messageId?{envioAna:undefined}:{}),erro:semAgenda?ERRO_AGENDA_ADIADA:erroEnvioNaoSaiu(error)?'O WhatsApp recusou o envio por instabilidade; nova tentativa automática pendente.':'Falha temporária; nova tentativa automática pendente.'},mensagens:x.mensagens.map(m=>m.id===messageId&&m.iaExecucao?{...m,iaExecucao:{...m.iaExecucao,estado:'aguardando' as const,retryEm,...(semAgenda?{adiadaAgenda:semAgenda.falha.tipo}:{})}}:m)};
       });
       if(agendada&&semAgenda){
         console.warn(JSON.stringify({evento:'anne_turno_adiado',conversa:id,motivo:'agenda_sem_leitura',momento:semAgenda.momento,tipo:semAgenda.falha.tipo,status:semAgenda.falha.status??null,tentativa:tentativaTurno,origem:opcoes.origem??'webhook',...pontoExecucao(request)}));
-        await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:`Agenda do ProJuris sem leitura (${semAgenda.falha.tipo}); turno adiado para nova tentativa ${tentativaTurno+1} de 3`,p_status:'erro'});
+        await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:`Agenda do ProJuris sem leitura (${semAgenda.falha.tipo}); turno adiado para nova tentativa ${tentativaTurno+1} de 3 · ${detalheFalhaAgenda(semAgenda.falha,request,opcoes.origem??'webhook')}`,p_status:'erro'});
+        anotar('adiada_agenda_sem_leitura',{tentativa:tentativaTurno,falha:semAgenda.falha.tipo});
         return;
       }
-      if(agendada){await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:'Geração temporariamente indisponível; recuperação agendada',p_status:'erro'});return;}
+      if(agendada){await db.rpc('registrar_audit_log',{p_ator:'Ana',p_perfil:'sistema',p_acao:'anaRetry',p_resumo:erroEnvioNaoSaiu(error)?'WhatsApp recusou o envio por instabilidade; conferido que não saiu; recuperação agendada':'Geração temporariamente indisponível; recuperação agendada',p_status:'erro'});anotar(erroEnvioNaoSaiu(error)?'adiada_envio_recusado':'adiada_falha_temporaria',{tentativa:tentativaTurno});return;}
     }
     let safe='Não foi possível concluir a resposta da Ana; atendimento encaminhado para a equipe.';
     // Mensagens internas curtas (sem corpo de provedor) ajudam a equipe a saber o motivo real.
@@ -1054,6 +1100,7 @@ async function processarMensagemAna(db:Db,id:string,messageId:string,request:Req
     // Motivo para o aviso da equipe: só mensagem interna curta, nunca o corpo do provedor.
     const detalhe=e.message&&!e.responseBody&&!/\[\d{3}\]/.test(e.message)?e.message.slice(0,200):'falha no serviço da IA ou no envio.';
     const pause=falhaPausaIA(e);
+    anotar(pause&&!efeitosIniciados?'espera_a_ia_voltar':efeitosIniciados?'falhou_com_envio_incerto':'falhou_equipe_assumiu',{codigo:e.code??e.name??null,tentativa:tentativaTurno},efeitosIniciados?'envio':'decisao');
     if(pause&&!efeitosIniciados){
       // Chave/conta recusada antes de qualquer envio: a conversa não passa para a equipe; a mensagem espera a retomada.
       await atualizarConversa(db,id,current=>({...estacionarMensagem(current,messageId),agenteAna:{...current.agenteAna,operacaoConsulta:undefined}}));

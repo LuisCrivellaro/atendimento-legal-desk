@@ -594,6 +594,28 @@ daqui em diante:
   GitHub (publicação, a pedido da equipe); não testado com o WhatsApp nem o armazenamento reais; causa exata em
   produção não confirmada (sem registros daqui).
 
+## Anne sem silêncio (15/12/2026)
+
+REGRA PERMANENTE: toda mensagem legítima de cliente termina em resposta da Anne, conversa com a equipe ou aviso
+prioritário. Silêncio só quando foi decidido e registrado (robô, propaganda, áudio, pausa, agradecimento).
+
+Caso real: o Lovable pausou o banco por falta de créditos (noite de 14/12 até 14h59 de 15/12). O webhook tratava a leitura
+vazia como "WhatsApp desligado", respondia 200 e as mensagens sumiam, sem aviso a ninguém. Registro em
+`docs/ANNE_SEM_SILENCIO_2026-12-15.md`; regras técnicas no fim de `src/lib/atendimento/AGENTS.md` e de
+`src/lib/projuris/AGENTS.md`. Valem daqui em diante:
+- Falha de leitura nunca é lida como configuração desligada: o webhook responde 503, registra e avisa a equipe pelo
+  UltraMsg (`MANAGER_AVISO_ROTINAS_WHATSAPP`).
+- O monitor busca no WhatsApp o que o webhook não gravou (`resgate-mensagens`, chave `WHATSAPP_RESGATE_DESLIGADO=1`).
+  Cliente novo ou marcação em andamento recebe resposta até 24 h depois, das 8h às 20h, depois de conferir no chat que a
+  equipe não respondeu; os demais geram aviso.
+- Envio recusado só é repetido depois de conferir na lista do UltraMsg que não saiu; na dúvida, nunca reenvia.
+- A agenda da Anne não depende de `modo_teste` (`agendaDaAnneLigada`). O id da conversa vem da linha de `casos`, nunca
+  de `dados`.
+- Todo fim de turno diz o motivo (`anotar`, `rastreio.ts`), e o inesperado aparece no Log de auditoria.
+- `anne-ponta-a-ponta-2026-12-15.test.ts` cobre os 22 cenários do webhook ao envio; mudança na Anne não pode quebrá-lo.
+- Status em 15/12/2026: testado localmente (3.051 testes, tipos, lint e build) e enviado à `main` do GitHub (publicação); não testado
+  com o WhatsApp nem o ProJuris reais; quatro decisões da equipe no fim do registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

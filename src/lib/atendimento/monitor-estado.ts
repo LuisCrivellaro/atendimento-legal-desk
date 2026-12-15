@@ -50,6 +50,7 @@ export interface EstadoMonitor {
 export const ROTULOS_ETAPA: Record<string, string> = {
   'pausa-ia': 'IA da Anne (teste da chave do Claude durante a pausa)',
   'agenda-adiada': 'Acesso ao ProJuris e respostas da Anne que esperavam a agenda',
+  'resgate-whatsapp': 'Mensagens que o sistema não gravou, buscadas no WhatsApp (a cada 10 min)',
   'agenda-projuris': 'Agenda do ProJuris (consultas marcadas, alteradas e canceladas)',
   confirmacoes: 'Confirmação de presença',
   lembretes: 'Lembrete das 08h',

@@ -51,10 +51,15 @@ describe('recuperação da Anne', () => {
   const agora = Date.parse('2026-11-30T15:00:00Z');
   const conversa = (m: Partial<Conversa['mensagens'][number]>, extra: Partial<Conversa> = {}) => ({ mensagens: [{ id: 'm1', de: 'cliente', canal: 'ultramsg', texto: 'oi', hora: '', ...m }], agenteAna: {}, ...extra }) as unknown as Conversa;
 
-  it('mensagem nunca reivindicada (webhook cortado) volta para a Anne entre 90 s e 30 min', () => {
+  it('mensagem nunca reivindicada (webhook cortado) volta para a Anne a partir de 90 s; depois de 30 min, só cliente novo', () => {
     expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 60000).toISOString() }), agora)).toBe(false);
     expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 5 * 60000).toISOString() }), agora)).toBe(true);
-    expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 45 * 60000).toISOString() }), agora)).toBe(false);
+    // Desde 15/12/2026 (docs/ANNE_SEM_SILENCIO_2026-12-15.md): quem nunca recebeu nada ainda é respondido; quem já era
+    // atendido vai para a equipe, com aviso (antes, a mensagem era esquecida depois de 30 min).
+    expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 45 * 60000).toISOString() }), agora)).toBe(true);
+    const atendido = conversa({});
+    atendido.mensagens = [{ id: 'e0', de: 'escritorio', canal: 'ultramsg', texto: 'Bom dia!', hora: '', dataHora: new Date(agora - 90 * 60000).toISOString() }, { ...atendido.mensagens[0]!, dataHora: new Date(agora - 45 * 60000).toISOString() }] as typeof atendido.mensagens;
+    expect(precisaRecuperar(atendido, agora)).toBe(false);
     expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 5 * 60000).toISOString(), tipo: 'audio' }), agora)).toBe(false);
     expect(precisaRecuperar(conversa({ dataHora: new Date(agora - 5 * 60000).toISOString() }, { agenteAna: { humano: true } } as Partial<Conversa>), agora)).toBe(false);
   });

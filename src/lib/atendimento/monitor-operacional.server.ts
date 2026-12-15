@@ -200,6 +200,9 @@ async function executarCiclo(db: Db, request: Request, agora: Date, opcoes: Opco
     // 14/12/2026: token compartilhado do ProJuris renovado e turnos da Anne adiados por falta de leitura da agenda
     // retomados antes das etapas pesadas (antes, a recuperação ficava adiada em ciclos alternados por falta de tempo).
     { nome: 'agenda-adiada', limiteMs: 20000, executar: async () => (await import('./ana-recovery.server')).recuperarAgendaAdiada(db, request, agora) as unknown as Promise<Record<string, unknown>> },
+    // Mensagens que o webhook não gravou (15/12/2026): com o banco fora do ar, o que o cliente escreveu ficou só no
+    // WhatsApp. A lista de chats é conferida a cada 10 min (a fila anda em todo ciclo), antes da recuperação da Anne.
+    { nome: 'resgate-whatsapp', quando: () => (whatsapp === 'ativo' ? undefined : 'WhatsApp desligado'), limiteMs: 10000, executar: async limite => (await import('./resgate-mensagens.server')).resgatarMensagensWhatsApp(db, agora, { limiteMs: limite }) },
     { nome: 'agenda-projuris', executar: async () => { const r = await sincronizarConsultasProjuris(db, agora, opcoes.portasAgenda); projuris = r.ok ? 'ok' : 'falha'; if (!r.ok) throw new Error(r.erro); pendenciasAgenda = r.pendencias; return { vinculadas: r.vinculadas, atualizadas: r.atualizadas, suspensas: r.suspensas, retomadas: r.retomadas, pendencias: r.pendencias.length }; }, limiteMs: 25000 },
     // Confirmação 40 min antes, lembrete das 08h e relatório do Fernando: camada operacional crítica
     // (`operacional/camada.server.ts`), que roda antes deste ciclo na mesma chamada e também no job de 1 minuto.

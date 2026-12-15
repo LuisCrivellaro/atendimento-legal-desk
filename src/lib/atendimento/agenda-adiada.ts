@@ -62,6 +62,15 @@ export function erroAgendaAdiada(e: unknown): e is ErroAgendaAdiada {
 /** Texto curto do estado da conversa enquanto o turno espera a nova leitura (só para a equipe, nunca ao cliente). */
 export const ERRO_AGENDA_ADIADA = 'Agenda do ProJuris sem leitura neste turno; a Anne tenta de novo na próxima verificação (até 3 tentativas).';
 
+/**
+ * Complemento do registro em Configurações → Log de auditoria (15/12/2026): status devolvido pelo ProJuris e onde o
+ * servidor rodou. O painel do Lovable não mostra os logs; é por aqui que se confirma se o ProJuris recusa por local.
+ */
+export function detalheFalhaAgenda(falha: FalhaAgenda, request: Request | undefined, origem: string): string {
+  const { colo, pais } = pontoExecucao(request);
+  return [falha.status ? `HTTP ${falha.status}` : '', origem, colo ? `servidor ${colo}${pais ? `/${pais}` : ''}` : ''].filter(Boolean).join(' · ');
+}
+
 /** Dados do ponto de execução para o registro (datacenter e país de entrada da chamada), sem dado de cliente. */
 export function pontoExecucao(request: Request | undefined): { colo: string | null; pais: string | null } {
   const cf = (request as { cf?: { colo?: unknown; country?: unknown } } | undefined)?.cf;
