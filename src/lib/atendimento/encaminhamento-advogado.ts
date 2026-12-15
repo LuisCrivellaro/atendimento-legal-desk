@@ -324,20 +324,8 @@ export function marcarEncaminhamento(c: Conversa, encaminhamentoId: string, stat
 }
 
 // ---------- Relatório no WhatsApp do advogado ----------
-// Desde 30/11/2026 o texto e a seleção das pendências do relatório ficam em `relatorio-fernando.ts` (formato curto da
-// Dra.: nome, motivo em até 10 palavras e tempo aguardando; sem transcrição, processo, status, links por conversa).
-/**
- * Resultado da reconciliação feita antes do relatório. "Nenhum cliente" só com verificação completa, sem falhas e sem
- * conversa não verificada; qualquer outra situação avisa que a lista pode estar incompleta.
- */
-export interface VerificacaoRelatorio {
-  completa: boolean;
-  naoVerificadas: number;
-  /** Motivo curto quando a verificação não terminou (falha de consulta, paginação, dados indisponíveis). */
-  falha?: string | undefined;
-}
-export const VERIFICACAO_COMPLETA: VerificacaoRelatorio = { completa: true, naoVerificadas: 0 };
-export const verificacaoSemFalhas = (v: VerificacaoRelatorio) => v.completa && !v.falha && v.naoVerificadas === 0;
+// Quem entra, a descrição e o texto ficam em `relatorio-elegibilidade.ts`, `relatorio-descricao.ts` e
+// `relatorio-fernando.ts` (15/12/2026). Aqui só horários, fuso e expediente.
 const FUSO = 'America/Sao_Paulo';
 function partesSP(d: Date) {
   return Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(p => [p.type, p.value]));
@@ -354,10 +342,6 @@ export function telefoneLegivel(t: string): string {
 
 export function linkConversa(base: string, conversaId: string) {
   return `${base.replace(/\/+$/, '')}/atendimento?conversa=${encodeURIComponent(conversaId)}`;
-}
-/** Link único da lista completa: Atendimento já filtrado na fila do advogado. */
-export function linkFilaAdvogado(base: string) {
-  return `${base.replace(/\/+$/, '')}/atendimento?fila=advogado`;
 }
 
 /** Janela de envio de cada horário (o monitor roda a cada 5 min; um ciclo perdido ainda envia dentro dela). */

@@ -1,268 +1,185 @@
 import type { Conversa } from '../mock-data';
-import { chaveTelefone } from '../projuris/telefone';
 import { classificarMensagemComercial } from './filtro-comercial';
-import { encaminhamentoPendente, mensagensDaSolicitacao, primeiroNomeCliente, telefoneLegivel, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
+import { encaminhamentoPendente, mensagensDaSolicitacao, type EncaminhamentoAdvogado } from './encaminhamento-advogado';
+import { chaveContatoConversa } from './nomes-contatos';
 import { clienteEncerrou, mensagemDePedido } from './pedido-cliente';
-import { somenteDra } from './consulta-processual/encaminhamento';
-import { nomeDoCaso, nomeRegistrado } from './nome-cliente';
+import { avaliarParaRelatorio, diasCorridos, type EntradaAvaliacao, type MotivoForaRelatorio } from './relatorio-elegibilidade';
 
 /**
- * Relatório curto de pendências ao Fernando (pedido da Dra. de 30/11/2026). Puro e determinístico, sem IA.
- *
- * Por cliente só: nome (telefone apenas sem nome identificado), motivo em até 10 palavras e tempo aguardando.
- * Fora do relatório: transcrições, processo, segredo de justiça, status individual, links por conversa, divisórias.
- * Não é pendência: agradecimento/encerramento sem pedido em aberto, propaganda/bots, conversa pessoal, pedido já
- * respondido ou resolvido (pela equipe ou pelo próprio cliente), mensagem que não pede ação. A análise usa todas as
- * mensagens da solicitação (não só a última): agradecimento depois de um pedido não respondido não o encerra.
- * Ordem: urgências jurídicas primeiro, depois o maior tempo de espera. No máximo 10 clientes e 1.500 caracteres;
- * o restante vira uma linha com a quantidade e um único link para a lista completa.
+ * Relatório de pendências ao Fernando (09h e 16h). Puro e determinístico, sem IA. Refeito em 15/12/2026
+ * (`docs/RELATORIO_FERNANDO_2026-12-15.md`):
+ * - quem entra é decidido em `relatorio-elegibilidade.ts`, pela conversa lida na hora do envio;
+ * - o nome é o de exibição do MANAGER ADV (`nomeExibicaoContato`): salvo na agenda do WhatsApp do escritório ou número;
+ * - um item por cliente, do maior para o menor tempo de espera, sem limite de quantidade;
+ * - texto só no modelo aprovado, sem link, rodapé nem instrução; se passar do tamanho de uma mensagem do WhatsApp,
+ *   sai em partes numeradas, com todos os clientes.
+ * A fila do advogado na tela do Atendimento (`pendenteParaAdvogado`) tem a regra dela e não mudou: mostra também as
+ * pendências antigas e as que precisam de conferência.
  */
 
-export type ExclusaoPendencia = 'sem_pedido' | 'comercial' | 'encerrada_pelo_cliente' | 'dra_carolina';
-
-export interface PendenciaFernando {
-  conversaId: string;
-  /** Chave do cliente (telefone ou nome): um cliente aparece uma vez só. */
-  chave: string;
-  nomeCompleto?: string | undefined;
-  primeiroNome?: string | undefined;
-  telefone: string;
-  motivo: string;
-  urgente: boolean;
-  desde: string;
-}
-
-export const LIMITE_CLIENTES_RELATORIO = 10;
-export const LIMITE_CARACTERES_RELATORIO = 1500;
-export const TEXTO_SEM_PENDENCIAS = '✅ Nenhum cliente aguardando retorno neste momento.';
-
-const fold = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-// ---------- Motivo em até 10 palavras (palavras do próprio cliente ou rótulo do assunto; nunca inventado) ----------
-type Topico = { re: RegExp; rotulo: string; assunto?: boolean };
-/** Primeiro que casar vence. `assunto`: vira "Dúvida sobre X" com pergunta, senão "X" com inicial maiúscula. */
-const TOPICOS: Topico[] = [
-  { re: /\b(?:incluir|inclusao|adicionar|colocar|acrescentar|indicar)\b.{0,40}\btestemunha/, rotulo: 'Inclusão de testemunha' },
-  { re: /\b(?:trocar|substituir|tirar|retirar)\b.{0,40}\btestemunha/, rotulo: 'Troca de testemunha' },
-  { re: /\bintimac\w*|\bcitac\w*|\boficial de justica|\bmandado\b|\bcarta (?:do forum|da justica|do juiz)/, rotulo: 'Recebeu intimação ou citação' },
-  { re: /\bmedida protetiva|\bviolencia|\bameac\w*/, rotulo: 'Situação de risco (violência/ameaça)' },
-  { re: /\bpericia|\bperito|\blaudo/, rotulo: 'perícia', assunto: true },
-  { re: /\baudiencia/, rotulo: 'audiência', assunto: true },
-  { re: /\bprazo/, rotulo: 'prazo', assunto: true },
-  { re: /\bsentenca|\bjulgamento/, rotulo: 'sentença', assunto: true },
-  { re: /\brecurso/, rotulo: 'recurso', assunto: true },
-  { re: /\balvara|\bsaque|\bsacar\b|\bdeposito judicial|\bquando (?:vou|vai|eu vou) receber|\breceber (?:o )?(?:dinheiro|valor)|\bvalor(?:es)? (?:a receber|do acordo|da causa)/, rotulo: 'Recebimento de valores' },
-  { re: /\bacordo/, rotulo: 'acordo', assunto: true },
-  { re: /\bseguro|\bseguradora/, rotulo: 'seguro', assunto: true },
-  { re: /\binss\b|\bbeneficio|\baposentadoria|\bauxilio|\bbpc\b|\bloas\b/, rotulo: 'benefício do INSS', assunto: true },
-  { re: /\bpensao|\bguarda\b|\bdivorci\w*|\bvisita\w*/, rotulo: 'questão de família', assunto: true },
-  { re: /\brescis\w*|\bfgts\b|\bferias\b|\bsalario|\bdemiss\w*|\bdemitid\w*|\bhoras? extras?|\bcarteira de trabalho/, rotulo: 'questão trabalhista', assunto: true },
-  { re: /\binventario|\bheranca|\bpartilha/, rotulo: 'inventário', assunto: true },
-  { re: /\bdespejo|\baluguel/, rotulo: 'aluguel/despejo', assunto: true },
-  { re: /\bhonorari\w*|\bboleto|\bparcela\w*|\bcontrato/, rotulo: 'contrato/honorários', assunto: true },
-  { re: /\b(?:enviar|mandar|mandei|enviei|entregar)\b.{0,30}\b(?:documento\w*|comprovante|certidao|procuracao)|\bdocumento\w*/, rotulo: 'Documentos' },
-  { re: /\bandamento|\bnovidade|\bnoticia|\batualiza\w*|\bcomo (?:esta|ta|anda|vai) (?:o |meu )?processo|\be o (?:meu )?processo\b|\bsobre o (?:meu )?processo\b|\bmeu processo\b/, rotulo: 'Andamento do processo' },
-  { re: /\b(?:falar|conversar)\b.{0,20}\b(?:com )?(?:a |o )?(?:doutora|dra|advogad\w*|fernando|carolina)|\b(?:doutora|dra|advogad\w*|fernando|carolina)\b.{0,25}\b(?:ligar|retornar|responder|falar)|\bme (?:liga|ligar|retorna|retornar)\b/, rotulo: 'Pede contato do advogado' },
-  { re: /\b(?:esperando|aguardando)\b.{0,20}\b(?:retorno|resposta)|\bfico no aguardo\b|\balguma (?:novidade|resposta)\b/, rotulo: 'Aguarda retorno do escritório' },
-];
-const SAUDACAO_INICIAL = /^(?:(?:oi+e?|ola|opa|bom dia|boa tarde|boa noite|tudo bem|tudo bom|dra|doutora|doutor|fernando|carolina|desculpa(?: incomodar)?|com licenca)[\s,!.?]*)+/i;
-
-function capitalizar(t: string) { return t ? t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1) : t; }
-function limitarPalavras(t: string, max = 10) {
-  const p = t.split(/\s+/).filter(Boolean);
-  return p.length <= max ? p.join(' ') : `${p.slice(0, max - 1).join(' ')}…`;
-}
-
-/** Motivo do pedido em até 10 palavras: assunto reconhecido ou, sem ele, o começo da própria mensagem do cliente. */
-export function motivoCurto(textos: string[], audio = false): string {
-  const junto = fold(textos.join(' \n '));
-  const pergunta = /\?|\bduvida\b|\bsaber\b|\bpergunt/.test(junto);
-  for (const t of TOPICOS) {
-    if (!t.re.test(junto)) continue;
-    return limitarPalavras(t.assunto ? (pergunta ? `Dúvida sobre ${t.rotulo}` : capitalizar(t.rotulo)) : t.rotulo);
-  }
-  const principal = textos.find(x => mensagemDePedido(x)) ?? textos[0] ?? '';
-  const limpo = principal.replace(/\s+/g, ' ').replace(SAUDACAO_INICIAL, '').replace(/^[\s,.!-]+/, '').trim();
-  if (limpo) return limitarPalavras(capitalizar(limpo.replace(/[.!]+$/, '')), 10);
-  return audio ? 'Mensagem de áudio' : 'Pedido sem texto (conferir a conversa)';
-}
-
-// ---------- Urgência jurídica ----------
-const URGENTE = new RegExp([
-  '\\burgent\\w*', '\\burgencia', '\\bemergencia', '\\bsocorro\\b',
-  '\\bprazo\\b.{0,30}\\b(?:vence|vencendo|venceu|acaba|termina|hoje|amanha)',
-  '\\b(?:audiencia|pericia|julgamento)\\b.{0,40}\\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|essa semana|esta semana|semana que vem|proxima semana)',
-  '\\b(?:hoje|amanha)\\b.{0,40}\\b(?:audiencia|pericia)',
-  '\\bintimac\\w*', '\\bcitac\\w*', '\\boficial de justica', '\\bmandado\\b', '\\bliminar',
-  '\\bpres[oa]\\b', '\\bprisao', '\\bdespejo', '\\bpenhora',
-  '\\bbloque\\w*\\b.{0,20}\\b(?:conta|salario|bens|cartao)',
-  '\\bmedida protetiva', '\\bviolencia', '\\bameac\\w*',
-].join('|'));
-
-function dataEvento(data: string | undefined, hora: string | undefined): number | undefined {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(data ?? '');
-  if (!m) return undefined;
-  const h = /^(\d{1,2})h(\d{2})?$/.exec(hora ?? '') ?? undefined;
-  const t = Date.parse(`${m[3]}-${m[2]}-${m[1]}T${String(h?.[1] ?? '00').padStart(2, '0')}:${h?.[2] ?? '00'}:00-03:00`);
-  return Number.isFinite(t) ? t : undefined;
-}
-
-/** Urgência jurídica: termos de urgência no pedido ou audiência/perícia registrada nos próximos 7 dias. */
-export function urgenciaJuridica(textos: string[], c: Pick<Conversa, 'agenteAna'>, agora = new Date()): boolean {
-  if (URGENTE.test(fold(textos.join(' \n ')))) return true;
-  return (c.agenteAna?.eventosProcessuais ?? []).some(ev => {
-    if (ev.estado === 'cancelado') return false;
-    const t = dataEvento(ev.data, ev.hora);
-    return t !== undefined && t >= agora.getTime() - 3600000 && t <= agora.getTime() + 7 * 86400000;
-  });
-}
-
-// ---------- Análise da pendência ----------
-export type AnalisePendencia = { incluir: true; motivo: string; urgente: boolean } | { incluir: false; exclusao: ExclusaoPendencia };
+// ---------- Fila do advogado na tela do Atendimento ----------
+export type ExclusaoPendencia = 'sem_pedido' | 'comercial' | 'encerrada_pelo_cliente';
+export type AnalisePendencia = { incluir: true } | { incluir: false; exclusao: ExclusaoPendencia };
 
 /**
- * A pendência aberta precisa mesmo de retorno do Fernando? Lê todas as mensagens do cliente da solicitação:
+ * A pendência aberta precisa mesmo de retorno? Lê todas as mensagens do cliente da solicitação:
  * - propaganda, bot ou mensagem já marcada pelo filtro comercial: fora;
  * - nenhuma mensagem com pedido (só saudação, agradecimento, encerramento, "ok", emoji, conversa pessoal, arquivo sem
  *   texto): fora;
  * - o cliente disse depois do último pedido que resolveu ou que não precisa mais: fora;
  * - agradecimento depois de um pedido sem resposta não encerra nada: continua.
  */
-export function analisarPendencia(e: EncaminhamentoAdvogado, c: Conversa, agora = new Date(), canal = 'ultramsg'): AnalisePendencia {
+export function analisarPendencia(e: EncaminhamentoAdvogado, c: Conversa, canal = 'ultramsg'): AnalisePendencia {
   const doCliente = mensagensDaSolicitacao(e, c, canal).filter(m => m.de === 'cliente' && !m.apagadaParaTodos);
   const comercial = (texto: string, marcada?: string) => marcada === 'comercial' || marcada === 'duvida'
     || (() => { const r = classificarMensagemComercial(texto, { contatoConhecido: false }); return r.resultado === 'comercial' && !r.sinaisCliente.length; })();
   const uteis = doCliente.filter(m => !comercial(m.texto ?? '', m.filtroComercial?.resultado));
   const pedidos = uteis.filter(m => m.tipo === 'audio' || mensagemDePedido(m.texto ?? ''));
   if (!pedidos.length) return { incluir: false, exclusao: doCliente.length && !uteis.length ? 'comercial' : 'sem_pedido' };
-  const ultimo = pedidos.at(-1)!;
-  const posterior = uteis.slice(uteis.indexOf(ultimo) + 1);
-  if (posterior.some(m => clienteEncerrou(m.texto ?? ''))) return { incluir: false, exclusao: 'encerrada_pelo_cliente' };
-  const textos = pedidos.map(m => m.texto ?? '').filter(Boolean);
-  // Consulta processual (30/11/2026): o motivo curto gravado no encaminhamento (ex.: "Explicar ao cliente a última
-  // movimentação do processo") diz melhor o que o Fernando precisa fazer do que as palavras do cliente.
-  const motivo = e.origemFluxo === 'consulta_processual' && e.motivoRelatorio ? limitarPalavras(e.motivoRelatorio) : motivoCurto(textos, pedidos.some(m => m.tipo === 'audio'));
-  return { incluir: true, motivo, urgente: urgenciaJuridica(textos, c, agora) };
+  const posterior = uteis.slice(uteis.indexOf(pedidos.at(-1)!) + 1);
+  return posterior.some(m => clienteEncerrou(m.texto ?? '')) ? { incluir: false, exclusao: 'encerrada_pelo_cliente' } : { incluir: true };
 }
 
-/** Pendência aberta que entra no relatório (mesma regra na fila do advogado do Atendimento). */
+/** Pendência aberta que aparece na fila do advogado do Atendimento. */
 export function pendenteParaAdvogado(c: Conversa, agora = new Date(), canal = 'ultramsg'): EncaminhamentoAdvogado | undefined {
   const e = encaminhamentoPendente(c, canal, agora);
-  return e && analisarPendencia(e, c, agora, canal).incluir ? e : undefined;
+  return e && analisarPendencia(e, c, canal).incluir ? e : undefined;
 }
 
-const nomeValido = (n: string | undefined) => !!n?.trim() && !/^whatsapp\b/i.test(n.trim()) && !/^\+?\d[\d\s()-]+$/.test(n.trim()) && n.trim().toLowerCase() !== 'novo contato';
+// ---------- Lista do relatório ----------
+/** Conversa lida agora, com o nome de exibição e a relação com o escritório já resolvidos por quem chama. */
+export interface ConversaRelatorio extends Pick<EntradaAvaliacao, 'situacao' | 'salvoComoCliente'> {
+  id: string;
+  conversa: Conversa;
+  /** `nomeExibicaoContato` com a agenda do WhatsApp do escritório. */
+  nome: string;
+}
+export interface PendenciaFernando {
+  /** Conversa mais recente do cliente. */
+  conversaId: string;
+  /** Todas as conversas do mesmo número (um cliente aparece uma vez só). */
+  conversas: string[];
+  nome: string;
+  descricao: string;
+  /** Mensagem que abriu a pendência mais antiga ainda dentro do prazo. */
+  desde: string;
+  dias: number;
+}
+export interface ForaDoRelatorio { conversaId: string; nome: string; motivo: MotivoForaRelatorio; desde?: string | undefined }
+
+const ultimaData = (c: Conversa) => Math.max(0, ...(c.mensagens ?? []).map(m => Date.parse(m.dataHora ?? '')).filter(Number.isFinite));
 
 /**
- * Pendências do relatório: abertas (sem resposta efetiva nem marcação Respondido/Concluir), que pedem ação, um item por
- * cliente (mesmo telefone ou mesmo nome em mais de uma conversa: fica o pedido mais antigo; urgente se algum for).
+ * Conversas do mesmo número viram uma só, lida em ordem: a resposta dada numa delas vale para o cliente. Só o número
+ * completo junta conversas, nunca o nome: dois clientes com o mesmo nome são duas linhas.
  */
-export function pendenciasFernando(conversas: { id: string; conversa: Conversa }[], agora = new Date(), canal = 'ultramsg'): PendenciaFernando[] {
-  const porCliente = new Map<string, PendenciaFernando>();
-  for (const { id, conversa } of conversas) {
-    const e = encaminhamentoPendente(conversa, canal, agora);
-    if (!e) continue;
-    // Dúvida jurídica encaminhada só à Dra. Carolina (consulta processual): fica na fila, fora do relatório do Fernando.
-    if (somenteDra(e)) continue;
-    const a = analisarPendencia(e, conversa, agora, canal);
-    if (!a.incluir) continue;
-    const nomeCompleto = [e.nomeCliente, nomeRegistrado(conversa), nomeDoCaso(conversa)].find(nomeValido)?.trim();
-    const telefone = e.telefone || conversa.telefone || '';
-    const chave = chaveTelefone(telefone) ?? (nomeCompleto ? fold(nomeCompleto) : id);
-    const item: PendenciaFernando = { conversaId: id, chave, nomeCompleto, primeiroNome: primeiroNomeCliente(nomeCompleto), telefone, motivo: a.motivo, urgente: a.urgente, desde: e.criadoEm };
-    const atual = porCliente.get(chave);
-    if (!atual) { porCliente.set(chave, item); continue; }
-    const maisAntigo = Date.parse(item.desde) < Date.parse(atual.desde) ? item : atual;
-    porCliente.set(chave, { ...maisAntigo, urgente: atual.urgente || item.urgente, motivo: item.urgente && !atual.urgente ? item.motivo : maisAntigo.motivo });
+function porCliente(conversas: ConversaRelatorio[]): ConversaRelatorio[][] {
+  const grupos = new Map<string, ConversaRelatorio[]>();
+  for (const x of conversas) {
+    const chave = chaveContatoConversa(x.conversa) || `conversa:${x.id}`;
+    grupos.set(chave, [...(grupos.get(chave) ?? []), x]);
   }
-  return [...porCliente.values()].sort((x, y) => Number(y.urgente) - Number(x.urgente) || Date.parse(x.desde) - Date.parse(y.desde));
+  return [...grupos.values()].map(g => g.length > 1 ? [...g].sort((a, b) => ultimaData(b.conversa) - ultimaData(a.conversa)) : g);
+}
+function juntar(grupo: ConversaRelatorio[]): ConversaRelatorio {
+  const principal = grupo[0]!;
+  if (grupo.length === 1) return principal;
+  const unicas = <T extends { id: string }>(listas: (T[] | undefined)[]) => [...new Map(listas.flatMap(l => l ?? []).map(x => [x.id, x] as const)).values()];
+  return {
+    ...principal,
+    situacao: grupo.find(x => x.situacao === 'ativo')?.situacao ?? principal.situacao,
+    salvoComoCliente: grupo.some(x => x.salvoComoCliente),
+    conversa: {
+      ...principal.conversa,
+      mensagens: unicas(grupo.map(x => x.conversa.mensagens)),
+      encaminhamentos: unicas(grupo.map(x => x.conversa.encaminhamentos)).sort((a, b) => Date.parse(a.criadoEm) - Date.parse(b.criadoEm)),
+    },
+  };
 }
 
-export interface PendenciaExcluida { conversaId: string; nome: string; exclusao: ExclusaoPendencia; desde: string }
-export const ROTULO_EXCLUSAO: Record<ExclusaoPendencia, string> = {
-  sem_pedido: 'sem pedido (agradecimento, saudação, conversa pessoal ou arquivo sem texto)',
-  comercial: 'propaganda ou bot',
-  encerrada_pelo_cliente: 'o cliente disse que resolveu ou não precisa mais',
-  dra_carolina: 'dúvida jurídica encaminhada à Dra. Carolina',
-};
-
-/** Pendências abertas que ficaram fora do relatório e por quê (auditoria da Dra., sem envio). */
-export function pendenciasExcluidas(conversas: { id: string; conversa: Conversa }[], agora = new Date(), canal = 'ultramsg'): PendenciaExcluida[] {
-  return conversas.flatMap(({ id, conversa }) => {
-    const e = encaminhamentoPendente(conversa, canal, agora);
-    if (!e) return [];
-    const a: AnalisePendencia = somenteDra(e) ? { incluir: false, exclusao: 'dra_carolina' } : analisarPendencia(e, conversa, agora, canal);
-    if (a.incluir) return [];
-    const nome = primeiroNomeCliente([e.nomeCliente, nomeRegistrado(conversa), nomeDoCaso(conversa)].find(nomeValido)) ?? telefoneLegivel(e.telefone || conversa.telefone || '');
-    return [{ conversaId: id, nome, exclusao: a.exclusao, desde: e.criadoEm }];
-  });
+/** Avalia as conversas agora: quem entra (maior espera primeiro) e quem fica de fora, com o motivo. */
+export function pendenciasFernando(conversas: ConversaRelatorio[], agora = new Date(), canal = 'ultramsg'): { itens: PendenciaFernando[]; fora: ForaDoRelatorio[] } {
+  const itens: PendenciaFernando[] = [];
+  const fora: ForaDoRelatorio[] = [];
+  for (const grupo of porCliente(conversas)) {
+    const x = juntar(grupo);
+    const a = avaliarParaRelatorio(x.conversa, { agora, situacao: x.situacao, salvoComoCliente: x.salvoComoCliente, canal });
+    if (a.incluir) itens.push({ conversaId: x.id, conversas: grupo.map(g => g.id), nome: x.nome, descricao: a.descricao, desde: a.desde, dias: diasCorridos(a.desde, agora) });
+    else fora.push({ conversaId: x.id, nome: x.nome, motivo: a.motivo, desde: a.desde });
+  }
+  return { itens: itens.sort((a, b) => Date.parse(a.desde) - Date.parse(b.desde) || a.nome.localeCompare(b.nome, 'pt-BR')), fora };
 }
 
-/** "2 dias", "1 dia", "5 h", "40 min". */
-export function tempoCurto(desde: string, agora: Date): string {
-  const min = Math.max(0, Math.floor((agora.getTime() - Date.parse(desde)) / 60000));
-  if (!Number.isFinite(min)) return '—';
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h} h`;
-  const d = Math.floor(h / 24);
-  return `${d} dia${d > 1 ? 's' : ''}`;
-}
-
-/** Nome para a linha: primeiro nome; com dois clientes de mesmo primeiro nome, nome e sobrenome; sem nome, telefone. */
-function nomesDaLista(itens: PendenciaFernando[]): Map<PendenciaFernando, string> {
-  const contagem = new Map<string, number>();
-  for (const i of itens) if (i.primeiroNome) contagem.set(i.primeiroNome, (contagem.get(i.primeiroNome) ?? 0) + 1);
-  return new Map(itens.map(i => {
-    if (!i.primeiroNome) return [i, telefoneLegivel(i.telefone)];
-    if ((contagem.get(i.primeiroNome) ?? 0) < 2) return [i, i.primeiroNome];
-    const partes = (i.nomeCompleto ?? '').split(/\s+/).filter(Boolean);
-    const ultimo = partes.length > 1 ? partes.at(-1)! : '';
-    return [i, ultimo ? `${i.primeiroNome} ${ultimo.charAt(0).toLocaleUpperCase('pt-BR')}${ultimo.slice(1).toLocaleLowerCase('pt-BR')}` : i.primeiroNome];
-  }));
-}
+// ---------- Texto ----------
+export const TEXTO_SEM_PENDENCIAS = '✅ Nenhum cliente aguardando retorno dentro do período de acompanhamento.';
+/** O UltraMsg aceita até 4.096 caracteres por mensagem; a folga cobre emojis e o aviso de teste. */
+export const LIMITE_CARACTERES_PARTE = 3500;
 
 /** "09:00" → "09h"; "16:30" → "16h30". */
 export function rotuloHorario(horario: string): string {
   const [h, m] = horario.split(':');
   return `${(h ?? '').padStart(2, '0')}h${m && m !== '00' ? m : ''}`;
 }
+/** "Fernando" → "Dr. Fernando". Outro nome da configuração sai como a equipe escreveu (o tratamento não é inventado). */
+export function tratamentoResponsavel(nome: string): string {
+  const n = nome.trim();
+  return /^fernando\b/i.test(n) ? `Dr. ${n}` : n;
+}
+/** "Hoje", "1 dia", "5 dias". */
+export const tempoEspera = (dias: number) => dias <= 0 ? 'Hoje' : `${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+
+const FAIXAS: { titulo: string; de: (dias: number) => boolean }[] = [
+  { titulo: '🔴 Aguardando há 4 ou 5 dias', de: d => d >= 4 },
+  { titulo: '🟡 Aguardando há 2 ou 3 dias', de: d => d === 2 || d === 3 },
+  // O modelo não dizia onde fica a pendência de 1 dia: junto com as de hoje.
+  { titulo: '🟢 Pendências recentes', de: d => d <= 1 },
+];
+const linhas = (itens: PendenciaFernando[]) => FAIXAS.flatMap(f => {
+  const da = itens.filter(i => f.de(i.dias));
+  return da.length ? [f.titulo, ...da.map(i => `• ${i.nome} — ${i.descricao} | ${tempoEspera(i.dias)}`)] : [];
+});
 
 export interface OpcoesTextoFernando {
   horario: string;
-  /** Link único para a lista completa (Atendimento filtrado na fila do advogado). */
-  linkLista: string;
-  /** Verificação da fila completa e sem falhas? Sem ela, nunca "nenhum cliente" e um aviso curto. */
-  verificada: boolean;
+  responsavel: string;
+  limite?: number | undefined;
+  /** Continuação de um relatório que parou no meio: partes já aceitas, total de partes anunciado e de clientes. */
+  retomada?: { aceitas: number; totalPartes: number } | undefined;
+}
+export interface ParteTexto {
+  texto: string;
+  /** Começo da mensagem (título e número da parte, sem dado de cliente), para conferir no UltraMsg. */
+  inicio: string;
+  conversas: string[];
 }
 
 /**
- * Texto do relatório no formato da Dra.: uma mensagem, no máximo 10 clientes e 1.500 caracteres; o restante vira
- * "+ N" com um único link. Sem pendências (com verificação completa): só a linha de nenhum cliente.
+ * Texto do relatório, no modelo aprovado. Uma mensagem; acima do limite, partes numeradas com todos os clientes (nunca
+ * "+ N na lista completa"). O total é sempre a quantidade de clientes listados.
  */
-export function textoRelatorioFernando(pendencias: PendenciaFernando[], agora: Date, o: OpcoesTextoFernando): string {
-  const total = pendencias.length;
-  if (!total) {
-    return o.verificada ? TEXTO_SEM_PENDENCIAS : `⚠️ Não foi possível validar as pendências neste horário. Confira no Manager ADV: ${o.linkLista}`;
+export function textoRelatorioFernando(itens: PendenciaFernando[], o: OpcoesTextoFernando): { total: number; partes: ParteTexto[] } {
+  const titulo = `📋 PENDÊNCIAS — CS LAWYERS | ${rotuloHorario(o.horario)}`;
+  const total = itens.length;
+  if (!total) { const texto = `${titulo}\n${TEXTO_SEM_PENDENCIAS}`; return { total, partes: [{ texto, inicio: titulo, conversas: [] }] }; }
+  const limite = o.limite ?? LIMITE_CARACTERES_PARTE;
+  const aceitas = o.retomada?.aceitas ?? 0;
+  const comeco = (n: number, de: number) => de > 1 ? `${titulo}\nParte ${n}/${de}` : titulo;
+  const cabecalho = (n: number, de: number) => [
+    comeco(n, de),
+    ...(n === 1 ? [`👨‍⚖️ Responsável: ${tratamentoResponsavel(o.responsavel)}`, `Total: ${total} ${total === 1 ? 'cliente aguardando' : 'clientes aguardando'} retorno.`] : []),
+  ].join('\n');
+  const grupos: PendenciaFernando[][] = [[]];
+  for (const i of itens) {
+    const atual = grupos.at(-1)!;
+    // Medida com o cabeçalho da primeira parte e numeração de dois dígitos: nenhuma parte passa do limite.
+    if (atual.length && `${cabecalho(1, 99)}\n${linhas([...atual, i]).join('\n')}`.length > limite) grupos.push([i]); else atual.push(i);
   }
-  const montar = (mostrados: PendenciaFernando[]) => {
-    const nomes = nomesDaLista(mostrados);
-    const linha = (i: PendenciaFernando) => `• ${nomes.get(i)} — ${i.motivo} | ${tempoCurto(i.desde, agora)}`;
-    const urgentes = mostrados.filter(i => i.urgente), demais = mostrados.filter(i => !i.urgente);
-    const restantes = total - mostrados.length;
-    return [
-      `📋 PENDÊNCIAS — CS LAWYERS | ${rotuloHorario(o.horario)}`,
-      `Total: ${total} ${total === 1 ? 'cliente aguardando' : 'clientes aguardando'} retorno.`,
-      ...(urgentes.length ? ['', '🔴 Urgentes', ...urgentes.map(linha)] : []),
-      ...(demais.length ? ['', urgentes.length ? '🟡 Demais pendências' : '🟡 Pendências', ...demais.map(linha)] : []),
-      '',
-      ...(restantes > 0 ? [`+ ${restantes} ${restantes === 1 ? 'cliente' : 'clientes'} na lista completa: ${o.linkLista}`] : []),
-      ...(o.verificada ? [] : ['⚠️ Lista pode estar incompleta (verificação da fila em andamento).']),
-      'Acesse o Manager ADV para realizar os atendimentos.',
-    ].join('\n');
-  };
-  let n = Math.min(LIMITE_CLIENTES_RELATORIO, total);
-  let texto = montar(pendencias.slice(0, n));
-  while (texto.length > LIMITE_CARACTERES_RELATORIO && n > 1) { n--; texto = montar(pendencias.slice(0, n)); }
-  return texto;
+  // Retomada: mantém o número de partes já anunciado ao Fernando, dividindo o que falta.
+  const faltam = (o.retomada?.totalPartes ?? 0) - aceitas;
+  while (grupos.length < faltam && grupos.some(g => g.length > 1)) {
+    const maior = grupos.reduce((a, b) => b.length > a.length ? b : a);
+    grupos.splice(grupos.indexOf(maior), 1, maior.slice(0, Math.ceil(maior.length / 2)), maior.slice(Math.ceil(maior.length / 2)));
+  }
+  const de = aceitas + grupos.length;
+  return { total, partes: grupos.map((g, k) => ({ texto: `${cabecalho(aceitas + k + 1, de)}\n${linhas(g).join('\n')}`, inicio: comeco(aceitas + k + 1, de), conversas: g.flatMap(i => i.conversas) })) };
 }

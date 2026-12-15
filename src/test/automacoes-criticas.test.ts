@@ -9,7 +9,7 @@ import { executarCamadaOperacional, ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA
 import { decidirConfirmacaoOperacional } from '@/lib/atendimento/operacional/confirmacao';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
-import { pendenciasFernando, tempoCurto } from '@/lib/atendimento/relatorio-fernando';
+import { pendenciasFernando } from '@/lib/atendimento/relatorio-fernando';
 import { type Conversa } from '@/lib/mock-data';
 import { conversas } from '@/test/dados-ficticios';
 import { comMonitoramento } from './helpers/ana-monitoramento-memoria';
@@ -287,7 +287,7 @@ function bancoRelatorio(casos: { id: string; owner_id: string; dados: Conversa }
   const base = {
     from(tabela: string) {
       const q = {
-        select: () => q, eq: () => q, not: () => q, like: () => q,
+        select: () => q, eq: () => q, not: () => q, like: () => q, in: () => q, gte: () => q, order: () => q, range: () => q,
         then: (ok: (v: unknown) => unknown) => Promise.resolve(tabela === 'office_workspace' ? { data: [], error: null } : { data: casos, error: null }).then(ok),
         maybeSingle: async () => ({ data: null, error: null }),
       };
@@ -297,36 +297,33 @@ function bancoRelatorio(casos: { id: string; owner_id: string; dados: Conversa }
   };
   return comMonitoramento(base as unknown as SupabaseClient<Database>);
 }
-const VERIFICADA = async () => ({ completa: true, ok: true, naoVerificadas: 0 });
+const avaliada = (conversa: Conversa, agora: Date) => pendenciasFernando([{ id: 'a', conversa, nome: 'Marina Fictícia Souza', situacao: 'ativo' }], agora);
 
 describe('relatório do Fernando na camada operacional', () => {
   const AS16 = new Date('2026-11-26T19:00:00Z'); // quinta-feira, 16:00 em São Paulo
   it('três execuções simultâneas às 16h (job de 1 min, monitor e "executar agora"): uma única mensagem', async () => {
     const b = bancoRelatorio([comPendencia('a', '2026-11-25T13:00:00Z')]);
     const enviar = vi.fn(async () => ({ ok: true, idExterno: 'w1' }));
-    await Promise.all([1, 2, 3].map(() => enviarRelatoriosAdvogado(b.db, AS16, { enviar, reconciliar: VERIFICADA, base: 'https://app' })));
+    await Promise.all([1, 2, 3].map(() => enviarRelatoriosAdvogado(b.db, AS16, { enviar })));
     expect(enviar).toHaveBeenCalledOnce();
     expect(b.linhas.get(idRelatorio('5511991737442', '2026-11-26', '16:00'))?.estado).toMatchObject({ estado: 'enviado', pendentes: 1 });
   });
   it('pendência de dia anterior continua no relatório até a equipe responder ou concluir; o envio do relatório não conclui nada', async () => {
     const pend = comPendencia('a', '2026-11-24T13:00:00Z');
     const agora = AS16;
-    expect(pendenciasFernando([{ id: 'a', conversa: pend.dados }], agora)).toHaveLength(1);
+    expect(avaliada(pend.dados, agora).itens).toMatchObject([{ dias: 2 }]);
     const id = pend.dados.encaminhamentos?.[0]?.id ?? '';
     // Botão "Respondido" (equipe) e "Concluir": saem do relatório; o relatório nunca marca nada sozinho.
     for (const status of ['respondido', 'concluido'] as const) {
       const marcada = marcarEncaminhamento(pend.dados, id, status, 'Fernando', agora).conversa;
-      expect(pendenciasFernando([{ id: 'a', conversa: marcada }], agora)).toHaveLength(0);
+      expect(avaliada(marcada, agora).itens).toHaveLength(0);
     }
-    expect(tempoCurto('2026-11-24T13:00:00Z', agora)).toBe('2 dias');
-    expect(tempoCurto('2026-11-26T18:20:00Z', agora)).toBe('40 min');
-    expect(tempoCurto('2026-11-22T13:00:00Z', agora)).toBe('4 dias'); expect(tempoCurto('2026-11-25T19:00:00Z', agora)).toBe('1 dia'); expect(tempoCurto('2026-11-26T14:00:00Z', agora)).toBe('5 h');
   });
   it('relatório das 09h perdido (agendador parado) sai até 11h; depois disso nunca sai atrasado nem acumulado', async () => {
     const b = bancoRelatorio([comPendencia('a', '2026-11-25T13:00:00Z')]);
     const enviar = vi.fn(async () => ({ ok: true }));
-    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T14:10:00Z'), { enviar, reconciliar: VERIFICADA })).toMatchObject({ devidos: 0 }); // 11:10
+    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T14:10:00Z'), { enviar })).toMatchObject({ devidos: 0 }); // 11:10
     expect(enviar).not.toHaveBeenCalled();
-    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T13:30:00Z'), { enviar, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1 }); // 10:30
+    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T13:30:00Z'), { enviar })).toMatchObject({ enviados: 1 }); // 10:30
   });
 });

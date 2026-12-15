@@ -402,7 +402,7 @@ describe('Modelo oficial: cenários B a F', () => {
     expect(h.enviados()[0]).not.toMatch(/verifiquei|movimenta/i);
     expect(h.saved.encaminhamentos?.[0]).toMatchObject({ destinos: ['fernando'], motivosInternos: ['falha_consulta'] });
     expect(h.saved.avisosEquipe?.some(a => a.prioridade && a.texto.startsWith('Consulta processual não concluída'))).toBe(true);
-    expect(pendenciasFernando([{ id: h.saved.id, conversa: h.saved }], AGORA).map(p => p.motivo)).toEqual(['Andamento do processo: consulta não concluída']);
+    expect(pendenciasFernando([{ id: h.saved.id, conversa: h.saved, nome: 'Marina', situacao: 'ativo' }], AGORA).itens.map(p => p.descricao)).toEqual(['Andamento do processo']);
     expect(h.saved.agenteAna?.consultaProcessual?.pedidos?.find(p => p.mensagemId === id)?.estado).toBe('encaminhada');
   });
   it('32 · F · ProJuris lento além do prazo total: Fernando, nunca silêncio', async () => {

@@ -12,7 +12,8 @@ import type { Database, Json } from '@/integrations/supabase/types';
  */
 type Db = SupabaseClient<Database>;
 
-export const MOTIVO_RELATORIO_VAZIO = 'Relatório das 09h de 27/11/2026: a fila do advogado só recebia pendências criadas pela Anne a partir de mensagens novas, depois da publicação e em modo Automático. Pedidos anteriores, conversas em atendimento humano (Híbrido/Humano) e contatos que não passaram pela identificação nunca entravam na fila, e o relatório não verificava as conversas antes de enviar: lista vazia virava "não há clientes aguardando". Agora todas as conversas são verificadas antes de cada relatório e falha de verificação nunca vira lista vazia.';
+/** Explicação no topo da auditoria (15/12/2026: o relatório deixou de depender da fila gravada). */
+export const EXPLICACAO_RELATORIO = 'O relatório das 09h e das 16h lê as conversas na hora do envio e lista só pedidos sem resposta de até 5 dias corridos. Pedidos mais antigos continuam aqui e na fila do Atendimento.';
 
 async function exigirGestor(supabase: Db, userId: string) {
   const [senior, admin] = await Promise.all([
@@ -28,9 +29,8 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   const { lerEstadoReconciliacao } = await import('./reconciliacao-advogado.server');
   const { destinatariosRelatorio, pendenciasDoDestinatario, soConfigDeGestores } = await import('./relatorio-advogado.server');
   const { lerConfigEncaminhamento } = await import('./secretaria/encaminhamento-config');
-  const { linkFilaAdvogado, verificacaoSemFalhas, horarioRelatorioDevido, horaSP } = await import('./encaminhamento-advogado');
+  const { horarioRelatorioDevido, horaSP } = await import('./encaminhamento-advogado');
   const { textoRelatorioFernando } = await import('./relatorio-fernando');
-  const { urlPublicaApp } = await import('./url-publica');
   const [estado, proprio, todos] = await Promise.all([
     lerEstadoReconciliacao(admin),
     supabase.from('office_workspace').select('dados').eq('owner_id', userId).maybeSingle(),
@@ -40,16 +40,11 @@ async function montarPrevia(admin: Db, supabase: Db, userId: string, agora: Date
   const cfg = lerConfigEncaminhamento((proprio.data?.dados as { secretaria?: { encaminhamento?: unknown } } | null)?.secretaria?.encaminhamento);
   const { lista, configPorOwner } = destinatariosRelatorio(await soConfigDeGestores(admin, (todos.data ?? []) as { owner_id: string; dados: unknown }[]));
   const destinatario = lista.find(d => d.numero === cfg.whatsapp) ?? lista[0];
-  const base = urlPublicaApp(process.env['PUBLIC_APP_URL']);
-  const { itens, excluidas } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, base, agora) : { itens: [], excluidas: [] };
-  const ult = estado.ultimaCompleta;
-  const verificacao = ult
-    ? { completa: true, naoVerificadas: ult.naoVerificadas, ...(ult.ok ? {} : { falha: ult.falha ?? 'falhas durante a verificação' }) }
-    : { completa: false, naoVerificadas: 0, falha: 'verificação ainda não executada' };
+  const { itens, fora } = destinatario ? await pendenciasDoDestinatario(admin, destinatario, configPorOwner, agora) : { itens: [], fora: [] };
   // Prévia no formato do relatório (horário devido agora ou, fora dele, o horário atual); nada é enviado.
   const horario = horarioRelatorioDevido(destinatario?.horarios ?? cfg.horarios, agora)?.horario ?? horaSP(agora);
-  const texto = textoRelatorioFernando(itens, agora, { horario, linkLista: linkFilaAdvogado(base), verificada: verificacaoSemFalhas(verificacao) });
-  return { estado, destinatario, itens, excluidas, texto, verificacao };
+  const { partes } = textoRelatorioFernando(itens, { horario, responsavel: destinatario?.responsavel ?? cfg.responsavel });
+  return { estado, destinatario, itens, fora, partes };
 }
 
 export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
@@ -73,19 +68,22 @@ export const lerAuditoriaFilaAdvogado = createServerFn({ method: 'GET' })
     const comNome = (l: { conversaId: string; motivo: string; desde?: string | undefined }[] | undefined) => (l ?? []).map(e => ({ ...e, nome: nomes.get(e.conversaId) ?? 'Conversa' }));
     const u = p.estado.ultimaCompleta;
     return {
-      motivo: MOTIVO_RELATORIO_VAZIO,
+      motivo: EXPLICACAO_RELATORIO,
       ultima: u ? { iniciadaEm: u.iniciadaEm, concluidaEm: u.concluidaEm, ok: u.ok, falha: u.falha ?? null, analisadas: u.analisadas, contagem: u.contagem, naoVerificadas: u.naoVerificadas, foraDoWhatsApp: u.foraDoWhatsApp ?? 0, criadas: u.criadas, atualizadas: u.atualizadas } : null,
       emAndamento: p.estado.emAndamento ? { iniciadaEm: p.estado.emAndamento.iniciadaEm, analisadas: p.estado.emAndamento.analisadas } : null,
       ambiguas: comNome(u?.exemplos.ambiguas), antigas: comNome(u?.exemplos.antigas), naoVerificadas: comNome(u?.exemplos.naoVerificadas),
-      previa: p.texto,
+      previa: p.partes.map(x => x.texto).join('\n\n'),
       pendentes: p.itens.length,
-      // Classificação de cada pendência aberta (30/11/2026): entrou no relatório ou ficou de fora, e por quê.
+      // Classificação das conversas lidas para o relatório (15/12/2026): quem entrou e quem ficou de fora, e por quê.
+      // Ambíguas primeiro: são as que a equipe precisa conferir. As já respondidas e as sem pedido não são listadas.
       classificacao: await (async () => {
-        const { ROTULO_EXCLUSAO, tempoCurto } = await import('./relatorio-fernando');
+        const [{ tempoEspera }, { diasCorridos, ROTULO_FORA_RELATORIO }] = await Promise.all([import('./relatorio-fernando'), import('./relatorio-elegibilidade')]);
         const agora = new Date();
+        const semInteresse = new Set(['respondida', 'sem_pedido', 'fora_do_whatsapp']);
+        const excluidas = p.fora.filter(f => !semInteresse.has(f.motivo)).sort((a, b) => Number(b.motivo === 'ambigua') - Number(a.motivo === 'ambigua'));
         return {
-          incluidas: p.itens.map(i => ({ conversaId: i.conversaId, nome: i.primeiroNome ?? i.telefone, motivo: i.motivo, urgente: i.urgente, tempo: tempoCurto(i.desde, agora) })),
-          excluidas: p.excluidas.map(e => ({ conversaId: e.conversaId, nome: e.nome, motivo: ROTULO_EXCLUSAO[e.exclusao], tempo: tempoCurto(e.desde, agora) })),
+          incluidas: p.itens.map(i => ({ conversaId: i.conversaId, nome: i.nome, motivo: i.descricao, tempo: tempoEspera(i.dias) })),
+          excluidas: excluidas.map(f => ({ conversaId: f.conversaId, nome: f.nome, motivo: ROTULO_FORA_RELATORIO[f.motivo], tempo: f.desde ? tempoEspera(diasCorridos(f.desde, agora)) : null })),
         };
       })(),
       destinatario: p.destinatario ? { responsavel: p.destinatario.responsavel, numero: p.destinatario.numero } : null,
@@ -122,8 +120,9 @@ export const enviarRelatorioAdvogadoAgora = createServerFn({ method: 'POST' })
     const reserva = await supabaseAdmin.from('ana_monitoramento').insert({ id, estado: { estado: 'enviando', por: autor, em: agora.toISOString() } as unknown as Json, verificado_em: agora.toISOString() });
     if (reserva.error) throw new Error('Um relatório acabou de ser enviado neste minuto; aguarde antes de enviar de novo.');
     const { enviarTextoResponsavel } = await import('./canais/ultramsg');
-    const r = await enviarTextoResponsavel(p.destinatario.numero, p.texto);
-    await supabaseAdmin.from('ana_monitoramento').update({ estado: { estado: r.ok ? 'enviado' : r.ambiguo ? 'incerto' : 'falhou', por: autor, em: agora.toISOString(), pendentes: p.itens.length, ...(r.erro ? { erro: r.erro } : {}) } as unknown as Json }).eq('id', id);
+    const { enviarPartesRelatorio } = await import('./relatorio-advogado.server');
+    const r = await enviarPartesRelatorio(p.destinatario.numero, p.partes, (numero, texto, referencia) => enviarTextoResponsavel(numero, texto, process.env, referencia), id);
+    await supabaseAdmin.from('ana_monitoramento').update({ estado: { estado: r.ok ? 'enviado' : r.ambiguo ? 'incerto' : 'falhou', por: autor, em: agora.toISOString(), pendentes: p.itens.length, ...(p.partes.length > 1 ? { totalPartes: p.partes.length, partesAceitas: r.aceitas } : {}), ...(r.erro ? { erro: r.erro } : {}) } as unknown as Json }).eq('id', id);
     await context.supabase.rpc('registrar_audit_log', { p_ator: autor, p_perfil: 'equipe', p_acao: 'relatorioAdvogado', p_resumo: `Relatório corrigido enviado manualmente a ${p.destinatario.responsavel}: ${p.itens.length} pendente(s)`, p_status: r.ok ? 'sucesso' : 'erro', ...(r.ok ? {} : { p_erro: r.erro ?? 'Envio não confirmado.' }) });
     if (!r.ok) throw new Error(r.ambiguo ? 'O WhatsApp não confirmou o envio (pode ter saído). Confira com o Fernando antes de reenviar.' : (r.erro ?? 'Envio recusado.'));
     return { ok: true as const, pendentes: p.itens.length };

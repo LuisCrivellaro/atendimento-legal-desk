@@ -10,6 +10,7 @@ import { aplicarReconciliacao, avaliarConversaAdvogado, type TipoConversaAdvogad
 import { lerConfigEncaminhamento, type ConfigEncaminhamento } from './secretaria/encaminhamento-config';
 import { origemMensagem } from './secretaria/origem';
 import { nomeRegistrado } from './nome-cliente';
+import { chaveContatoConversa, codigoDeCasoNoNome, nomeSalvoContato, type NomeContatoWhatsApp } from './nomes-contatos';
 
 type Db = SupabaseClient<Database>;
 
@@ -77,23 +78,44 @@ function processosDaPessoa(base: BaseProjuris, codigo: number): ProcessoPJ[] {
   return (base.processos[String(codigo)] ?? []).flatMap(p => { const m = processoDe(p); return m && m.envolvidos.some(e => e.codigoPessoa === codigo && e.cliente) ? [m] : []; });
 }
 
+/** Réplica local do ProJuris da conta; undefined = indisponível (o vínculo fica sem confirmação). */
+export async function baseProjurisDaConta(db: Db, owner: string): Promise<BaseProjuris | undefined> {
+  const r = await db.from('projuris_base').select('carteira').eq('owner_id', owner).maybeSingle();
+  return r.error ? undefined : baseDe(r.data?.carteira) ?? undefined;
+}
+
+/**
+ * Relação da pessoa com o escritório pela réplica local (sem consulta ao ProJuris), igual na fila e no relatório.
+ * `nomeSalvo` com código RT/AC é prova de cliente da casa (15/12/2026): nunca contato novo da Anne.
+ */
+export function relacaoPelaReplica(c: Conversa, base: BaseProjuris | undefined, nomeSalvo = '') {
+  const telefone = c.telefone ?? '';
+  const local = base ? identificarNaBase(base, telefone) : undefined;
+  const semEquipe = !c.mensagens.some(m => origemMensagem(m) === 'equipe');
+  // Ausência na réplica filtrada não prova lead: com histórico da equipe, o vínculo fica em conferência.
+  const identidade = local && (local.tipo !== 'nao_encontrado' || semEquipe) ? local : undefined;
+  const processos = base && local?.tipo === 'unico' ? processosDaPessoa(base, local.pessoa.codigo) : [];
+  const salvoComoCliente = codigoDeCasoNoNome(nomeSalvo);
+  const rel = relacionamentoAna(c, telefone, 'ultramsg', identidade, local?.tipo === 'unico' ? processos.length : undefined, salvoComoCliente);
+  return { local, processos, rel, salvoComoCliente };
+}
+
 type Linha = { id: string; owner_id: string; dados: Conversa };
-interface Contexto { configs: Map<string, ConfigEncaminhamento>; baseDoDono: (owner: string) => Promise<BaseProjuris | undefined>; atualizar: typeof import('./ana.server').atualizarConversa }
+type Contatos = Record<string, NomeContatoWhatsApp>;
+interface Contexto { configs: Map<string, ConfigEncaminhamento>; contatos: Map<string, Contatos>; baseDoDono: (owner: string) => Promise<BaseProjuris | undefined>; atualizar: typeof import('./ana.server').atualizarConversa }
 
 async function contexto(db: Db): Promise<Contexto | { falha: string }> {
   const ws = await db.from('office_workspace').select('owner_id,dados');
   if (ws.error) return { falha: 'configuração das áreas de trabalho indisponível' };
   const configs = new Map<string, ConfigEncaminhamento>(((ws.data ?? []) as { owner_id: string; dados: unknown }[]).map(w => [w.owner_id, lerConfigEncaminhamento((w.dados as { secretaria?: { encaminhamento?: unknown } } | null)?.secretaria?.encaminhamento)]));
+  const contatos = new Map<string, Contatos>(((ws.data ?? []) as { owner_id: string; dados: unknown }[]).map(w => [w.owner_id, (w.dados as { agendaWhatsApp?: { contatos?: Contatos } } | null)?.agendaWhatsApp?.contatos ?? {}]));
   const bases = new Map<string, BaseProjuris | null>();
   const baseDoDono = async (owner: string) => {
-    if (!bases.has(owner)) {
-      const r = await db.from('projuris_base').select('carteira').eq('owner_id', owner).maybeSingle();
-      bases.set(owner, r.error ? null : baseDe(r.data?.carteira) ?? null);
-    }
+    if (!bases.has(owner)) bases.set(owner, await baseProjurisDaConta(db, owner) ?? null);
     return bases.get(owner) ?? undefined;
   };
   const { atualizarConversa } = await import('./ana.server');
-  return { configs, baseDoDono, atualizar: atualizarConversa };
+  return { configs, contatos, baseDoDono, atualizar: atualizarConversa };
 }
 
 /** Avalia uma conversa e grava a pendência (CAS) quando houver; mesma regra nas duas formas de varredura. */
@@ -107,12 +129,7 @@ async function avaliarLinha(db: Db, linha: Linha, ctx: Contexto, passagem: Resum
     if (doWhatsApp && cfg.ativo) {
       const base = await ctx.baseDoDono(linha.owner_id);
       const telefone = c.telefone ?? '';
-      const local = base ? identificarNaBase(base, telefone) : undefined;
-      const semEquipe = !c.mensagens.some(m => origemMensagem(m) === 'equipe');
-      // Ausência na réplica filtrada não prova lead: com histórico da equipe, o vínculo fica em conferência.
-      const identidade = local && (local.tipo !== 'nao_encontrado' || semEquipe) ? local : undefined;
-      const processos = base && local?.tipo === 'unico' ? processosDaPessoa(base, local.pessoa.codigo) : [];
-      const rel = relacionamentoAna(c, telefone, 'ultramsg', identidade, local?.tipo === 'unico' ? processos.length : undefined);
+      const { local, processos, rel } = relacaoPelaReplica(c, base, nomeSalvoContato(ctx.contatos.get(linha.owner_id)?.[chaveContatoConversa(c)]));
       const av = avaliarConversaAdvogado(c, { situacao: rel.situacao, agora, identificacaoIndisponivel: !base });
       passagem.contagem[av.tipo]++;
       if (av.tipo === 'ambigua') exemplo(passagem.exemplos.ambiguas, { conversaId: linha.id, motivo: av.motivo, desde: av.desde });

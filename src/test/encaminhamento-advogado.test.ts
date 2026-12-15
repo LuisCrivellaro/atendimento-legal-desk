@@ -45,6 +45,7 @@ const ANNE = { autor: 'Ana · assistente virtual' };
 const proc = (codigo: number, numero: string, assunto: string, vara: string, segredoJustica = false): ProcessoPJ => ({ codigo, numero, assunto, vara, orgao: vara.includes('Trabalho') ? 'TRT-2' : 'TJSP', segredoJustica, envolvidos: [] });
 const resultado = (mensagem: string, intencao: AnaResult['intencao'] = 'duvida_geral'): AnaResult => ({ acao: 'enviar', mensagem, intencao, urgente: false, encaminhar_humano: false, motivo_aprovacao: '', proximo_passo: '', dados_coletados: { nome: '', cpf: '', assunto: '', email: '' } });
 const dados = (mensagemId: string, texto: string, extra: Partial<DadosEncaminhamento> = {}): DadosEncaminhamento => ({ conversaId: 'conv', mensagemId, texto, responsavel: 'Fernando', nomeCliente: 'Marina Fictícia Souza', telefone: TEL, processo: '', aviso: 'enviando', ...extra });
+const VAZIO_09H = `📋 PENDÊNCIAS — CS LAWYERS | 09h\n${TEXTO_SEM_PENDENCIAS}`;
 const FIXA = 'Já iremos retornar sua mensagem 😊\n📍 Por gentileza, nos informe a sua solicitação/ dúvida que encaminharemos para o advogado retornar assim que possível.';
 
 describe('mensagem obrigatória (correspondência exata)', () => {
@@ -179,29 +180,28 @@ describe('relatório ao advogado: texto, horários e fuso', () => {
   const agora = new Date('2026-11-26T12:00:00Z'); // 09:00 em São Paulo
   const comPendencia = (id: string, nome: string, quando: string, texto: string, extra: Partial<Conversa> = {}) => {
     const c = conversa({ id, mensagens: [msg(`${id}-1`, 'cliente', texto, quando)], ...extra });
-    return { id, conversa: registrarEncaminhamento(c, dados(`${id}-1`, texto, { conversaId: id, nomeCliente: nome, processo: id === 'b' ? '' : 'nº 1000001-11.2026.5.02.0001 · TRT-2' }), 'ultramsg', new Date(quando)).conversa };
+    return { id, nome: nome || 'sem nome', situacao: 'ativo' as const, conversa: registrarEncaminhamento(c, dados(`${id}-1`, texto, { conversaId: id, nomeCliente: nome, processo: id === 'b' ? '' : 'nº 1000001-11.2026.5.02.0001 · TRT-2' }), 'ultramsg', new Date(quando)).conversa };
   };
-  it('sem pendências (verificação completa): só a linha de nenhum cliente', () => {
-    expect(textoRelatorioFernando([], agora, { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado', verificada: true })).toBe(TEXTO_SEM_PENDENCIAS);
+  it('sem pendências: cabeçalho e a linha de nenhum cliente', () => {
+    expect(textoRelatorioFernando([], { horario: '09:00', responsavel: 'Fernando' }).partes.map(p => p.texto)).toEqual([VAZIO_09H]);
   });
-  it('formato curto da Dra. (30/11/2026): só quem precisa de retorno; saudação, respondidos e concluídos fora', () => {
+  it('modelo aprovado (15/12/2026): só quem precisa de retorno; saudação, respondidos e concluídos fora', () => {
     const a = comPendencia('a', 'Marina Fictícia Souza', '2026-11-26T11:30:00Z', 'Quero falar com a Dra. sobre a audiência');
-    const b = comPendencia('b', '', '2026-11-24T19:10:00Z', 'Oi');
-    const respondida = comPendencia('c', 'Joana Teste Lima', '2026-11-25T12:00:00Z', 'Dúvida sobre acordo');
+    const b = comPendencia('b', '', '2026-11-24T19:10:00Z', 'Oi', { telefone: '5511990000002' });
+    const respondida = comPendencia('c', 'Joana Teste Lima', '2026-11-25T12:00:00Z', 'Dúvida sobre acordo', { telefone: '5511990000003' });
     respondida.conversa = { ...respondida.conversa, mensagens: [...respondida.conversa.mensagens, msg('c-2', 'escritorio', 'Joana, o acordo ainda depende da homologação do juiz.', '2026-11-25T13:00:00Z', EQUIPE)] };
-    const concluida = comPendencia('d', 'Carlos', '2026-11-25T12:00:00Z', 'Dúvida');
+    const concluida = comPendencia('d', 'Carlos', '2026-11-25T12:00:00Z', 'Tenho uma dúvida', { telefone: '5511990000004' });
     concluida.conversa = marcarEncaminhamento(concluida.conversa, concluida.conversa.encaminhamentos![0]!.id, 'concluido', 'Fernando').conversa;
-    const itens = pendenciasFernando([a, b, respondida, concluida], agora);
+    const { itens, fora } = pendenciasFernando([a, b, respondida, concluida], agora);
+    expect(fora.map(f => [f.conversaId, f.motivo])).toEqual([['b', 'sem_pedido'], ['c', 'respondida'], ['d', 'respondida']]);
     expect(itens.map(i => i.conversaId)).toEqual(['a']);
-    expect(textoRelatorioFernando(itens, agora, { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado', verificada: true })).toBe([
+    expect(textoRelatorioFernando(itens, { horario: '09:00', responsavel: 'Fernando' }).partes.map(p => p.texto)).toEqual([[
       '📋 PENDÊNCIAS — CS LAWYERS | 09h',
+      '👨‍⚖️ Responsável: Dr. Fernando',
       'Total: 1 cliente aguardando retorno.',
-      '',
-      '🟡 Pendências',
-      '• Marina — Audiência | 30 min',
-      '',
-      'Acesse o Manager ADV para realizar os atendimentos.',
-    ].join('\n'));
+      '🟢 Pendências recentes',
+      '• Marina Fictícia Souza — Audiência do processo | Hoje',
+    ].join('\n')]);
   });
   it('disparo às 09h e às 16h no horário de Brasília, com janela de 2 h e nunca fora dela', () => {
     const h = ['09:00', '16:00'];
@@ -261,12 +261,12 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
   const escritasCasos: unknown[] = [];
   const db = {
     from(tabela: string) {
-      let op: 'select' | 'insert' | 'update' = 'select'; let valor: { id?: string; estado?: EstadoRelatorioAdvogado } = {}; const filtros: [string, string][] = []; let campos = '';
+      let op: 'select' | 'insert' | 'update' = 'select'; let valor: { id?: string; estado?: EstadoRelatorioAdvogado } = {}; const filtros: [string, string][] = []; let campos = ''; let desde = ''; let ids: string[] | undefined;
       const exec = () => {
         if (tabela === 'office_workspace') return { data: workspaces, error: null };
         // A02: a configuração do relatório só vale de sênior/admin; aqui os donos das áreas de trabalho são gestores.
         if (tabela === 'user_roles') return { data: workspaces.map(w => ({ user_id: w.owner_id, role: 'advogada_senior' })), error: null };
-        if (tabela === 'casos') { if (op !== 'select') escritasCasos.push(valor); return { data: campos.startsWith('telefone:') ? casos.map(c => ({ telefone: c.dados.telefone, vinculo: c.dados.agenteAna?.vinculoProjuris?.status, tipo: c.dados.tipoClienteAgenda, contrato: c.dados.contrato, consulta: c.dados.consultaAgendada, etapa: c.dados.etapa })) : casos, error: null }; }
+        if (tabela === 'casos') { if (op !== 'select') escritasCasos.push(valor); return { data: campos.startsWith('telefone:') ? casos.map(c => ({ telefone: c.dados.telefone, vinculo: c.dados.agenteAna?.vinculoProjuris?.status, tipo: c.dados.tipoClienteAgenda, contrato: c.dados.contrato, consulta: c.dados.consultaAgendada, etapa: c.dados.etapa })) : casos.filter(c => (!desde || (c.dados.mensagens.at(-1)?.dataHora ?? "") >= desde) && (!ids || ids.includes(c.id))), error: null }; }
         const id = filtros.find(f => f[0] === 'id')?.[1] ?? '';
         if (op === 'insert') { if (monitor.has(valor.id ?? '')) return { error: { message: 'duplicate key' } }; monitor.set(valor.id ?? '', valor.estado!); return { error: null }; }
         if (op === 'update') {
@@ -276,7 +276,7 @@ function bancoFalso(casos: { id: string; owner_id: string; dados: Conversa }[], 
         }
         return { data: monitor.has(id) ? { estado: monitor.get(id) } : null, error: null };
       };
-      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, like: () => q, in: () => q, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
+      const q = { select: (s?: string) => { if (op === 'select') campos = s ?? ''; return q; }, eq: (k: string, v: unknown) => { filtros.push([k, String(v)]); return q; }, not: () => q, like: () => q, order: () => q, range: () => q, gte: (_k: string, v: string) => { desde = v; return q; }, in: (k: string, v: string[]) => { if (k === 'id') ids = v; return q; }, insert: (v: typeof valor) => { op = 'insert'; valor = v; return q; }, update: (v: typeof valor) => { op = 'update'; valor = v; return q; },
         maybeSingle: async () => exec(), single: async () => exec(), then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro) };
       return q;
     },
@@ -288,8 +288,6 @@ const casoPendente = (id: string, telefone = TEL) => {
   const c = conversa({ id, telefone, mensagens: [msg(`${id}-1`, 'cliente', 'Preciso falar com a Dra.', '2026-11-26T10:00:00Z')] });
   return { id, owner_id: 'owner', dados: registrarEncaminhamento(c, dados(`${id}-1`, 'Preciso falar com a Dra.', { conversaId: id, telefone }), 'ultramsg', new Date('2026-11-26T10:00:00Z')).conversa };
 };
-// Verificação da fila já concluída (o cenário ponta a ponta com a reconciliação real está em reconciliacao-advogado.test.ts).
-const VERIFICADA = async () => ({ completa: true, ok: true, naoVerificadas: 0 });
 describe('relatório pelo monitor: envio único, novas tentativas, falha ambígua e logs', () => {
   const NOVE = new Date('2026-11-26T12:00:00Z');
   const depois = (min: number) => new Date(NOVE.getTime() + min * 60000);
@@ -297,12 +295,12 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     // Dois clientes (telefones diferentes) + a mesma cliente em outra conversa (mesmo telefone): não duplica.
     const b = bancoFalso([casoPendente('a'), casoPendente('b', '5511990000002'), casoPendente('a2')]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w1' }));
-    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, base: 'https://app', reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 2 });
-    await enviarRelatoriosAdvogado(b.db, depois(5), { enviar, base: 'https://app', reconciliar: VERIFICADA });
-    await enviarRelatoriosAdvogado(b.db, depois(10), { enviar, base: 'https://app', reconciliar: VERIFICADA });
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar })).toMatchObject({ enviados: 1, pendentes: 2 });
+    await enviarRelatoriosAdvogado(b.db, depois(5), { enviar });
+    await enviarRelatoriosAdvogado(b.db, depois(10), { enviar });
     expect(enviar).toHaveBeenCalledTimes(1);
     expect(enviar.mock.calls[0]?.[0]).toBe('5511991737442');
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/^📋 PENDÊNCIAS — CS LAWYERS \| 09h\nTotal: 2 clientes aguardando retorno\./);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/^📋 PENDÊNCIAS — CS LAWYERS \| 09h\n👨‍⚖️ Responsável: Dr\. Fernando\nTotal: 2 clientes aguardando retorno\./);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', pendentes: 2, tentativas: 1 });
     expect(b.escritasCasos).toEqual([]);
     expect(b.auditoria.some(a => a['p_acao'] === 'relatorioAdvogado' && a['p_status'] === 'sucesso')).toBe(true);
@@ -310,29 +308,29 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
   it('fora do horário não envia; às 16h envia o segundo relatório do dia; sem pendências envia a mensagem de nenhum cliente', async () => {
     const b = bancoFalso([]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true }));
-    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T17:00:00Z'), { enviar, reconciliar: VERIFICADA })).toMatchObject({ devidos: 0 });
-    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T19:02:00Z'), { enviar, reconciliar: VERIFICADA });
+    expect(await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T17:00:00Z'), { enviar })).toMatchObject({ devidos: 0 });
+    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-26T19:02:00Z'), { enviar });
     expect(enviar).toHaveBeenCalledTimes(1);
-    expect(enviar.mock.calls[0]?.[1]).toBe('✅ Nenhum cliente aguardando retorno neste momento.');
+    expect(enviar.mock.calls[0]?.[1]).toBe(VAZIO_09H.replace('09h', '16h'));
   });
   it('sábado e domingo: nenhum relatório ao advogado, nem atrasado na segunda', async () => {
     const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true }));
-    for (const quando of ['2026-11-28T12:00:00Z', '2026-11-28T19:00:00Z', '2026-11-29T12:30:00Z', '2026-11-29T19:10:00Z']) expect(await enviarRelatoriosAdvogado(b.db, new Date(quando), { enviar, reconciliar: VERIFICADA })).toMatchObject({ devidos: 0 });
+    for (const quando of ['2026-11-28T12:00:00Z', '2026-11-28T19:00:00Z', '2026-11-29T12:30:00Z', '2026-11-29T19:10:00Z']) expect(await enviarRelatoriosAdvogado(b.db, new Date(quando), { enviar })).toMatchObject({ devidos: 0 });
     expect(enviar).not.toHaveBeenCalled();
-    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-30T12:00:00Z'), { enviar, reconciliar: VERIFICADA }); // segunda 09:00: só o relatório do dia
+    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-30T12:00:00Z'), { enviar }); // segunda 09:00: só o relatório do dia
     expect(enviar).toHaveBeenCalledTimes(1);
     expect([...b.monitor.keys()]).toEqual([idRelatorio('5511991737442', '2026-11-30', '09:00')]);
   });
   it('recusa do provedor: nova tentativa depois de 5 min, até 3; sucesso encerra; nunca duplica', async () => {
     const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn().mockResolvedValueOnce({ ok: false, erro: 'UltraMsg recusou o envio (HTTP 500).' }).mockResolvedValueOnce({ ok: true, idExterno: 'w2' });
-    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar });
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'falhou', tentativas: 1 });
-    await enviarRelatoriosAdvogado(b.db, depois(2), { enviar, reconciliar: VERIFICADA }); // antes de 5 min: espera
+    await enviarRelatoriosAdvogado(b.db, depois(2), { enviar }); // antes de 5 min: espera
     expect(enviar).toHaveBeenCalledTimes(1);
-    await enviarRelatoriosAdvogado(b.db, depois(6), { enviar, reconciliar: VERIFICADA });
-    await enviarRelatoriosAdvogado(b.db, depois(12), { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, depois(6), { enviar });
+    await enviarRelatoriosAdvogado(b.db, depois(12), { enviar });
     expect(enviar).toHaveBeenCalledTimes(2);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', tentativas: 2 });
     expect(b.auditoria.filter(a => a['p_acao'] === 'relatorioAdvogado').map(a => a['p_status'])).toEqual(['erro', 'sucesso']);
@@ -340,8 +338,8 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
   it('falha de comunicação (pode ter saído) vira "incerto" e não é reenviada', async () => {
     const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn(async () => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
-    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
-    await enviarRelatoriosAdvogado(b.db, depois(30), { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar });
+    await enviarRelatoriosAdvogado(b.db, depois(30), { enviar });
     expect(enviar).toHaveBeenCalledTimes(1);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))?.estado).toBe('incerto');
   });
@@ -362,22 +360,22 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const NOVE = new Date('2026-11-26T12:00:00Z');
     const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn().mockResolvedValueOnce({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }).mockResolvedValueOnce({ ok: true, idExterno: 'w3' });
-    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar });
     const id = idRelatorio('5511991737442', '2026-11-26', '09:00');
-    // Só o cabeçalho (sem dado de cliente) fica gravado para a conferência.
-    expect(b.monitor.get(id)).toMatchObject({ estado: 'incerto', inicioTexto: expect.stringMatching(/^📋 PENDÊNCIAS — CS LAWYERS \| 09h\n/) });
+    // Só o título (sem dado de cliente) fica gravado para a conferência.
+    expect(b.monitor.get(id)).toMatchObject({ estado: 'incerto', inicioTexto: '📋 PENDÊNCIAS — CS LAWYERS | 09h' });
     const conferir = vi.fn(async () => ({ estado: 'ausente' as const }));
-    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 60000), { enviar, reconciliar: VERIFICADA, conferir });
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 60000), { enviar, conferir });
     expect(conferir).toHaveBeenCalledWith(expect.objectContaining({ numero: '5511991737442', texto: expect.stringMatching(/^📋 PENDÊNCIAS — CS LAWYERS/) }));
     expect(b.monitor.get(id)).toMatchObject({ estado: 'falhou' });
-    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 2 * 60000), { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 2 * 60000), { enviar });
     expect(enviar).toHaveBeenCalledTimes(2);
     expect(b.monitor.get(id)).toMatchObject({ estado: 'enviado', tentativas: 2 });
     // Outro horário: incerto localizado na lista do provedor vira enviado sem reenvio.
     const c = bancoFalso([casoPendente('a')]);
     const enviar2 = vi.fn(async () => ({ ok: false, erro: 'Falha de comunicação com o UltraMsg.', ambiguo: true }));
-    await enviarRelatoriosAdvogado(c.db, NOVE, { enviar: enviar2, reconciliar: VERIFICADA });
-    await enviarRelatoriosAdvogado(c.db, new Date(NOVE.getTime() + 60000), { enviar: enviar2, reconciliar: VERIFICADA, conferir: async () => ({ estado: 'encontrada' as const, idExterno: 'uid-7' }) });
+    await enviarRelatoriosAdvogado(c.db, NOVE, { enviar: enviar2 });
+    await enviarRelatoriosAdvogado(c.db, new Date(NOVE.getTime() + 60000), { enviar: enviar2, conferir: async () => ({ estado: 'encontrada' as const, idExterno: 'uid-7' }) });
     expect(enviar2).toHaveBeenCalledOnce();
     expect(c.monitor.get(id)).toMatchObject({ estado: 'enviado', idExterno: 'uid-7' });
   });
@@ -385,21 +383,29 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const NOVE = new Date('2026-11-26T12:00:00Z');
     const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn(async () => ({ ok: false, erro: 'UltraMsg recusou o envio (HTTP 400).' }));
-    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
-    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 30 * 60000), { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(b.db, NOVE, { enviar });
+    await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 30 * 60000), { enviar });
     expect(enviar).toHaveBeenCalledOnce();
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'falhou', definitiva: true });
   });
-  it('verificação da fila não terminou: o relatório sai no horário assim mesmo, avisando (nunca "nenhum cliente") — 30/11/2026', async () => {
-    const NOVE = new Date('2026-11-26T12:00:00Z');
-    const b = bancoFalso([]);
+  it('leitura das conversas falhou: nada sai, nada é reservado e nunca vira "nenhum cliente"; a próxima execução envia — 15/12/2026', async () => {
+    const b = bancoFalso([casoPendente('a')]);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
-    const incompleta = async () => ({ completa: false, ok: false, naoVerificadas: 0, falha: 'verificação das conversas alteradas não terminou a tempo' });
-    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: incompleta })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
+    const original = (b.db as unknown as { from: (t: string) => unknown }).from.bind(b.db);
+    let falhar = true;
+    (b.db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      if (t !== 'casos' || !falhar) return original(t);
+      const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'timeout' } }).then(ok) };
+      for (const m of ['select', 'gte', 'order', 'range', 'in', 'eq']) q[m] = () => q;
+      return q;
+    };
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar })).toMatchObject({ enviados: 0, falhas: 1 });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(b.monitor.size).toBe(0);
+    expect(b.auditoria.at(-1)).toMatchObject({ p_acao: 'relatorioAdvogado', p_status: 'erro' });
+    falhar = false;
+    expect(await enviarRelatoriosAdvogado(b.db, depois(5), { enviar })).toMatchObject({ enviados: 1, pendentes: 1 });
     expect(enviar).toHaveBeenCalledOnce();
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar as pendências/);
-    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
-    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
   });
   it('o número do responsável é da equipe: nem conversa "identificada" com o número dele bloqueia o relatório — 03/12/2026', async () => {
     // O Fernando testou a Anne pelo próprio celular: a conversa dele ficou como cliente da casa, com consulta e etapa
@@ -409,7 +415,7 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const fernando = { ...f, dados: { ...f.dados, tipoClienteAgenda: 'cadastrado', etapa: 'documentos', consultaAgendada: '2026-11-27T13:00:00Z', agenteAna: { ...f.dados.agenteAna, vinculoProjuris: { status: 'confirmado' } } } as unknown as Conversa };
     const b = bancoFalso([fernando, casoPendente('b', '5511990000002')]);
     const enviarF = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w11' }));
-    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar: enviarF, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 1 });
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar: enviarF })).toMatchObject({ enviados: 1, pendentes: 1 });
     expect(enviarF.mock.calls.map(c => c[0])).toEqual(['5511991737442']);
     expect(String(enviarF.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado' });
@@ -417,10 +423,10 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
   it('configuração própria troca o destino', async () => {
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true }));
     const proprio = bancoFalso([casoPendente('a')], [{ owner_id: 'owner', dados: { secretaria: { encaminhamento: { responsavel: 'Fernando', whatsapp: '5511988887777', horarios: ['09:00'] } } } }]);
-    await enviarRelatoriosAdvogado(proprio.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    await enviarRelatoriosAdvogado(proprio.db, NOVE, { enviar });
     expect(enviar.mock.calls.map(c => c[0])).toEqual(['5511988887777', '5511991737442']);
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
-    expect(enviar.mock.calls[1]?.[1]).toBe('✅ Nenhum cliente aguardando retorno neste momento.');
+    expect(enviar.mock.calls[1]?.[1]).toBe(VAZIO_09H);
   });
   it('Fernando escreveu ao escritório (conversa sem identificação com o número dele): o relatório sai e ele não entra na lista — 01/12/2026', async () => {
     // Conversa aberta pela entrada do WhatsApp: etapa inicial, sem contrato, consulta ou vínculo.
@@ -429,7 +435,7 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const fernando = { ...f, dados: { ...resto, etapa: 'inicial' as const } as Conversa };
     const b = bancoFalso([fernando, casoPendente('b', '5511990000002')]);
     const enviar = vi.fn(async (_numero: string, _texto: string) => ({ ok: true, idExterno: 'w9' }));
-    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1, pendentes: 1 });
+    expect(await enviarRelatoriosAdvogado(b.db, NOVE, { enviar })).toMatchObject({ enviados: 1, pendentes: 1 });
     expect(enviar).toHaveBeenCalledOnce();
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado' });
@@ -441,21 +447,22 @@ describe('relatório pelo monitor: envio único, novas tentativas, falha ambígu
     const travar = (b.db as unknown as { from: (t: string) => unknown }).from.bind(b.db);
     let cortar = true;
     (b.db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
-      const q = travar(t) as unknown as Record<string, unknown>;
-      if (t === 'casos' && cortar) return { ...q, select: () => ({ not: () => new Promise(() => undefined), like: () => new Promise(() => undefined) }) };
+      if (t !== 'casos' || !cortar) return travar(t);
+      const q: Record<string, unknown> = { then: () => new Promise(() => undefined) };
+      for (const m of ['select', 'gte', 'order', 'range']) q[m] = () => q;
       return q;
     };
-    const execucao = enviarRelatoriosAdvogado(b.db, NOVE, { enviar, reconciliar: VERIFICADA });
+    const execucao = enviarRelatoriosAdvogado(b.db, NOVE, { enviar });
     await Promise.race([execucao, new Promise(r => setTimeout(r, 50))]);
     expect(b.monitor.size).toBe(0);
     cortar = false;
-    expect(await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 5 * 60000), { enviar, reconciliar: VERIFICADA })).toMatchObject({ enviados: 1 });
+    expect(await enviarRelatoriosAdvogado(b.db, new Date(NOVE.getTime() + 5 * 60000), { enviar })).toMatchObject({ enviados: 1 });
     expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-26', '09:00'))).toMatchObject({ estado: 'enviado', tentativas: 1, inicioTexto: expect.stringMatching(/^📋 PENDÊNCIAS/) });
   });
   it('roda na camada operacional crítica (job de 1 min e monitor de 5 min, servidor, sem navegador)', () => {
     const camada = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/operacional/camada.server.ts'), 'utf8');
     expect(camada).toMatch(/nome: 'relatorio-fernando'/);
-    expect(camada).toMatch(/enviarRelatoriosAdvogado\(db, agora, \{ limiteVerificacaoMs/);
+    expect(camada).toMatch(/enviarRelatoriosAdvogado\(db, agora, opcoes\.relatorio\)/);
     for (const rota of ['automacoes-operacionais', 'monitorar-ana']) {
       const fonte = readFileSync(path.join(process.cwd(), `src/routes/api/public/atendimento/${rota}.ts`), 'utf8');
       expect(fonte).toMatch(/executarCamadaOperacional\(supabaseAdmin/);

@@ -11,7 +11,7 @@ import { conversas } from '@/test/dados-ficticios';
 import { aplicarReconciliacao, avaliarConversaAdvogado } from '@/lib/atendimento/reconciliacao-advogado';
 import { encaminhamentoPendente, marcarEncaminhamento, registrarEncaminhamento } from '@/lib/atendimento/encaminhamento-advogado';
 import { textoRelatorioFernando, TEXTO_SEM_PENDENCIAS } from '@/lib/atendimento/relatorio-fernando';
-import { reconciliarFilaAdvogado, lerEstadoReconciliacao, manterReconciliacao } from '@/lib/atendimento/reconciliacao-advogado.server';
+import { reconciliarFilaAdvogado, lerEstadoReconciliacao, manterReconciliacao, verificarAlteradasDesde } from '@/lib/atendimento/reconciliacao-advogado.server';
 import { enviarRelatoriosAdvogado, idRelatorio } from '@/lib/atendimento/relatorio-advogado.server';
 import { SAUDACAO_CONTATO_ANA } from '@/lib/atendimento/ana-demanda';
 
@@ -25,6 +25,7 @@ const t = (msAtras: number) => new Date(AGORA.getTime() - msAtras).toISOString()
 const msg = (id: string, de: Mensagem['de'], texto: string, quando: string, extra: Partial<Mensagem> = {}): Mensagem => ({ id, de, texto, canal: 'ultramsg', hora: '', dataHora: quando, ...extra });
 const EQUIPE = { autor: 'Fernando' };
 const ANNE = { autor: 'Ana · assistente virtual' };
+const VAZIO_09H = `📋 PENDÊNCIAS — CS LAWYERS | 09h\n${TEXTO_SEM_PENDENCIAS}`;
 const conversa = (id: string, mensagens: Mensagem[], extra: Partial<Conversa> = {}): Conversa => ({ ...limpa, id, nome: `Cliente ${id}`, telefone: TEL, etapa: 'ativo', processos: [], mensagens, timeline: [], agenteAna: {}, ...extra });
 const avaliar = (c: Conversa, situacao = 'ativo', extra: { identificacaoIndisponivel?: boolean } = {}) => avaliarConversaAdvogado(c, { situacao, agora: AGORA, ...extra });
 const DADOS = { responsavel: 'Fernando', nomeCliente: 'Marina Fictícia Souza', telefone: TEL, processo: '' };
@@ -115,12 +116,9 @@ describe('aplicação na fila: mesma fila, sem duplicar, sem mensagem ao cliente
   });
 });
 
-describe('relatório: "nenhum cliente" só com verificação completa', () => {
-  it('lista vazia só com verificação completa, sem falha e sem conversa não verificada', () => {
-    const o = { horario: '09:00', linkLista: 'https://app/atendimento?fila=advogado' };
-    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: true })).toBe(TEXTO_SEM_PENDENCIAS);
-    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: false })).toBe('⚠️ Não foi possível validar as pendências neste horário. Confira no Manager ADV: https://app/atendimento?fila=advogado');
-    expect(textoRelatorioFernando([], AGORA, { ...o, verificada: false })).not.toMatch(/Nenhum cliente aguardando/);
+describe('relatório: "nenhum cliente" só quando a lista lida na hora está vazia', () => {
+  it('texto da lista vazia (a falha de leitura, que nunca vira lista vazia, está nos testes do monitor abaixo)', () => {
+    expect(textoRelatorioFernando([], { horario: '09:00', responsavel: 'Fernando' }).partes.map(p => p.texto)).toEqual([VAZIO_09H]);
   });
 });
 
@@ -135,7 +133,7 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
   const db = {
     from(tabela: string) {
       let op: 'select' | 'insert' | 'update' | 'upsert' = 'select'; let campos = ''; let valor: Record<string, unknown> = {};
-      const eq: [string, string][] = []; let gt: string | undefined; let limite = Infinity; let comEncaminhamentos = false;
+      const eq: [string, string][] = []; let gt: string | undefined; let limite = Infinity; let comEncaminhamentos = false; let desde = ''; let ids: string[] | undefined;
       const exec = () => {
         if (tabela === 'office_workspace') return { data: [], error: null };
         if (tabela === 'projuris_base') return opcoes.falharBase ? { data: null, error: { message: 'indisponível' } } : { data: { carteira }, error: null };
@@ -162,6 +160,8 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
         if (porId) { const l = linhas.find(x => x.id === porId); return { data: l ? { dados: l.dados, updated_at: l.updated_at } : null, error: l ? null : { message: 'não encontrado' } }; }
         let r = [...linhas].sort((a, b) => a.id.localeCompare(b.id));
         if (gt) r = r.filter(l => l.id > gt!);
+        if (desde) r = r.filter(l => (l.dados.mensagens.at(-1)?.dataHora ?? '') >= desde);
+        if (ids) r = r.filter(l => ids!.includes(l.id));
         if (comEncaminhamentos) r = r.filter(l => (l.dados.encaminhamentos ?? []).length > 0);
         return { data: r.slice(0, limite).map(l => ({ id: l.id, owner_id: l.owner_id, dados: l.dados })), error: null };
       };
@@ -174,7 +174,8 @@ function banco(linhas: Linha[], opcoes: { falharBase?: boolean; falharCasos?: bo
         gt: (_k: string, v: string) => { gt = v; return q; },
         not: () => { comEncaminhamentos = true; return q; },
         // `or(updated_at/last_message_at ≥ marca)`: o banco falso devolve todas as conversas (conservador e correto).
-        in: () => q, or: () => q, order: () => q, like: () => q, limit: (n: number) => { limite = n; return q; },
+        gte: (_k: string, v: string) => { desde = v; return q; }, range: () => q,
+        in: (k: string, v: string[]) => { if (k === 'id') ids = v; return q; }, or: () => q, order: () => q, like: () => q, limit: (n: number) => { limite = n; return q; },
         maybeSingle: async () => exec(), single: async () => exec(),
         then: (ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) => Promise.resolve(exec()).then(ok, erro),
       };
@@ -188,57 +189,55 @@ const linha = (id: string, dados: Conversa): Linha => ({ id, owner_id: 'owner', 
 const resolvidaDe = (id: string) => linha(id, conversa(id, [msg(`${id}1`, 'cliente', 'Posso levar testemunha?', t(3 * DIA)), msg(`${id}2`, 'escritorio', 'Pode sim. A testemunha precisa levar documento com foto.', t(3 * DIA - 60000), EQUIPE)], { telefone: '5511980000000' }));
 
 describe('regressão do erro de 27/11: relatório vazio com cliente aguardando', () => {
-  it('antes: só pendências registradas pela Anne (nenhuma) → "nenhum cliente"; agora: a verificação recupera o cliente e o relatório lista', async () => {
+  it('pedido nunca registrado na fila: o relatório lê a conversa na hora e lista; a fila da tela é reconstruída à parte, sem mensagem ao cliente', async () => {
     // Cliente ativo (réplica do ProJuris: Marina, processo 1001) pediu retorno antes da funcionalidade; ninguém respondeu.
     const marina = linha('aaa', conversa('aaa', [msg('m1', 'cliente', 'Bom dia, a Dra. conseguiu ver meu caso? Estou aguardando retorno.', t(2 * DIA)), msg('m2', 'escritorio', SAUDACAO_CONTATO_ANA, t(2 * DIA - 60000), { ...ANNE, respostaAnaDe: 'm1' })], { etapa: 'inicial', nome: 'WhatsApp 5511990000001' }));
     const b = banco([marina, resolvidaDe('bbb')]);
-    // Como o relatório antigo via a fila: nenhuma conversa com pendência registrada.
     expect(b.linhas.filter(l => (l.dados.encaminhamentos ?? []).length)).toHaveLength(0);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
-    await enviarRelatoriosAdvogado(b.db, AGORA, { enviar, base: 'https://app' });
+    await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
     expect(enviar).toHaveBeenCalledTimes(1);
     const texto = String(enviar.mock.calls[0]?.[1]);
     expect(texto).not.toMatch(/Nenhum cliente aguardando/);
     expect(texto).toMatch(/Total: 1 cliente aguardando retorno\./);
-    // Formato curto (30/11/2026): nome do cadastro, motivo curto e tempo; sem transcrição, processo nem link por conversa.
-    expect(texto).toMatch(/• Marina — Aguarda retorno do escritório \| 2 dias/);
-    expect(texto).not.toMatch(/1000001|conversa=aaa|conseguiu ver meu caso/);
-    // Fila reconstruída sem mensagem ao cliente (só a do Fernando saiu).
+    // Contato não salvo na agenda do escritório: o número (o nome do cadastro não substitui a agenda). Sem transcrição.
+    expect(texto).toMatch(/• \+55 11 99000-0001 — Pedido de retorno \| 2 dias/);
+    expect(texto).not.toMatch(/1000001|conversa=aaa|conseguiu ver meu caso|Marina/);
+    expect(enviar.mock.calls.every(c => c[0] === '5511991737442')).toBe(true);
+    // O relatório só lê: nada foi gravado na conversa. Quem reconstrói a fila é a verificação do monitor.
+    expect(b.linhas[0]!.updated_at).toBe('rev-0');
+    await reconciliarFilaAdvogado(b.db, AGORA);
     const p = b.linhas[0]!.dados.encaminhamentos![0]!;
     expect(p).toMatchObject({ origem: 'reconciliacao', aviso: { estado: 'sem_aviso' }, criadoEm: t(2 * DIA) });
     expect(b.linhas[0]!.dados.mensagens).toHaveLength(2);
-    expect(enviar.mock.calls.every(c => c[0] === '5511991737442')).toBe(true);
+    expect(enviar).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
-  it('relatório realmente vazio: verificação completa sem pendências → mensagem de nenhum cliente', async () => {
+  it('relatório realmente vazio: conversas lidas e nenhuma pendente → mensagem de nenhum cliente', async () => {
     const b = banco([resolvidaDe('bbb')]);
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
-    expect(enviar.mock.calls[0]?.[1]).toBe(TEXTO_SEM_PENDENCIAS);
+    expect(enviar.mock.calls[0]?.[1]).toBe(VAZIO_09H);
   });
-  it('falha na consulta do histórico: o relatório sai no horário avisando que não validou (nunca "nenhum")', async () => {
+  it('falha na consulta do histórico: nada sai nem fica reservado (nunca "nenhum"); a próxima execução tenta de novo', async () => {
     const b = banco([resolvidaDe('bbb')], { falharCasos: true });
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
-    expect(await enviarRelatoriosAdvogado(b.db, AGORA, { enviar })).toMatchObject({ enviados: 1, aguardandoVerificacao: 0 });
-    expect(enviar).toHaveBeenCalledTimes(1);
-    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Não foi possível validar as pendências/);
-    expect(String(enviar.mock.calls[0]?.[1])).not.toMatch(/Nenhum cliente aguardando/);
-    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-27', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'incompleta' });
+    expect(await enviarRelatoriosAdvogado(b.db, AGORA, { enviar })).toMatchObject({ enviados: 0, falhas: 1 });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(b.monitor.has(idRelatorio('5511991737442', '2026-11-27', '09:00'))).toBe(false);
+    expect(b.auditoria.at(-1)).toMatchObject({ p_acao: 'relatorioAdvogado', p_status: 'erro' });
   });
-  it('falha do ProJuris (réplica indisponível): caso vai para conferência e o relatório avisa conversas não verificadas', async () => {
-    // Sem nome identificado (só o rótulo do WhatsApp): o relatório mostra o telefone.
+  it('falha do ProJuris (réplica indisponível): o cliente entra assim mesmo e o registro diz que o vínculo não foi confirmado', async () => {
     const semCadastro = linha('ccc', conversa('ccc', [msg('c1', 'cliente', 'Estou esperando um retorno da doutora', t(DIA))], { etapa: 'inicial', telefone: '5511970000000', nome: 'WhatsApp 5511970000000' }));
     const b = banco([semCadastro], { falharBase: true });
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
-    const texto = String(enviar.mock.calls[0]?.[1]);
-    expect(texto).toMatch(/• \+55 11 97000-0000 — Aguarda retorno do escritório \| 1 dia/);
-    expect(texto).toMatch(/Lista pode estar incompleta/);
-    expect(texto).not.toMatch(/Nenhum cliente aguardando/);
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/• \+55 11 97000-0000 — Pedido de retorno \| 1 dia$/);
+    expect(b.monitor.get(idRelatorio('5511991737442', '2026-11-27', '09:00'))).toMatchObject({ estado: 'enviado', verificacao: 'com_falhas' });
   });
-  it('histórico parcialmente carregado: verificação paginada em várias rodadas, relatório só depois de completa', async () => {
+  it('verificação da fila no meio do caminho não deixa o relatório incompleto: a lista é lida inteira; a fila termina depois', async () => {
     const linhasTeste = Array.from({ length: 6 }, (_, i) => resolvidaDe(`r${i}`));
     linhasTeste.push(linha('zzz', conversa('zzz', [msg('z1', 'cliente', 'Mandei mensagem ontem, alguma novidade?', t(DIA))])));
     const b = banco(linhasTeste);
@@ -249,26 +248,33 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
     await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
     expect(String(enviar.mock.calls[0]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
+    await reconciliarFilaAdvogado(b.db, AGORA);
     expect((await lerEstadoReconciliacao(b.db)).ultimaCompleta).toMatchObject({ analisadas: 7, ok: true });
   });
-  it('às 16h exige verificação nova (incremental, iniciada no horário; a das 09h não serve); duplicatas não acontecem', async () => {
+  it('verificação da fila: depois da passagem completa, só o que mudou desde a marca, sem duplicar a pendência', async () => {
     const b = banco([linha('aaa', conversa('aaa', [msg('m1', 'cliente', 'Preciso falar com a Dra.', t(DIA))]))]);
-    const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
-    await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
+    await reconciliarFilaAdvogado(b.db, AGORA);
     const e09 = await lerEstadoReconciliacao(b.db);
-    // Primeira vez: passagem completa (sem marca anterior); a marca verificada fica no início dela.
     expect(e09.ultimaCompleta?.iniciadaEm).toBe(AGORA.toISOString());
     expect(e09.marcaVerificada).toBe(AGORA.toISOString());
     const as16 = new Date('2026-11-27T19:00:00Z');
-    await enviarRelatoriosAdvogado(b.db, as16, { enviar });
+    await verificarAlteradasDesde(b.db, as16, { exigirInicioApos: as16.toISOString() });
     const e16 = await lerEstadoReconciliacao(b.db);
-    // Às 16h: só as conversas alteradas desde a marca, verificação iniciada às 16h; a passagem completa não recomeça.
     expect(e16.ultimaIncremental?.iniciadaEm).toBe(as16.toISOString());
     expect(e16.marcaVerificada).toBe(as16.toISOString());
     expect(e16.ultimaCompleta?.iniciadaEm).toBe(AGORA.toISOString());
-    expect(enviar).toHaveBeenCalledTimes(2);
-    expect(String(enviar.mock.calls[1]?.[1])).toMatch(/Total: 1 cliente aguardando retorno\./);
     expect(b.linhas[0]!.dados.encaminhamentos).toHaveLength(1);
+  });
+  it('às 16h a lista é lida de novo: entra quem escreveu depois das 09h e sai quem foi atendido', async () => {
+    const b = banco([linha('aaa', conversa('aaa', [msg('m1', 'cliente', 'Preciso falar com a Dra.', t(DIA))])), linha('bbb', conversa('bbb', [], { telefone: '5511980000000' }))]);
+    const enviar = vi.fn(async (_n: string, _t: string) => ({ ok: true }));
+    await enviarRelatoriosAdvogado(b.db, AGORA, { enviar });
+    expect(String(enviar.mock.calls[0]?.[1])).toMatch(/99000-0001/);
+    b.linhas[0]!.dados.mensagens.push(msg('m2', 'escritorio', 'Falei com a Dra. e ela vai atender você na quinta às 10h.', '2026-11-27T14:00:00.000Z', EQUIPE));
+    b.linhas[1]!.dados.mensagens.push(msg('b1', 'cliente', 'Tenho uma dúvida sobre o acordo', '2026-11-27T15:00:00.000Z'));
+    await enviarRelatoriosAdvogado(b.db, new Date('2026-11-27T19:00:00Z'), { enviar });
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(String(enviar.mock.calls[1]?.[1])).toMatch(/\| 16h\n[^]*Total: 1 cliente aguardando retorno\.\n[^]*98000-0000 — Dúvida sobre acordo \| Hoje$/);
   });
   it('passagem completa longa não recomeça a cada 30 min: o monitor continua de onde parou até terminar', async () => {
     const linhasTeste = Array.from({ length: 6 }, (_, i) => resolvidaDe(`r${i}`));
@@ -290,10 +296,11 @@ describe('reconciliação no monitor: falhas nunca viram lista vazia', () => {
     expect(r.resumo).toMatchObject({ analisadas: 1, foraDoWhatsApp: 1, criadas: 0 });
     expect(b.linhas[0]!.dados.encaminhamentos).toBeUndefined();
   });
-  it('roda no servidor sem Manager aberto: manutenção contínua no monitor e verificação incremental antes de cada relatório', () => {
+  it('roda no servidor sem Manager aberto: manutenção contínua da fila no monitor; o relatório lê por data, só leitura', () => {
     const monitor = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/monitor-operacional.server.ts'), 'utf8');
     expect(monitor).toMatch(/nome: 'reconciliar-advogado'[^\n]+manterReconciliacao\(db, agora/);
     const relatorio = readFileSync(path.join(process.cwd(), 'src/lib/atendimento/relatorio-advogado.server.ts'), 'utf8');
-    expect(relatorio).toMatch(/verificarAlteradasDesde\(db, agora, \{ exigirInicioApos: inicioMinimo/);
+    expect(relatorio).toMatch(/\.gte\('last_message_at', desde\)/);
+    expect(relatorio).not.toMatch(/verificarAlteradasDesde\(|from\('casos'\)\.update/);
   });
 });

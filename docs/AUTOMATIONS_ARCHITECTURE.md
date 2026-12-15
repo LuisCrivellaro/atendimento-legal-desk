@@ -158,33 +158,25 @@ Módulo puro `operacional/tarefas.ts` e gravação em `operacional/tarefas.serve
 - Horários da configuração central (padrão 09:00 e 16:00), segunda a sexta, sem feriado nacional, no expediente
   (09:00–17:30). Janela de cada horário: 2 h ou o fim do expediente. Só o último horário com janela aberta é
   recuperado (relatório das 09h perdido sai até 11h; nunca relatórios acumulados).
-- Verificação da fila no horário (`verificarAlteradasDesde`): só as conversas alteradas (`updated_at` ou
-  `last_message_at`) desde a marca verificada. Conversa sem alteração não tem pedido novo. A passagem completa
-  continua no monitor, de onde parou, e uma nova só começa 6 h depois da última terminada (`manterReconciliacao`).
-- Desde 30/11/2026 o relatório **não espera** a verificação: ela tem ~1,5 s dentro da chamada do agendador (6 s em
-  segundo plano) e o relatório sai no horário de qualquer jeito; sem verificação completa, avisa que a lista não pôde
-  ser validada. "Não há clientes aguardando" só com verificação completa e sem falhas. A verificação avança um pouco
-  a cada execução (parte `fila-fernando` da camada), com o progresso salvo a cada página.
-- Lista (formato curto da Dra., 30/11/2026, `relatorio-fernando.ts`): pendências abertas que pedem ação do advogado,
-  inclusive de dias anteriores. Saem só quando a equipe responde de fato, marca Respondido/Concluir
-  (`marcarEncaminhamento`) ou o próprio cliente diz que resolveu/não precisa mais. O envio nunca muda o status.
-- Não entram (`analisarPendencia`, `pedido-cliente.ts`, sem IA, lendo todas as mensagens da solicitação):
-  agradecimento, saudação, encerramento, bênção, risada, conversa pessoal sem assunto do escritório, arquivo sem
-  texto, propaganda/bots (filtro comercial). Agradecimento depois de um pedido sem resposta não encerra o pedido.
-  A verificação da fila usa a mesma regra para não abrir pendência sem pedido, e o filtro "fila do advogado" do
-  Atendimento mostra só o que vai ao relatório.
-- Por cliente: nome (primeiro nome; nome e sobrenome se dois tiverem o mesmo; telefone só sem nome identificado),
-  motivo em até 10 palavras (rótulo do assunto ou as primeiras palavras do próprio cliente) e tempo ("2 dias",
-  "5 h"). Sem transcrição, processo, segredo de justiça, status, link por conversa ou divisórias.
-- Ordem: 🔴 urgências jurídicas (audiência/perícia próxima, intimação/citação, prazo, prisão, despejo, penhora,
-  bloqueio, violência/ameaça, ou audiência/perícia registrada nos próximos 7 dias) e depois 🟡 as demais, cada grupo
-  pelo maior tempo de espera. Um item por cliente (mesmo telefone em várias conversas: o pedido mais antigo).
-- No máximo 10 clientes e 1.500 caracteres; o restante vira "+ N clientes na lista completa: <link>", um único
-  link (`/atendimento?fila=advogado`, que abre o Atendimento filtrado na fila do advogado). Sem pendências e com
-  verificação completa: só "✅ Nenhum cliente aguardando retorno neste momento."
+- Desde 15/12/2026 (`docs/RELATORIO_FERNANDO_2026-12-15.md`) o relatório não usa a fila gravada nem a verificação dela.
+  A cada disparo ele lê de novo as conversas com mensagem nos últimos dias (`last_message_at`, em lotes de 40), sem
+  gravar nada nelas. Falha de leitura não reserva nem envia; a próxima execução tenta de novo.
+- A verificação da fila (`manterReconciliacao`, `verificarAlteradasDesde`) continua no monitor e na parte
+  `fila-fernando` da camada, só para a fila do advogado na tela do Atendimento.
+- Quem entra (`relatorio-elegibilidade.ts`, sem IA): pessoa com pedido sem resposta da equipe, que a Anne não resolveu e o
+  cliente não encerrou, aberto há no máximo 5 dias corridos. Propaganda, robô e aviso automático ficam de fora; caso
+  ambíguo fica para conferência na auditoria da fila. O envio nunca muda o status de nada.
+- Uma linha por cliente (conversas do mesmo número juntas): nome da agenda do WhatsApp do escritório ou número, assunto em
+  poucas palavras (`relatorio-descricao.ts`) e dias de espera, do maior para o menor. Sem limite de clientes, link ou
+  rodapé.
+- Acima de 3.500 caracteres, partes numeradas com o mesmo registro (`totalPartes`, `partesAceitas`,
+  `conversasEnviadas`). A referência no UltraMsg é o id do registro na primeira parte e `<id>:p<n>` nas outras. Parte
+  incerta é conferida antes de qualquer nova tentativa, e a retomada envia só o que falta.
+- Grupos por espera: 🔴 4 ou 5 dias, 🟡 2 ou 3 dias, 🟢 hoje e 1 dia. Sem pendências: título e "✅ Nenhum cliente aguardando
+  retorno dentro do período de acompanhamento."
 - Auditoria sem envio (Atendimento → Automações → Secretaria digital → Auditoria da fila do advogado): prévia do
-  relatório e a classificação de cada pendência aberta (no relatório ou fora, com o motivo).
-- Destinatário exclusivo: o número configurado; número que pertence a contato de cliente é bloqueado.
+  relatório e a classificação das conversas lidas (no relatório ou fora, com o motivo; ambíguas primeiro).
+- Destinatário exclusivo: o número configurado, que é da equipe; a conversa dele nunca entra na própria lista.
 - WhatsApp desligado no Manager: o relatório não sai (fica registrado no painel).
 
 ## 6. Duplicidade

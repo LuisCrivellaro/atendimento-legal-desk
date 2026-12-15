@@ -109,7 +109,7 @@ export function AutomacoesCriticasPanel() {
               {d.relatorios.length ? d.relatorios.slice(0, 6).map(r => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                   <span className="tabular-nums">{r.horario.replace('T', ' às ')}</span>
-                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">{r.pendentes !== null ? `${r.pendentes} cliente(s) · ` : ''}verificação {r.verificacao ?? '—'} · tentativa {r.tentativas}{r.erro ? ` · ${r.erro}` : ''}</span>
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">{r.pendentes !== null ? `${r.pendentes} cliente(s) · ` : ''}{r.verificacao === 'com_falhas' ? 'cadastro do ProJuris fora na leitura · ' : ''}tentativa {r.tentativas}{r.erro ? ` · ${r.erro}` : ''}</span>
                   <Badge variant={VARIANTE[r.estado] ?? 'secondary'}>{ROTULO_RELATORIO[r.estado]}</Badge>
                 </li>
               )) : <li className="px-4 py-2.5 text-muted-foreground">Nenhum relatório nos últimos 3 dias.</li>}

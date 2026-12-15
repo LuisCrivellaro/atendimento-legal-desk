@@ -100,7 +100,8 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
     // Confirmações e relatório juntos e primeiro: cada chamada do agendador pode durar só poucos segundos.
     { nome: 'confirmacoes', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => (await import('../confirmacao-consulta.server')).enviarConfirmacoesConsulta(db, agora, relogio, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
     {
-      nome: 'relatorio-fernando', paralelo: true, limiteMs: segundoPlano ? 15000 : 8000, executar: async () => {
+      // Só trabalha nos horários do relatório; lê de novo as conversas dos últimos dias, por isso o prazo maior.
+      nome: 'relatorio-fernando', paralelo: true, limiteMs: segundoPlano ? 20000 : 8000, executar: async () => {
         // WhatsApp desligado no Manager (modo demonstração) é bloqueio de envio: nada sai, fica registrado no painel.
         const cfg = await db.from('atendimento_canal_config').select('canal_ativo,agente_ativo').eq('id', true).maybeSingle();
         if (cfg.error) throw new Error('Configuração do canal indisponível.');
@@ -108,8 +109,7 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
         // Anne pausada pelo botão geral (decisão da Dra. de 07/12/2026): o relatório também para. Retomada dentro da
         // janela de 2 h do horário, ele sai atrasado, com a lista montada na hora; depois dela, o horário fica sem envio.
         if (cfg.data?.agente_ativo === false) return { pulado: 'Anne pausada (botão geral)' };
-        // Dentro da chamada (cortada em poucos segundos), a verificação da fila fica com 1 s: o envio vem antes dela.
-        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, { limiteVerificacaoMs: segundoPlano ? 6000 : 1000, ...opcoes.relatorio }) as unknown as Promise<Record<string, unknown>>;
+        return (await import('../relatorio-advogado.server')).enviarRelatoriosAdvogado(db, agora, opcoes.relatorio) as unknown as Promise<Record<string, unknown>>;
       },
     },
     // Lembrete do dia (modelo oficial 01, "Bom dia"): também é mensagem com hora marcada ao cliente, por isso saiu do
@@ -122,8 +122,8 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
       },
     },
     { nome: 'manutencao', limiteMs: 6000, executar: async () => (await import('../confirmacao-consulta.server')).manterTarefasConfirmacao(db, agora, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
-    // Fila do Fernando (sem enviar nada): a verificação avança um pouco a cada execução, com progresso salvo, para o
-    // relatório do horário encontrar a lista já verificada.
+    // Fila do Fernando na tela do Atendimento (sem enviar nada): a verificação avança um pouco a cada execução, com
+    // progresso salvo. O relatório não depende dela desde 15/12/2026: lê as conversas na hora.
     { nome: 'fila-fernando', limiteMs: segundoPlano ? 8000 : 3000, executar: async () => (await import('../reconciliacao-advogado.server')).manterReconciliacao(db, agora, { limiteMs: segundoPlano ? 6000 : 2000 }) as unknown as Promise<Record<string, unknown>> },
     {
       nome: 'whatsapp', limiteMs: 9000, executar: async () => {
