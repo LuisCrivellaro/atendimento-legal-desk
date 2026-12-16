@@ -141,7 +141,8 @@ export async function buscarArquivosDaConversa(db: Db, conversaId: string, o: { 
  */
 export async function buscarArquivosPendentes(db: Db, agora = new Date(), o: { limiteMs?: number; porCiclo?: number; cred?: Credenciais; ler?: LerChatCliente } = {}) {
   const fim = Date.now() + Math.max(3000, (o.limiteMs ?? 15000) - 1500);
-  const r = await db.from('casos').select('id').lte('dados->arquivosPendentes->>proxima', agora.toISOString()).order('updated_at', { ascending: true }).limit(o.porCiclo ?? 5);
+  // A busca só vale para mensagens das últimas 72 h: a data limita as linhas antes de o banco abrir o JSON da conversa.
+  const r = await db.from('casos').select('id').gte('updated_at', new Date(agora.getTime() - JANELA_BUSCA_ARQUIVO_MS - 24 * 3600000).toISOString()).lte('dados->arquivosPendentes->>proxima', agora.toISOString()).order('updated_at', { ascending: true }).limit(o.porCiclo ?? 5);
   if (r.error) throw new Error('Conversas com arquivo do cliente a buscar indisponíveis.');
   const ids = (r.data ?? []).map(x => x.id);
   let conversas = 0, guardados = 0, falhas = 0, restantes = 0, leituras = 0;

@@ -387,12 +387,20 @@ export async function remarcarAgenda(
 }
 
 /** Lança no ProJuris as consultas reservadas só no Google enquanto ele estava fora. Idempotente por codigoExterno. */
-export async function sincronizarReservasPendentes(db: Db): Promise<number> {
-  const rows = await db.from('casos').select('id,owner_id,dados').not('dados->agenteAna->reservaCalendar->pendenteProjuris', 'is', null);
-  if (rows.error) throw new Error('Pendências da agenda indisponíveis.');
+export async function sincronizarReservasPendentes(db: Db, agora = new Date()): Promise<number> {
+  // 15/12/2026: a consulta abria o JSON de todas as conversas a cada 5 min, e esta etapa falhava com o banco lento. Agora
+  // lê as conversas mexidas nos últimos 15 dias e, pelo id, as do registro de provisórias (nenhuma fica de fora).
+  const recentes = await db.from('casos').select('id,owner_id,dados').gte('updated_at', new Date(agora.getTime() - 15 * 86400000).toISOString()).not('dados->agenteAna->reservaCalendar->pendenteProjuris', 'is', null);
+  if (recentes.error) throw new Error('Pendências da agenda indisponíveis.');
+  const registradas = await (await import('./reservas-provisorias.server')).conversasProvisorias(db);
+  if (!registradas) throw new Error('Registro das reservas provisórias indisponível.');
+  const faltam = registradas.filter(id => !(recentes.data ?? []).some(r => r.id === id));
+  const antigas = faltam.length ? await db.from('casos').select('id,owner_id,dados').in('id', faltam.slice(0, 50)) : { data: [], error: null };
+  if (antigas.error) throw new Error('Pendências da agenda indisponíveis.');
+  const rows = [...(recentes.data ?? []), ...(antigas.data ?? [])];
   const { atualizarConversa } = await import('./ana.server');
   let feitas = 0;
-  for (const row of rows.data ?? []) {
+  for (const row of rows) {
     const reserva = (row.dados as { agenteAna?: { reservaCalendar?: ReservaCalendar } } | null)?.agenteAna?.reservaCalendar;
     const pend = reserva?.pendenteProjuris;
     if (!reserva || !pend) continue;

@@ -3,6 +3,8 @@
 Para quem vai continuar o front-end depois do redesenho completo de 27/11/2026. Leia isto antes de mexer em
 qualquer tela.
 
+Estado geral do sistema, pendências e próximos passos (15/12/2026): `../AI_HANDOFF.md`.
+
 ## O que é o sistema
 
 MANAGER ADV é o sistema interno do escritório CS Lawyers | Advocacia (Dra. Carolina Santos): atendimento de

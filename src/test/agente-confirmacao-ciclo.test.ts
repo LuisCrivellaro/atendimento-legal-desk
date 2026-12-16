@@ -56,6 +56,7 @@ function criar(o: Opts) {
       const id = f.find(x => x.col === 'id' && x.op === 'eq')?.val as string | undefined;
       const ids = f.find(x => x.op === 'in')?.val as string[] | undefined;
       if (table === 'atendimento_canal_config') return { error: null, data: { ...cfg } };
+      if (table === 'office_workspace' && cols.includes('secretaria:')) return { error: null, data: [{ owner_id: 'o1', secretaria: (workspace as unknown as { secretaria: unknown }).secretaria }] };
       if (table === 'office_workspace') return { error: null, data: single ? { dados: workspace } : [{ owner_id: 'o1', dados: workspace }] };
       if (table === 'atendimento_contatos_teste') {
         const um = f.find(x => x.col === 'conversa_id' && x.op === 'eq')?.val as string | undefined;

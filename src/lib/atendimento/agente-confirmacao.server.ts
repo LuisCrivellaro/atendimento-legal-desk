@@ -88,6 +88,10 @@ async function lerConversa(db: Db, id: string): Promise<Conversa | undefined> {
 
 /** Consultas de hoje das contas com o Agente ligado, com a ordem no dia (a que define a versão dos textos). */
 async function consultasDoDia(db: Db, agora: Date): Promise<ConsultaDoDia[]> {
+  // Desligado em todas as contas (padrão): sai sem ler as conversas.
+  const chaves = await db.from('office_workspace').select('owner_id,secretaria:dados->secretaria');
+  if (chaves.error) throw new Error('Automações indisponíveis.');
+  if (!(chaves.data ?? []).some(x => agenteConfirmacaoLigado(x))) return [];
   const lista = await db.from('casos').select('id,consulta:dados->>consultaAgendada').gte('dados->>consultaAgendada', new Date(agora.getTime() - 36 * 3600000).toISOString());
   if (lista.error) throw new Error('Consultas indisponíveis.');
   const hoje = dataAgenda(agora.toISOString());

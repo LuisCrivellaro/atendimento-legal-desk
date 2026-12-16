@@ -132,7 +132,8 @@ describe('reserva: compromisso sem hora de fim conta como conflito', () => {
 });
 
 describe('consulta provisória que não entra no ProJuris', () => {
-  it('conflito vira aviso prioritário para a equipe (antes ficava só no log)', async () => {
+  it.each(['conversa mexida há pouco', 'conversa parada há mais de 15 dias, achada pelo registro de provisórias'])('conflito vira aviso prioritário para a equipe (antes ficava só no log): %s', async caso => {
+    const recente = caso.startsWith('conversa mexida');
     const reserva = { id: 'evento-google', inicio: new Date(H(14)).toISOString(), fim: new Date(H(14, 30)).toISOString(), meetUrl: 'https://meet.google.com/abc-defg-hij', pendenteProjuris: { titulo: 'Consulta', descricao: 'x', codigoExterno: 'manageradv:consulta:c9:1' } };
     let conversa = { id: 'c9', timeline: [], avisosEquipe: [], agenteAna: { reservaCalendar: reserva } } as unknown as Conversa;
     mocks.atualizar.mockImplementation(async (_db: unknown, _id: string, f: (c: Conversa) => Conversa) => { conversa = f(conversa); return conversa; });
@@ -145,8 +146,11 @@ describe('consulta provisória que não entra no ProJuris', () => {
     const db = {
       rpc: async () => ({ data: true, error: null }),
       from: (tabela: string) => tabela === 'casos'
-        ? { select: () => ({ not: async () => ({ data: [{ id: 'c9', owner_id: 'dono', dados: conversa }], error: null }) }) }
-        : { update: () => ({ eq: () => ({ eq: () => liberar }) }) },
+        ? { select: () => ({
+          gte: (coluna: string) => { expect(coluna).toBe('updated_at'); return { not: async () => ({ data: recente ? [{ id: 'c9', owner_id: 'dono', dados: conversa }] : [], error: null }) }; },
+          in: async (_: string, ids: string[]) => { expect(ids).toEqual(['c9']); return { data: [{ id: 'c9', owner_id: 'dono', dados: conversa }], error: null }; },
+        }) }
+        : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { estado: { itens: [{ codigoExterno: 'manageradv:consulta:c9:1', conversaId: 'c9', inicioMs: H(14), fimMs: H(14, 30), criadaEm: 'x' }] } }, error: null }) }) }), update: () => ({ eq: () => ({ eq: () => liberar }) }) },
     };
     expect(await sincronizarReservasPendentes(db as never)).toBe(0);
     expect(conversa.avisosEquipe).toEqual([expect.objectContaining({ id: 'pendencia-projuris:manageradv:consulta:c9:1', tipo: 'projuris', prioridade: true })]);

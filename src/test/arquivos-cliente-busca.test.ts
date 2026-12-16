@@ -94,7 +94,7 @@ function cenario(c: Conversa, o: { contato?: string | null; buscaMonitor?: strin
     storage: { from: () => ({ upload }) },
     from: (tabela: string) => {
       const valor = () => tabela === 'casos' ? { id: CONVERSA, owner_id: DONO, dados } : tabela === 'atendimento_contatos_teste' ? (o.contato === null ? null : { contato_externo: o.contato ?? '5511999600306' }) : null;
-      const q: any = { select: () => q, eq: () => q, lte: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: valor(), error: null }), then: (ok: any) => Promise.resolve({ data: (o.buscaMonitor ?? []).map(id => ({ id })), error: null }).then(ok) };
+      const q: any = { select: () => q, eq: () => q, gte: () => q, lte: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: valor(), error: null }), then: (ok: any) => Promise.resolve({ data: (o.buscaMonitor ?? []).map(id => ({ id })), error: null }).then(ok) };
       return q;
     },
   };

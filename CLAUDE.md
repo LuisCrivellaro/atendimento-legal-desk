@@ -635,6 +635,22 @@ daqui em diante (substituem o formato de 30/11):
 - Sai só em dia útil (decisão de 15/12/2026): segunda a sexta, fora de feriado nacional, às 09h e às 16h.
 - Status em 15/12/2026: testado localmente e commitado, **não publicado**; não testado com o WhatsApp real.
 
+## Agente de Confirmação, trava de grupos e horários de cliente novo (15/12/2026)
+
+Pedido da Dra.: a confirmação das consultas sai da rotina do Claude, que depende do Chrome aberto, e passa ao servidor.
+Registro em `docs/AGENTE_CONFIRMACAO_2026-12-15.md`, auditoria do dia em `docs/MANAGER_ADV_AUDITORIA_2026-12-15.md` e
+próximos passos em `AI_HANDOFF.md`; regras técnicas no fim de `src/lib/atendimento/AGENTS.md`. Valem daqui em diante:
+- Cliente novo começa só às 11h00, 11h30 e, de 30 em 30 minutos, das 13h30 às 17h30, de segunda a sexta. Nada começa entre
+  12h00 e 13h30. Cliente cadastrado continua na sexta, das 13h30 às 17h30.
+- Nenhum agente escreve em grupo, exceto no EQUIPE CS. A trava fica na camada de envio (`canais/grupos.ts`).
+- O Agente de Confirmação nasce desligado. Ligado, substitui o lembrete das 08h e a confirmação de 40 minutos. Só ligar
+  junto com o desligamento da tarefa do Claude "Agente de Confirmação Atendimento Inicial"; com as duas, o cliente recebe
+  em dobro.
+- Os textos do agente são os do documento da Dra. e não podem ser editados nem completados.
+- Rotina não filtra `casos` só por campo de dentro de `dados`: usar a data no banco ou os ids.
+- Status em 15/12/2026: testado localmente (3.228 testes, tipos, lint e build), **não publicado**; não testado com o
+  WhatsApp nem o ProJuris reais; seis pontos para a Dra. confirmar no registro.
+
 ## Identidade visual (obrigatória)
 
 `docs/IDENTIDADE_VISUAL.md` é a referência. Em resumo:

@@ -1,9 +1,51 @@
-# AI handoff — Atendimento (Anne) — 26/11/2026
+# Passagem de contexto do MANAGER ADV (15/12/2026)
+
+Leia primeiro: `CLAUDE.md`, `AGENTS.md`, `src/lib/atendimento/AGENTS.md`, `docs/MANAGER_ADV_AUDITORIA_2026-12-15.md` e
+`docs/AGENTE_CONFIRMACAO_2026-12-15.md`. Front-end: `docs/AI_HANDOFF.md`.
+
+## O que a branch `feat/agente-confirmacao-24h` traz
+
+- Trava de grupos na camada de envio: só o EQUIPE CS recebe mensagem (`canais/grupos.ts`).
+- Cliente novo começa às 11h00, 11h30 e das 13h30 às 17h30 (`schedule-rules.ts`).
+- Agente de Confirmação no servidor, desligado por padrão.
+- Monitor: `reservas-pendentes` e `arquivos-recebidos` deixam de abrir o conteúdo de todas as conversas a cada 5 min.
+- Testes e `roadmap.md` padronizados com dados fictícios.
+
+Validação em 15/12/2026, no computador: 3.228 testes aprovados em 204 arquivos, nenhum reprovado; tipos sem erro; lint sem
+erro nos arquivos da branch (o projeto tem 61 erros antigos em outros arquivos); build concluído sem o plugin
+`@lovable.dev/mcp-js`, que falha no Windows por causa do caminho. Nada disso foi testado com o WhatsApp nem com o ProJuris
+reais.
+
+## Próximos passos
+
+1. Publicar no Lovable e conferir Integrações → Monitoramento 24h: `reservas-pendentes`, `arquivos-recebidos` e
+   `resgate-whatsapp` sem falha por um dia útil.
+2. Agente de Confirmação: seguir o roteiro de `docs/AGENTE_CONFIRMACAO_2026-12-15.md`. Desligar a tarefa antiga do Claude no
+   mesmo momento em que a nova for ligada, nunca antes.
+3. Branch da Dra. com o Agente Clientes Ativos e a nova saudação: não estava no GitHub em 15/12 às 22h30. Quando chegar,
+   comparar com o `main`, manter a regra de horários e a trava de grupos, e copiar a saudação exatamente como está na
+   branch.
+4. Cadastrar `MANAGER_AVISO_ROTINAS_WHATSAPP` no Lovable e publicar de novo. O número depende da equipe.
+5. Decidir: índices do banco (`docs/sql/A32_indices_rotinas.sql`), repositório privado, alerta de saldo e tamanho da
+   instância no Lovable.
+6. Atualizar dependências com falha conhecida (`bun audit`), em branch separada e com a suíte completa.
+7. Avaliar como recuperar o atendimento quando a agenda muda e o salvamento falha: as duas gravações não formam uma
+   transação única.
+
+## Cuidados
+
+- Enviar ao `main` não publica o site.
+- Mais de uma sessão trabalha neste repositório. Commitar só os próprios arquivos e nunca reescrever o histórico.
+- Só o monitor de 5 minutos está agendado em produção. Janela de automação precisa tolerar esse intervalo.
+
+## Histórico: Atendimento (Anne) em 26/11/2026
+
+O que segue descreve aquela data e já foi publicado ou substituído.
 
 Leia primeiro: `AGENTS.md`, `src/lib/atendimento/AGENTS.md`, `docs/ATENDIMENTO-HOMOLOGACAO-FINAL.md`,
 `docs/automacoes-operacionais.md`, `docs/rotinas-agendadas.md`.
 
-## Estado
+### Estado
 
 - Código local em `main` (Lovable sincroniza o que for enviado): commits `650dc7b`, `1a345f1`, `593ca3d`, `0b46032`,
   `160eb8f` e a documentação. **Nada publicado nem ativo em produção**; push é feito pelo usuário (GitHub Desktop →
@@ -14,7 +56,7 @@ Leia primeiro: `AGENTS.md`, `src/lib/atendimento/AGENTS.md`, `docs/ATENDIMENTO-H
   `envio.functions.ts`, `secretaria/motor.ts` (`pausaGlobal` → `iaPausada`), `rotinas.ts`, `monitor-operacional.server.ts`
   (etapa `pausa-ia`), `coleta.server.ts`, `confirmacao-consulta*`, `office.ts`, docs e AGENTS. Não misturar commits.
 
-## Próximos passos exatos
+### Próximos passos daquela data
 
 1. Usuário: Push origin + Publish no Lovable; conferir o agendamento único `monitorar-ana` (5 min) e remover os antigos.
 2. Dra.: aprovar os 3 textos de coleta/encerramento; ativar T04/T11.2/T12.2/T12.3 quando aprovar; decidir antecedências.
@@ -23,7 +65,7 @@ Leia primeiro: `AGENTS.md`, `src/lib/atendimento/AGENTS.md`, `docs/ATENDIMENTO-H
    (T11.2/T12.3); fixture independente dos textos originais (precisa do documento da advocacia); medir desempenho do
    WhatsApp de novo; bateria com o modelo real quando a chave voltar.
 
-## Regras novas (resumo)
+### Regras novas (resumo)
 
 - Monitor: trava `monitor-operacional-trava`, limite por etapa, adiadas primeiro, estado gravado ou 503.
 - Agenda: concluído/inexistente no ProJuris antes do horário suspende (`consultaSuspensa`), nunca cancela; reserva

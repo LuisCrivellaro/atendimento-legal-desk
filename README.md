@@ -2,7 +2,7 @@
 
 Sistema interno do escritório da Dra. Carolina Santos (Brasil • Dubai • Portugal). Ele acompanha o caso do primeiro contato do cliente até o andamento do processo, com revisão humana em cada etapa jurídica.
 
-Uso exclusivo da equipe do escritório. Repositório **privado**.
+Uso exclusivo da equipe do escritório. Em 15/12/2026 este repositório está **público** no GitHub: não grave aqui dados de clientes, telefones nem credenciais. A mudança para privado espera autorização (`docs/MANAGER_ADV_AUDITORIA_2026-12-15.md`).
 
 ## Como o projeto é mantido
 
@@ -15,10 +15,10 @@ Uso exclusivo da equipe do escritório. Repositório **privado**.
 
 O fluxo de uma alteração é sempre este:
 
-1. A Dra. baixa o código atual daqui (Code → Download ZIP) e anexa no Claude.
-2. O Claude altera somente o necessário, roda os testes e entrega os arquivos alterados com relatório em português.
-3. Os arquivos são enviados para este repositório. A Lovable sincroniza sozinha.
-4. A Dra. publica na Lovable e faz o teste real.
+1. O trabalho é feito numa branch, com testes, e entra no `main` sem reescrever o histórico.
+2. A Lovable sincroniza o `main` sozinha.
+3. Alguém com acesso clica em **Publicar alterações** na Lovable. Enviar ao `main` não publica o site. Segredo novo também só vale depois de publicar.
+4. A equipe faz o teste real.
 
 Código no repositório não muda o site publicado. Testes com serviços simulados também não comprovam o funcionamento externo: o teste real depois da publicação continua necessário.
 
@@ -29,13 +29,14 @@ Código no repositório não muda o site publicado. Testes com serviços simulad
 | Módulo | Rota | Situação |
 |---|---|---|
 | Assessor de prazos (painel) | `/` | Em uso |
-| Atendimento + Ana | `/atendimento` | Em teste pelo Telegram |
+| Atendimento + Anne | `/atendimento` | Em uso pelo WhatsApp (UltraMsg) |
 | Produção de petições | `/producao` | Em uso (início manual) |
 | Aprovações de minutas | `/aprovacoes` | Em uso |
 | Auditoria (IA + advogado) | `/auditoria` | Em uso |
 | Protocolo | `/protocolo` | Protocolo em tribunal **simulado** |
-| Andamentos | `/andamentos` | Registro local; sem importação externa |
+| Andamentos | `/andamentos` | Registro do escritório e andamentos lidos do ProJuris |
 | Clientes | `/clientes` | Em uso |
+| Contencioso | `/contencioso/processos`, `/contencioso/andamentos` | Só sênior e administração |
 | Treinamento de IA | `/treinamento` | Em uso |
 | Configurações | `/configuracoes` | Em uso |
 | Integrações | `/integracoes` | Painel de status, somente leitura |
@@ -49,19 +50,21 @@ A Ana é uma assistente virtual, não advogada. Ela atende 24h, tira dúvidas ge
 - **Restrições:** `src/lib/atendimento/ana-restrictions.txt`.
 - **Treinamento:** o conteúdo da tela Treinamento é acrescentado no servidor.
 - **Segurança:** o Claude devolve apenas um JSON validado. Quem decide, revalida e executa qualquer ação é o servidor (`ana.server.ts`).
-- **Canal:** Telegram (bot de teste) no momento. O WhatsApp pela UltraMsg está pausado, com a configuração preservada. Só um canal fica ativo por vez. A Ana só responde contatos vinculados e liberados.
+- **Canal:** WhatsApp, pela UltraMsg. O Telegram existe só como canal de teste, e um único canal fica ativo por vez. Contatos bloqueados nunca recebem resposta.
+- **Grupos:** nenhum agente escreve em grupo, com uma exceção: o grupo interno EQUIPE CS, só para avisos da equipe (`src/lib/atendimento/canais/grupos.ts`).
 
 ### Regras de agenda
 
 - Clientes novos: segunda a sexta, com início às 11h00, às 11h30 e, de 30 em 30 minutos, das 13h30 às 17h30. Nada começa entre 12h00 e 13h30.
 - Clientes já cadastrados: sexta, 13h30 às 17h30.
 - Cada consulta dura 30 minutos e o último início é às 17h30. Nunca em fins de semana ou feriados nacionais.
-- A disponibilidade é conferida na agenda real antes de reservar.
+- Os horários oferecidos vêm do ProJuris, lidos na hora, e são lidos de novo antes de reservar. O Google Agenda recebe o evento com o link do Meet.
 - Cancelamento só depois de uma pergunta com data e hora e de uma confirmação explícita do cliente.
 - Remarcação cria o novo compromisso antes de excluir o antigo, com reversão em caso de falha.
 - Retorno de cliente da casa: 30 minutos (`DURACAO_RETORNO`, decisão D2 pendente; o transcript fala em 15 a 20).
 - Lembrete do dia às 08:00 (SIM/NÃO), sem mudança.
-- **Confirmação 40 minutos antes** (texto oficial da Dra., saudação Bom dia/Boa tarde/Boa noite pelo horário de São Paulo): rotina do servidor a cada 5 minutos, envia uma vez quando faltam entre 40 e 50 minutos, só com recibo da reserva e contato liberado. Janela perdida, conversa com a equipe ou Anne pausada geram aviso para a equipe, sem envio. "Ok" registra presença; "não", "vou atrasar" ou "preciso remarcar" nunca cancelam: a Anne pergunta com data e hora e a equipe é avisada com prioridade. Detalhes em [`docs/rotinas-agendadas.md`](docs/rotinas-agendadas.md).
+- **Confirmação 40 minutos antes** (texto oficial da Dra.): sai quando faltam de 40 a 30 minutos, só com recibo da reserva e contato liberado. Janela perdida ou Anne pausada geram aviso para a equipe, sem envio. "Ok" registra presença; "não", "vou atrasar" ou "preciso remarcar" nunca cancelam sozinhos. Detalhes em [`docs/AUTOMATIONS_ARCHITECTURE.md`](docs/AUTOMATIONS_ARCHITECTURE.md).
+- **Agente de Confirmação** (início do dia, 3 horas antes e 30 minutos antes com o link): pronto e desligado por padrão. Ligado, substitui o lembrete das 08:00 e a confirmação de 40 minutos. Detalhes em [`docs/AGENTE_CONFIRMACAO_2026-12-15.md`](docs/AGENTE_CONFIRMACAO_2026-12-15.md).
 
 As regras completas estão em [`src/lib/atendimento/ana-rules.ts`](src/lib/atendimento/ana-rules.ts) e em [`docs/ana-horarios-cancelamento.md`](docs/ana-horarios-cancelamento.md).
 
@@ -73,9 +76,10 @@ As regras completas estão em [`src/lib/atendimento/ana-rules.ts`](src/lib/atend
 | Lovable AI Gateway (análise jurídica, minutas, auditoria) | ✅ Real, no servidor |
 | Google Agenda | ✅ Real, pelo conector da Lovable (conta da Dra.) |
 | Google Drive | ✅ Real, pelo conector da Lovable (pastas 1- Start, 2- Revisao, 3- Upload, 4- Andamento processual) |
-| Telegram | 🧪 Real, canal de teste temporário |
-| WhatsApp (UltraMsg) | ⏸️ Implementado, **pausado** |
-| ProJuris, ZapSign, Mercado Pago, JusBrasil, Plaud, protocolo em tribunal | ❌ **Não implementados.** Existem telas, contratos e marcadores simulados |
+| WhatsApp (UltraMsg) | ✅ Real, canal do atendimento |
+| ProJuris | ✅ Real: agenda, cadastro de clientes, processos e andamentos |
+| Telegram | 🧪 Canal de teste, desligado quando o WhatsApp está ativo |
+| ZapSign, Mercado Pago, JusBrasil, Plaud, protocolo em tribunal | ❌ **Não implementados.** Existem telas, contratos e marcadores simulados |
 
 Nada simulado deve ser apresentado como importação, envio, assinatura, cobrança ou protocolo real.
 
@@ -91,8 +95,8 @@ Nada simulado deve ser apresentado como importação, envio, assinatura, cobran�
 ```sh
 bun install --frozen-lockfile   # instala exatamente as versões do lockfile
 bun run dev                     # interface de desenvolvimento
-bunx vitest run                 # testes (referência: 338 testes em 44 arquivos em 27/10/2026)
-bunx tsc --noEmit               # checagem de tipos
+bun x vitest run                # testes (referência: 3.228 testes em 204 arquivos em 15/12/2026)
+bun x tsc --noEmit              # checagem de tipos
 ```
 
 O sistema completo depende do backend e dos conectores da Lovable, que não funcionam fora dela.
@@ -105,7 +109,8 @@ Para ver as telas sem backend, existe uma demonstração que roda inteira no nav
 src/routes/_authenticated/     páginas protegidas pelo login
 src/routes/api/public/         entradas externas (Telegram e WhatsApp), com autenticação do provedor
 src/components/office/         telas e componentes do escritório
-src/lib/atendimento/           Ana, agenda, canais, Calendar e Drive
+src/lib/atendimento/           Anne, agenda, canais, rotinas, Calendar e Drive
+src/lib/projuris/              integração com o ProJuris
 src/lib/legal/                 prompts e geração de peças (Visual Law, DOCX)
 src/services/                  contratos de integrações futuras
 src/test/                      testes automatizados
@@ -126,6 +131,9 @@ Aqui ficam somente os nomes. Os valores ficam no cofre de segredos da Lovable.
 | Gateway, Agenda e Drive | `LOVABLE_API_KEY`, `GOOGLE_CALENDAR_API_KEY`, `GOOGLE_DRIVE_API_KEY` |
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` |
 | WhatsApp | `ULTRAMSG_INSTANCE_ID`, `ULTRAMSG_TOKEN`, `ULTRAMSG_WEBHOOK_SECRET` |
+| ProJuris | `PROJURIS_CLIENT_ID`, `PROJURIS_CLIENT_SECRET` |
+| Aviso de banco fora do ar | `MANAGER_AVISO_ROTINAS_WHATSAPP` (número que recebe o aviso) |
+| Desligamentos de emergência (valor `1`) | `ANNE_SECRETARIA_DESLIGADA`, `ANNE_AGENTE_CONFIRMACAO_DESLIGADA`, `ANNE_CONSULTA_PROCESSUAL_DESLIGADA`, `WHATSAPP_RESGATE_DESLIGADO`, `WHATSAPP_EXCLUSOES_DESLIGADA` |
 | Endereço público | `PUBLIC_APP_URL` |
 | Futuro (deixar vazio) | `ZAPSIGN_API_TOKEN`, `MERCADOPAGO_ACCESS_TOKEN` |
 
@@ -151,18 +159,11 @@ Para segredos:
 
 - [`AGENTS.md`](AGENTS.md): decisões técnicas e o motivo de cada uma.
 - [`src/lib/atendimento/ana-rules.ts`](src/lib/atendimento/ana-rules.ts): regras da Anne aplicadas pelo servidor.
-- [`docs/CONTINUAR-NO-CLAUDE.md`](docs/CONTINUAR-NO-CLAUDE.md): estado atual, conectores e limites de hospedagem.
+- [`AI_HANDOFF.md`](AI_HANDOFF.md): estado atual e próximos passos.
+- [`docs/CONTINUAR-NO-CLAUDE.md`](docs/CONTINUAR-NO-CLAUDE.md): conectores e limites de hospedagem (texto de outubro).
 - [`roadmap.md`](roadmap.md): histórico das entregas e pendências.
 
 ## Pendências atuais
 
-- [ ] Publicar e testar de verdade, pelo Telegram, os ajustes de horários e cancelamento de 27/10/2026.
-- [ ] Avaliar como recuperar o atendimento quando a agenda é alterada mas o salvamento falha (as duas operações não formam uma transação única).
-- [ ] Liberar a Ana para todos os clientes. Esta é a última etapa e depende de pedido explícito e de testes.
-- [ ] Voltar para o WhatsApp (UltraMsg) quando a Dra. autorizar.
-
-## Atendimento (Anne) — estado em 26/11/2026
-
-Concluído no código e coberto por testes, aguardando publicação e as aprovações da Dra.: veja
-`docs/ATENDIMENTO-HOMOLOGACAO-FINAL.md` (o que está pronto, o que depende de publicação/aprovação e o roteiro de
-homologação), `docs/automacoes-operacionais.md` e `docs/rotinas-agendadas.md` (agendamento único `monitorar-ana`).
+Ficam em [`AI_HANDOFF.md`](AI_HANDOFF.md), com a auditoria de 15/12/2026 em
+[`docs/MANAGER_ADV_AUDITORIA_2026-12-15.md`](docs/MANAGER_ADV_AUDITORIA_2026-12-15.md).

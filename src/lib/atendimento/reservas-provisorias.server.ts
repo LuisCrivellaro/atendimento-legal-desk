@@ -41,6 +41,12 @@ async function provisoriasGravadas(db: Db): Promise<ReservaProvisoria[] | null> 
   }
 }
 
+/** Conversas com reserva provisória no registro, inclusive já começadas; null se a leitura falhar. */
+export async function conversasProvisorias(db: Db): Promise<string[] | null> {
+  const gravadas = await provisoriasGravadas(db);
+  return gravadas && [...new Set(gravadas.map(p => p.conversaId))];
+}
+
 async function gravarProvisorias(db: Db, itens: ReservaProvisoria[]): Promise<boolean> {
   try {
     const r = await db.from('ana_monitoramento').upsert({ id: ID_RESERVAS_PROVISORIAS, estado: { itens } as unknown as Json, verificado_em: new Date().toISOString() });
