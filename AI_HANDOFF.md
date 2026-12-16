@@ -9,17 +9,24 @@ Leia primeiro: `CLAUDE.md`, `AGENTS.md`, `src/lib/atendimento/AGENTS.md`, `docs/
 - Cliente novo começa às 11h00, 11h30 e das 13h30 às 17h30 (`schedule-rules.ts`).
 - Agente de Confirmação no servidor, desligado por padrão.
 - Monitor: `reservas-pendentes` e `arquivos-recebidos` deixam de abrir o conteúdo de todas as conversas a cada 5 min.
+- Painel: a aprovação jurídica só é perguntada dos casos que têm aprovação registrada. Antes era uma chamada por caso, a
+  cada minuto, em toda tela aberta.
+- Consulta provisória vencida há mais de 24 horas sai da fila do ProJuris e fica como aviso para a equipe.
 - Testes e `roadmap.md` padronizados com dados fictícios.
 
-Validação em 15/12/2026, no computador: 3.228 testes aprovados em 204 arquivos, nenhum reprovado; tipos sem erro; lint sem
+Tudo isso está no `main` e publicado: `230a580` às 22h34 e `d2eb393` às 23h13 de 15/12/2026.
+
+Validação em 15/12/2026, no computador: 3.230 testes aprovados em 204 arquivos, nenhum reprovado; tipos sem erro; lint sem
 erro nos arquivos da branch (o projeto tem 61 erros antigos em outros arquivos); build concluído sem o plugin
-`@lovable.dev/mcp-js`, que falha no Windows por causa do caminho. Nada disso foi testado com o WhatsApp nem com o ProJuris
-reais.
+`@lovable.dev/mcp-js`, que falha no Windows por causa do caminho. O que foi visto em produção está em
+`docs/MANAGER_ADV_AUDITORIA_2026-12-15.md`. O Agente de Confirmação e o atendimento de um cliente novo na versão publicada
+ainda não foram vistos com o WhatsApp real.
 
 ## Próximos passos
 
-1. Publicar no Lovable e conferir Integrações → Monitoramento 24h: `reservas-pendentes`, `arquivos-recebidos` e
-   `resgate-whatsapp` sem falha por um dia útil.
+1. Acompanhar Integrações → Monitoramento 24h por um dia útil: `reservas-pendentes`, `arquivos-recebidos` e
+   `resgate-whatsapp` sem falha. Conferir também o primeiro cliente novo atendido depois da publicação. A equipe precisa
+   decidir se registra no ProJuris a consulta provisória de 01/12 às 13h30, cujo horário estava ocupado.
 2. Agente de Confirmação: seguir o roteiro de `docs/AGENTE_CONFIRMACAO_2026-12-15.md`. Desligar a tarefa antiga do Claude no
    mesmo momento em que a nova for ligada, nunca antes.
 3. Branch da Dra. com o Agente Clientes Ativos e a nova saudação: não estava no GitHub em 15/12 às 22h30. Quando chegar,
@@ -36,7 +43,9 @@ reais.
 
 - Enviar ao `main` não publica o site.
 - Mais de uma sessão trabalha neste repositório. Commitar só os próprios arquivos e nunca reescrever o histórico.
-- Só o monitor de 5 minutos está agendado em produção. Janela de automação precisa tolerar esse intervalo.
+- Agendados em produção, vistos no painel em 15/12/2026: o monitor (5 min), `recuperar-ana` (1 min), o lembrete das 08h e
+  o relatório diário das 08h. Não desligar o de 1 minuto: é ele que retoma a resposta da Anne quando o ProJuris recusa a
+  leitura. A rota `automacoes-operacionais` não tem job próprio, então as automações críticas rodam a cada 5 minutos.
 
 ## Histórico: Atendimento (Anne) em 26/11/2026
 

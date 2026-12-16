@@ -95,7 +95,7 @@ Nada simulado deve ser apresentado como importação, envio, assinatura, cobran�
 ```sh
 bun install --frozen-lockfile   # instala exatamente as versões do lockfile
 bun run dev                     # interface de desenvolvimento
-bun x vitest run                # testes (referência: 3.228 testes em 204 arquivos em 15/12/2026)
+bun x vitest run                # testes (referência: 3.230 testes em 204 arquivos em 15/12/2026)
 bun x tsc --noEmit              # checagem de tipos
 ```
 

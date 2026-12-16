@@ -53,15 +53,21 @@ repetidos ou agendamentos duplicados não duplicam mensagens. Desde 26/11/2026 (
 
 ## Rotinas antigas (agora redundantes)
 
-As rotas abaixo continuam respondendo, mas **não precisam mais de agendamento próprio**. Se estiverem cadastradas
-no agendador do Lovable, podem ser removidas (manter não duplica envio, só gasta execuções):
+> **Correção de 15/12/2026.** O painel do Lovable tem quatro jobs ativos: `ana-monitoramento-24h` (5 min),
+> `ana-recuperacao-geracao` (1 min, rota `recuperar-ana`), `ana-lembrete-consulta-8h` e `ana-relatorio-diario-8h`.
+> **Não remover o de 1 minuto**: quando o ProJuris recusa a leitura da agenda, é ele que faz a Anne responder em cerca de 1
+> minuto. Sem ele, o cliente espera o ciclo de 5 minutos.
+
+As rotas abaixo continuam respondendo. Fora `recuperar-ana`, **não precisam mais de agendamento próprio**. Se estiverem
+cadastradas no agendador do Lovable, podem ser removidas (manter não duplica envio, só gasta execuções):
 
 - `/api/public/atendimento/confirmacao-consulta`
 - `/api/public/atendimento/lembrete-consulta`
 - `/api/public/atendimento/lembretes-atendimento`
 - `/api/public/atendimento/pendencias-processo`
-- `/api/public/atendimento/recuperar-ana`
 - `/api/public/atendimento/relatorio-diario`
+
+Manter agendada a cada minuto: `/api/public/atendimento/recuperar-ana`.
 
 ## Alternativa com pg_cron (só se o projeto migrar; não executar sem revisão)
 

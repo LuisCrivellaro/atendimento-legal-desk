@@ -8,7 +8,7 @@ desconectado. A versão nova não usa navegador.
 
 ## Situação
 
-Código pronto e testado com banco, WhatsApp e agenda simulados. A chave nasce desligada. Falta publicar, testar com o
+Código publicado em 15/12/2026 e testado com banco, WhatsApp e agenda simulados. A chave está desligada. Falta testar com o
 WhatsApp e o ProJuris reais e só então ligar (roteiro no fim).
 
 ## O que faz
@@ -69,7 +69,7 @@ dois grupos de mesmo nome, ou nenhum, nada é enviado. O telefone do cliente nã
 
 ## Roteiro para ligar
 
-1. Publicar no Lovable.
+1. Publicar no Lovable. Feito em 15/12/2026.
 2. Cadastrar o número de teste em Automações do Atendimento → Secretaria digital.
 3. Em Integrações, enviar o teste ao número de teste e depois o teste ao grupo EQUIPE CS. O segundo mostra se o UltraMsg
    devolve a lista de grupos como esperado, o que ainda não foi visto com o serviço real.

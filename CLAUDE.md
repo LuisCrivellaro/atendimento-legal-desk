@@ -648,8 +648,12 @@ próximos passos em `AI_HANDOFF.md`; regras técnicas no fim de `src/lib/atendim
   em dobro.
 - Os textos do agente são os do documento da Dra. e não podem ser editados nem completados.
 - Rotina não filtra `casos` só por campo de dentro de `dados`: usar a data no banco ou os ids.
-- Status em 15/12/2026: testado localmente (3.228 testes, tipos, lint e build), **não publicado**; não testado com o
-  WhatsApp nem o ProJuris reais; seis pontos para a Dra. confirmar no registro.
+- O Painel pergunta `material_status` só dos casos que têm aprovação de checklist registrada; nunca um por caso.
+- Consulta provisória vencida há mais de 24 h não é mais tentada no ProJuris: fica o aviso para a equipe.
+- O job `recuperar-ana` de 1 minuto está ativo no Lovable e não deve ser desligado.
+- Status em 15/12/2026: **publicado** (230a580 às 22h34 e d2eb393 às 23h13), 3.230 testes, tipos, lint e build ok. O Agente
+  de Confirmação continua **desligado** e sem teste com o WhatsApp nem o ProJuris reais. Seis pontos para a Dra. confirmar
+  no registro.
 
 ## Identidade visual (obrigatória)
 

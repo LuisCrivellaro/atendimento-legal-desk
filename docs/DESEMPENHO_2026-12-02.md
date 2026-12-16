@@ -73,7 +73,8 @@ Outras medidas:
 
 ## O que não foi feito (fica para decisão)
 
-- O Painel, no servidor, ainda faz uma chamada `material_status` por caso (`officeDashboard`). Pelas migrações do
+- **Resolvido em 15/12/2026** (`casosComChecklistAprovada` em `src/lib/office.functions.ts`): a chamada usa o login de quem
+  abre e só acontece para caso com aprovação registrada. Texto original: o Painel, no servidor, ainda faz uma chamada `material_status` por caso (`officeDashboard`). Pelas migrações do
   repositório, quando quem abre é sênior ou admin, a chamada usa a chave de serviço, que não tem `auth.uid()`, e a
   função recusa ("Caso indisponível"). Se for assim em produção, o indicador "Checklists aprovadas" do Painel fica
   sempre em 0 para a Dra. e as chamadas só gastam tempo. Precisa de conferência no sistema publicado antes de mexer,
