@@ -9,11 +9,13 @@ import type { ReservaCalendar } from '../calendar-booking';
 import { registrarRespostaConfirmacao40 } from '../confirmacao-consulta';
 import { nivelPermissao, type ConfigSecretaria, type Funcionalidade } from './config';
 import { registrarAcao, type RegistroAcao } from './estado';
-import { associarResposta, automacoesAguardandoResposta, automacoesAtivas, automacaoVencida, expirarAutomacoes, novaAutomacao, registrarAutomacao, transicionarAutomacao, type AutomacaoAtiva, type EstadoAutomacao, type RespostaAutomacao, type TipoAutomacao } from './automacoes';
+import { estadoAgente, registrarPresencaAgente, versaoAgente, type EventoGrupo } from '../agente-confirmacao';
+import type { AberturaRemarcacao, VersaoAgente } from '../agente-confirmacao-textos';
+import { associarResposta, automacoesAguardandoResposta, automacoesAtivas, automacaoVencida, expirarAutomacoes, novaAutomacao, PRESENCA_CONFIRMADA, registrarAutomacao, transicionarAutomacao, type AutomacaoAtiva, type EstadoAutomacao, type RespostaAutomacao, type TipoAutomacao } from './automacoes';
 import { decidirAcao, MOTIVOS, type AmbienteMotor, type CodigoMotivo, type DecisaoMotor } from './motor';
 import { aplicarModo, modoEfetivo } from './modos';
 import { equipeEscreveuDepois, origemMensagem, ultimaIntervencaoHumana, ultimaMensagemEscritorio } from './origem';
-import { iniciarReagendamento, passoReagendamento, type AcaoReagendamento, type EstadoReagendamento, type EventoReagendamento } from './reagendamento';
+import { iniciarReagendamento, passoReagendamento, type AcaoReagendamento, type EstadoReagendamento, type EventoReagendamento, type OrigemReagendamento } from './reagendamento';
 import { pedidoForaDoEscopo, possivelInjecao } from './seguranca';
 import { nomeVerificado } from '../biblioteca/selecao';
 import type { BibliotecaSalva } from '../biblioteca/renderizar';
@@ -44,8 +46,12 @@ export interface PortasOperacionais {
   /** Envio pelo canal com a conferência final da camada de envio. Lança erro se não houver recibo. */
   enviar: (p: { conversaId: string; texto: string; automacaoId: string; contatoEsperado: string }) => Promise<{ idExterno?: string | undefined }>;
   agenda?: PortasAgendaOperacional | undefined;
+  /** Agente de Confirmação: põe na fila um aviso para o grupo EQUIPE CS (a rotina envia; nunca dentro da resposta). */
+  avisoGrupo?: ((aviso: AvisoGrupo) => Promise<void>) | undefined;
   auditar?: ((acao: string, resumo: string, status: 'sucesso' | 'erro' | 'bloqueado') => Promise<void>) | undefined;
 }
+
+export interface AvisoGrupo { evento: EventoGrupo; conversaId: string; inicio: string; novoInicio?: string | undefined }
 
 export interface ContextoOperacional {
   config: ConfigSecretaria;
@@ -81,7 +87,7 @@ export function pendenciaOperacional(c: Conversa, agora = new Date()) {
 /** A automação ainda se refere à consulta com recibo atual (nunca a uma consulta trocada ou sem recibo). */
 export function dadosDaAutomacaoVerificados(c: Conversa, a: AutomacaoAtiva) {
   const reserva = c.agenteAna?.reservaCalendar;
-  if (['confirmacao_consulta', 'lembrete_consulta', 'reagendamento', 'cancelamento'].includes(a.tipo)) {
+  if (['confirmacao_consulta', 'lembrete_consulta', 'agente_confirmacao', 'reagendamento', 'cancelamento'].includes(a.tipo)) {
     const inicio = a.referencia.inicio;
     if (!inicio || !reserva || c.consultaAgendada !== inicio || reserva.inicio !== inicio) return false;
     if (a.referencia.eventoId && reserva.id !== a.referencia.eventoId) return false;
@@ -195,6 +201,10 @@ function efeitoRespostaConsulta(c: Conversa, a: AutomacaoAtiva, confirmou: boole
   const inicio = a.referencia.inicio ?? '';
   if (a.tipo === 'confirmacao_consulta') return registrarRespostaConfirmacao40(c, confirmou ? 'sim' : 'nao', agora);
   const stamp = agora.toISOString();
+  if (a.tipo === 'agente_confirmacao') {
+    if (confirmou) return registrarPresencaAgente(c, inicio, agora);
+    return registrarAviso({ ...c, timeline: [...c.timeline, { data: stamp, evento: 'Cliente pediu para remarcar (Agente de Confirmação); nada foi cancelado' }] }, { id: `agente-resposta:${inicio}`, tipo: 'confirmacao40', prioridade: true, criadoEm: stamp, texto: `Cliente pediu para remarcar a consulta de hoje às ${hora(inicio)}. Nada foi cancelado; combinar outro horário.` }, false);
+  }
   const base: Conversa = { ...c, agenteAna: { ...c.agenteAna, confirmacaoCancelamento: undefined, ...(confirmou && c.agenteAna?.lembreteConsulta ? { lembreteConsulta: { ...c.agenteAna.lembreteConsulta, confirmadoEm: stamp } } : {}) }, timeline: [...c.timeline, { data: stamp, evento: confirmou ? 'Cliente confirmou presença pelo lembrete (modo Híbrido)' : 'Cliente respondeu NÃO ao lembrete do dia (modo Híbrido); nada foi cancelado' }] };
   if (confirmou) return base;
   return registrarAviso(base, { id: `lembrete-resposta:${inicio}`, tipo: 'confirmacao40', prioridade: true, criadoEm: stamp, texto: `Cliente respondeu que não vai conseguir comparecer à consulta de hoje às ${hora(inicio)}. Nada foi cancelado; combinar remarcação ou cancelamento.` }, false);
@@ -252,11 +262,15 @@ function entradaMotor(x: Execucao, c: Conversa, funcionalidade: Funcionalidade, 
   } satisfies Parameters<typeof decidirAcao>[0];
 }
 
+/** Automações que perguntam (ou lembram) ao cliente se ele vem à consulta. */
+type TipoConfirmacao = 'confirmacao_consulta' | 'lembrete_consulta' | 'agente_confirmacao';
+const TIPOS_CONFIRMACAO: TipoAutomacao[] = ['confirmacao_consulta', 'lembrete_consulta', 'agente_confirmacao'];
+
 /**
  * "Não vou conseguir" à confirmação ou ao lembrete: registra a resposta (aviso prioritário, nada cancelado) e encerra
  * a automação respondida. Usado no Híbrido (executor) e no Automático (processarAna) antes do reagendamento.
  */
-export function registrarNaoComparecimento<T extends Conversa>(c: T, tipo: 'confirmacao_consulta' | 'lembrete_consulta', agora = new Date()): T {
+export function registrarNaoComparecimento<T extends Conversa>(c: T, tipo: TipoConfirmacao, agora = new Date()): T {
   const inicio = c.consultaAgendada;
   const alvo = automacoesAtivas(c.agenteAna?.secretaria?.automacoes, agora).find(a => a.tipo === tipo && a.referencia.inicio === inicio);
   const fake: AutomacaoAtiva = alvo ?? novaAutomacao({ id: `${tipo}:${inicio}`, tipo, expiraEm: agora.toISOString(), referencia: { inicio }, iniciadaPor: 'rotina' }, agora);
@@ -265,16 +279,26 @@ export function registrarNaoComparecimento<T extends Conversa>(c: T, tipo: 'conf
   return comSecretaria(comEfeito, s => ({ ...s, automacoes: transicionarAutomacao(s.automacoes, alvo.id, 'concluida', 'cliente avisou que não poderá comparecer: reagendamento iniciado', agora, { resultado: 'reagendamento' }) })) as T;
 }
 
-async function responderConsulta(x: Execucao, a: AutomacaoAtiva, resposta: RespostaAutomacao): Promise<ResultadoOperacional> {
+async function responderConsulta(x: Execucao, atual: Conversa, a: AutomacaoAtiva, resposta: RespostaAutomacao): Promise<ResultadoOperacional> {
+  if (resposta.tipo === 'avisar_equipe') {
+    const assunto = { ajuda: 'avisou que está com dificuldade para entrar na consulta', atraso: 'avisou que vai se atrasar para a consulta', cancelar: 'pediu para cancelar a consulta' }[resposta.assunto];
+    const quando = a.referencia.inicio ? ` de hoje às ${hora(a.referencia.inicio)}` : '';
+    await x.p.atualizar(x.conversaId, c => registrarAviso(c, { id: `agente-${resposta.assunto}:${x.mensagem.id}`, tipo: 'confirmacao40', prioridade: true, criadoEm: x.agora.toISOString(), texto: `Cliente ${assunto}${quando}. Nada foi respondido nem alterado: atender agora.` }));
+    return { tratada: true, motivo: `${resposta.assunto}: equipe avisada` };
+  }
+  const agente = a.tipo === 'agente_confirmacao';
+  // Presença já confirmada: um segundo "ok" não pede resposta.
+  if (agente && resposta.tipo === 'confirmar' && a.resultado === PRESENCA_CONFIRMADA) return { tratada: true, motivo: 'presença já confirmada' };
   const confirmou = resposta.tipo === 'confirmar';
   const inicio = a.referencia.inicio ?? '';
   if (!confirmou) {
     // Não poderá comparecer: registra (nada é cancelado) e a Anne já oferece novos horários reais (reagendamento automático).
     await x.p.atualizar(x.conversaId, c => {
       const alvo = (c.agenteAna?.secretaria?.automacoes ?? []).find(z => z.id === a.id);
-      return alvo && alvo.estado === 'aguardando_resposta' ? registrarNaoComparecimento(c, a.tipo as 'confirmacao_consulta' | 'lembrete_consulta', x.agora) : c;
+      return alvo && alvo.estado === 'aguardando_resposta' ? registrarNaoComparecimento(c, a.tipo as TipoConfirmacao, x.agora) : c;
     });
-    const r = await iniciarReagendamentoAutomatico(x.p, x.ctx, x.conversaId, 'cliente', 'cliente', { mensagemOrigem: x.mensagem, controle: x.controle });
+    const agente = a.tipo === 'agente_confirmacao' ? { versao: estadoAgente(atual, inicio)?.versao ?? versaoAgente(inicio, 1), abertura: 'R2' as const } : undefined;
+    const r = await iniciarReagendamentoAutomatico(x.p, x.ctx, x.conversaId, 'cliente', 'cliente', { mensagemOrigem: x.mensagem, controle: x.controle, ...(agente ? { agente } : {}) });
     if (r.ok) x.enviou.valor = true;
     return { tratada: true, motivo: r.ok ? 'cliente não poderá comparecer: novos horários oferecidos' : `cliente não poderá comparecer; reagendamento não iniciado (${r.motivo}); equipe avisada`, enviada: r.ok };
   }
@@ -289,11 +313,27 @@ async function responderConsulta(x: Execucao, a: AutomacaoAtiva, resposta: Respo
   }
   await x.p.atualizar(x.conversaId, c => comSecretaria(c, s => ({
     ...s,
-    automacoes: transicionarAutomacao(s.automacoes, a.id, confirmou ? 'concluida' : 'encaminhada', confirmou ? 'cliente confirmou presença' : 'cliente não poderá comparecer: equipe combina', x.agora, { resultado: confirmou ? 'presença confirmada' : 'equipe avisada' }),
+    // Agente: segue aberto (com esta resposta como a última mensagem dele) para um pedido de remarcação posterior.
+    automacoes: agente ? transicionarAutomacao(s.automacoes, a.id, 'aguardando_resposta', 'cliente confirmou presença', x.agora, { resultado: PRESENCA_CONFIRMADA, mensagem: { idExterno: r.idExterno, texto: t.texto, enviadaEm: x.agora.toISOString() } }) : transicionarAutomacao(s.automacoes, a.id, confirmou ? 'concluida' : 'encaminhada', confirmou ? 'cliente confirmou presença' : 'cliente não poderá comparecer: equipe combina', x.agora, { resultado: confirmou ? 'presença confirmada' : 'equipe avisada' }),
     acoes: registrarAcao(s.acoes, acao('resposta_automacao', 'executada', 'permitido', x.agora, a.id, confirmou ? 'Presença registrada e confirmada ao cliente; atendimento geral continua com a equipe.' : 'Resposta registrada; equipe avisada com prioridade.')),
   })));
   await x.p.auditar?.('secretariaRespostaAutomacao', `${a.tipo} · ${confirmou ? 'confirmada' : 'equipe avisada'}`, 'sucesso');
   return { tratada: true, motivo: confirmou ? 'presença confirmada dentro da automação' : 'resposta registrada e equipe avisada', enviada: true };
+}
+
+/** A consulta foi mantida: sai da seção "Remarcação em andamento" da lista do grupo. */
+function semOfertaAberta(c: Conversa): Conversa {
+  const e = c.agenteAna?.agenteConfirmacao;
+  return e?.remarcacao ? { ...c, agenteAna: { ...c.agenteAna, agenteConfirmacao: { ...e, remarcacao: undefined } } } : c;
+}
+
+/** Falha ao pôr o aviso na fila nunca desfaz nem repete o que já foi feito com o cliente. */
+async function avisarGrupo(p: PortasOperacionais, aviso: AvisoGrupo) {
+  try {
+    await p.avisoGrupo?.(aviso);
+  } catch {
+    await p.auditar?.('agenteConfirmacao', `Aviso ao grupo EQUIPE CS não registrado (${aviso.evento})`, 'erro').catch(() => undefined);
+  }
 }
 
 /** Executa os passos do reagendamento até precisar de nova resposta do cliente. */
@@ -365,6 +405,9 @@ async function conduzirReagendamento(x: Execucao, a: AutomacaoAtiva, evento: Eve
   }
   const texto = textos.join('\n\n').trim();
   const estadoFinal = estado;
+  // Oferta por silêncio e o cliente respondeu que vem: o grupo já tinha sido avisado de que o horário estava vago.
+  const manteve = final?.estado === 'concluida' && !recibo && estado.agente?.abertura === 'R1';
+  if (manteve) avisoEquipe = `Cliente confirmou a consulta de hoje às ${hora(estado.consultaAtual)} depois da oferta de remarcação: o horário continua ocupado.`;
   // Mensagem só sai com revalidação; se a agenda já mudou e a mensagem foi barrada, a equipe é avisada para informar o cliente.
   const envio = texto ? await enviarComRevalidacao(x, a, texto, ['aguardando_resposta', 'agendada']) : { ok: true as const };
   await x.p.atualizar(x.conversaId, c => {
@@ -378,8 +421,9 @@ async function conduzirReagendamento(x: Execucao, a: AutomacaoAtiva, evento: Eve
     if (avisoEquipe || (!envio.ok && recibo)) {
       y = registrarAviso(y, { id: `secretaria:reagendamento:${a.id}:${final?.estado ?? 'passo'}`, tipo: 'confirmacao40', prioridade: true, criadoEm: x.agora.toISOString(), texto: (!envio.ok && recibo ? `Consulta remarcada com recibo para ${recibo.inicio}, mas a mensagem ao cliente não saiu (a conversa mudou): avisar o cliente.` : avisoEquipe ?? '').slice(0, 300) }, false);
     }
-    return y;
+    return manteve ? semOfertaAberta(registrarPresencaAgente(y, estadoFinal.consultaAtual, x.agora)) : y;
   });
+  if (recibo && estadoFinal.agente) await avisarGrupo(x.p, { evento: 'remarcada', conversaId: x.conversaId, inicio: estadoFinal.consultaAtual, novoInicio: recibo.inicio });
   return { tratada: true, motivo: final?.motivo ?? 'reagendamento em andamento', enviada: !!texto && envio.ok };
 }
 
@@ -396,10 +440,12 @@ export async function tratarMensagemOperacional(p: PortasOperacionais, ctx: Cont
   const calc = modoEfetivo(c, ctx.modoPadrao);
   if (m.tipo === 'audio') return calc.modo === 'automatico' ? { tratada: false, motivo: 'áudio: fluxo existente' } : { tratada: true, motivo: 'áudio fica com a equipe' };
   if (calc.modo === 'automatico') {
-    // No Automático a conversa é da Anne conversacional; só a resposta a um reagendamento em andamento fica aqui.
+    // No Automático a conversa é da Anne conversacional; aqui ficam só a resposta a um reagendamento em andamento e, desde
+    // 15/12/2026, a resposta ao Agente de Confirmação. Dificuldade, atraso e cancelamento seguem com a Anne, como sempre.
     const ultima = ultimaMensagemEscritorio(c, ctx.canal ?? 'ultramsg');
     const assoc = associarResposta({ automacoes: c.agenteAna?.secretaria?.automacoes, mensagem: { texto: m.texto, arquivo: m.arquivo }, ultimaDoEscritorio: ultima ? { idExterno: ultima.idExterno, texto: ultima.texto } : undefined, agora });
-    if (assoc.tipo !== 'automacao' || assoc.automacao.tipo !== 'reagendamento') return { tratada: false, motivo: 'modo Automático: fluxo conversacional existente' };
+    const daqui = assoc.tipo === 'automacao' && (assoc.automacao.tipo === 'reagendamento' || (assoc.automacao.tipo === 'agente_confirmacao' && assoc.resposta.tipo !== 'avisar_equipe'));
+    if (!daqui) return { tratada: false, motivo: 'modo Automático: fluxo conversacional existente' };
   }
 
   // Claim: webhook repetido, recuperação ou concorrência nunca processam a mesma mensagem duas vezes.
@@ -453,7 +499,7 @@ async function tratarReivindicada(x: Execucao, c: Conversa): Promise<ResultadoOp
     await x.p.atualizar(x.conversaId, y => registrarDecisao(d.resultado === 'encaminhar' || d.resultado === 'aprovacao' ? comSecretaria(y, s => ({ ...s, automacoes: transicionarAutomacao(s.automacoes, a.id, 'encaminhada', d.texto, x.agora) })) : y, d, x.agora, a.id));
     return { tratada: true, motivo: d.texto, decisao: d };
   }
-  if (a.tipo === 'confirmacao_consulta' || a.tipo === 'lembrete_consulta') return { ...(await responderConsulta(x, a, assoc.resposta)), decisao: d };
+  if (TIPOS_CONFIRMACAO.includes(a.tipo)) return { ...(await responderConsulta(x, c, a, assoc.resposta)), decisao: d };
   if (a.tipo === 'reagendamento') {
     if (nivelPermissao(x.ctx.config, 'reagendamento') !== 'automatico') {
       const dr = decidirAcao(entradaMotor(x, c, 'reagendamento', modo, { dadosVerificados: dadosDaAutomacaoVerificados(c, a) }));
@@ -472,7 +518,7 @@ async function tratarReivindicada(x: Execucao, c: Conversa): Promise<ResultadoOp
  * permissão automática, sem outro reagendamento em andamento e sem pendência de agenda. Consulta horários reais,
  * envia o modelo oficial 06 (dois horários hoje) ou a lista aprovada (resposta ao cliente) e aguarda a escolha.
  */
-export async function iniciarReagendamentoAutomatico(p: PortasOperacionais, ctx: ContextoOperacional, conversaId: string, origemPedido: 'cliente' | 'ausencia' | 'equipe', quem: string, opcoes: { mensagemOrigem?: Mensagem; controle?: string | undefined } = {}): Promise<{ ok: boolean; motivo: string }> {
+export async function iniciarReagendamentoAutomatico(p: PortasOperacionais, ctx: ContextoOperacional, conversaId: string, origemPedido: OrigemReagendamento, quem: string, opcoes: { mensagemOrigem?: Mensagem; controle?: string | undefined; /** Textos e regras do Agente de Confirmação. */ agente?: { versao: VersaoAgente; abertura: AberturaRemarcacao } } = {}): Promise<{ ok: boolean; motivo: string }> {
   const agora = p.agora();
   if (!ctx.ativa) return { ok: false, motivo: MOTIVOS.recurso_desligado };
   // Instrução operacional vigente suspendendo o reagendamento automático: segue o fluxo anterior (equipe/pergunta).
@@ -484,19 +530,20 @@ export async function iniciarReagendamentoAutomatico(p: PortasOperacionais, ctx:
   if (modo === 'humano' || modo === 'bloqueado') return { ok: false, motivo: modo === 'humano' ? MOTIVOS.modo_humano : MOTIVOS.modo_bloqueado };
   const reserva = c.agenteAna?.reservaCalendar;
   if (!reserva || reserva.inicio !== c.consultaAgendada || c.agenteAna?.consultaSuspensa?.inicio === reserva.inicio || (origemPedido !== 'ausencia' && Date.parse(reserva.inicio) <= agora.getTime())) return { ok: false, motivo: MOTIVOS.dados_nao_verificados };
-  if (automacoesAtivas(c.agenteAna?.secretaria?.automacoes, agora).some(a => a.tipo === 'reagendamento') || automacoesAguardandoResposta(c.agenteAna?.secretaria?.automacoes, agora).some(a => a.tipo !== 'confirmacao_consulta' && a.tipo !== 'lembrete_consulta')) return { ok: false, motivo: MOTIVOS.ambiguidade };
+  if (automacoesAtivas(c.agenteAna?.secretaria?.automacoes, agora).some(a => a.tipo === 'reagendamento') || automacoesAguardandoResposta(c.agenteAna?.secretaria?.automacoes, agora).some(a => !TIPOS_CONFIRMACAO.includes(a.tipo))) return { ok: false, motivo: MOTIVOS.ambiguidade };
   const origemMsg: Mensagem = opcoes.mensagemOrigem ?? { id: `equipe:${agora.toISOString()}`, de: 'escritorio', texto: '', hora: '' };
   // Pedido explícito (resposta do cliente, falta registrada ou delegação da equipe): sem espera de prioridade humana.
-  const d = decidirAcao({ funcionalidade: 'reagendamento', config: ctx.config, ativa: ctx.ativa, modo, ambiente: ctx.ambiente, contatoLiberado: !!ctx.contato, contato: ctx.contato, origem: origemPedido === 'cliente' ? 'cliente' : 'equipe', agora, pendenciaOperacional: pendenciaOperacional(c, agora), dadosVerificados: true });
+  const d = decidirAcao({ funcionalidade: 'reagendamento', config: ctx.config, ativa: ctx.ativa, modo, ambiente: ctx.ambiente, contatoLiberado: !!ctx.contato, contato: ctx.contato, origem: origemPedido === 'cliente' ? 'cliente' : origemPedido === 'agente' ? 'sistema' : 'equipe', agora, pendenciaOperacional: pendenciaOperacional(c, agora), dadosVerificados: true });
   if (d.resultado !== 'executar') {
-    await p.atualizar(conversaId, y => registrarDecisao(y, { ...d, avisarEquipe: true }, agora, `reagendamento:${reserva.id}`, origemPedido === 'cliente' ? 'Cliente avisou que não poderá comparecer.' : origemPedido === 'ausencia' ? 'Falta registrada pela equipe.' : undefined));
+    await p.atualizar(conversaId, y => registrarDecisao(y, { ...d, avisarEquipe: true }, agora, `reagendamento:${reserva.id}`, origemPedido === 'cliente' ? 'Cliente avisou que não poderá comparecer.' : origemPedido === 'ausencia' ? 'Falta registrada pela equipe.' : origemPedido === 'agente' ? 'Cliente não confirmou até 30 minutos antes.' : undefined));
     return { ok: false, motivo: d.texto };
   }
-  const inicio = iniciarReagendamento({ inicio: reserva.inicio, eventoId: reserva.id, nome: nomeVerificado(c), origem: origemPedido });
-  const validade = origemPedido === 'ausencia' ? agora.getTime() + 48 * 3600000 : Math.min(Math.max(Date.parse(reserva.inicio), agora.getTime() + 2 * 3600000), agora.getTime() + 48 * 3600000);
-  const automacao = novaAutomacao({ id: `reagendamento:${reserva.id}:${agora.getTime()}`, tipo: 'reagendamento', expiraEm: new Date(validade).toISOString(), referencia: { inicio: reserva.inicio, eventoId: reserva.id }, iniciadaPor: origemPedido === 'cliente' ? 'rotina' : 'equipe', etapa: inicio.estado }, agora);
-  const detalhe = origemPedido === 'cliente' ? 'Cliente avisou que não poderá comparecer.' : origemPedido === 'ausencia' ? `Falta registrada por ${quem.slice(0, 60)}.` : `Delegado por ${quem.slice(0, 60)}.`;
-  const salvo = await p.atualizar(conversaId, x => comSecretaria(x, s => ({ ...s, automacoes: registrarAutomacao(s.automacoes, automacao), acoes: registrarAcao(s.acoes, acao('reagendamento', 'executada', 'permitido', agora, automacao.id, detalhe)) })));
+  const inicio = iniciarReagendamento({ inicio: reserva.inicio, eventoId: reserva.id, nome: nomeVerificado(c) ?? estadoAgente(c, reserva.inicio)?.nome, origem: origemPedido, ...(opcoes.agente ? { agente: opcoes.agente } : {}) });
+  // Oferta do Agente: o cliente pode escolher no dia seguinte, mesmo depois do horário da consulta que não aconteceu.
+  const validade = origemPedido === 'ausencia' || opcoes.agente ? agora.getTime() + 48 * 3600000 : Math.min(Math.max(Date.parse(reserva.inicio), agora.getTime() + 2 * 3600000), agora.getTime() + 48 * 3600000);
+  const automacao = novaAutomacao({ id: `reagendamento:${reserva.id}:${agora.getTime()}`, tipo: 'reagendamento', expiraEm: new Date(validade).toISOString(), referencia: { inicio: reserva.inicio, eventoId: reserva.id }, iniciadaPor: origemPedido === 'cliente' || origemPedido === 'agente' ? 'rotina' : 'equipe', etapa: inicio.estado }, agora);
+  const detalhe = origemPedido === 'cliente' ? 'Cliente avisou que não poderá comparecer.' : origemPedido === 'ausencia' ? `Falta registrada por ${quem.slice(0, 60)}.` : origemPedido === 'agente' ? 'Cliente não confirmou até 30 minutos antes.' : `Delegado por ${quem.slice(0, 60)}.`;
+  const salvo = await p.atualizar(conversaId, x => comSecretaria(x, s => ({ ...s, automacoes: registrarAutomacao(encerrarLembretesAgente(s.automacoes, agora, 'horários de remarcação oferecidos'), automacao), acoes: registrarAcao(s.acoes, acao('reagendamento', 'executada', 'permitido', agora, automacao.id, detalhe)) })));
   const x: Execucao = { p, ctx, conversaId, mensagem: origemMsg, controle: opcoes.controle ?? salvo.agenteAna?.controleHumanoEm, desde: agora.toISOString(), agora, enviou: { valor: false } };
   const primeiro = inicio.acoes[0];
   if (!primeiro || primeiro.tipo !== 'consultar_agenda' || !p.agenda) return { ok: false, motivo: MOTIVOS.dados_nao_verificados };
@@ -505,10 +552,17 @@ export async function iniciarReagendamentoAutomatico(p: PortasOperacionais, ctx:
   // Opções enviadas: o aviso "cliente não vai conseguir" deixa de pedir ação da equipe (fica no histórico como resolvido).
   // Sem envio, o aviso prioritário continua aberto, junto com o motivo do bloqueio.
   if (r.enviada) {
-    const ids = [`confirmacao40-resposta:${reserva.inicio}`, `lembrete-resposta:${reserva.inicio}`];
-    await p.atualizar(conversaId, y => ({ ...y, avisosEquipe: (y.avisosEquipe ?? []).map(av => ids.includes(av.id) && !av.resolvidoEm ? { ...av, resolvidoEm: agora.toISOString(), resolvidoPor: 'Anne · novos horários oferecidos' } : av) }));
+    const ids = [`confirmacao40-resposta:${reserva.inicio}`, `lembrete-resposta:${reserva.inicio}`, `agente-resposta:${reserva.inicio}`];
+    const { agente } = opcoes;
+    await p.atualizar(conversaId, y => ({ ...y, ...(agente ? { agenteAna: { ...y.agenteAna, agenteConfirmacao: { ...(estadoAgente(y, reserva.inicio) ?? { inicio: reserva.inicio, versao: agente.versao, etapas: {} }), remarcacao: { em: agora.toISOString(), abertura: agente.abertura } } } } : {}), avisosEquipe: (y.avisosEquipe ?? []).map(av => ids.includes(av.id) && !av.resolvidoEm ? { ...av, resolvidoEm: agora.toISOString(), resolvidoPor: 'Anne · novos horários oferecidos' } : av) }));
+    if (agente) await avisarGrupo(p, { evento: agente.abertura === 'R1' ? 'nao_confirmou' : 'pediu_remarcacao', conversaId, inicio: reserva.inicio });
   }
   return { ok: !!r.enviada, motivo: r.motivo };
+}
+
+/** Lembrete do Agente substituído (pelo seguinte ou pela oferta de horários): só uma pergunta por vez espera resposta. */
+export function encerrarLembretesAgente(lista: AutomacaoAtiva[] | undefined, agora: Date, motivo: string): AutomacaoAtiva[] {
+  return automacoesAtivas(lista, agora).filter(a => a.tipo === 'agente_confirmacao').reduce((l, a) => transicionarAutomacao(l, a.id, 'concluida', motivo, agora), lista ?? []);
 }
 
 /** A equipe delega à Anne o reagendamento (botão "Anne remarca a consulta"). */
@@ -543,7 +597,7 @@ export function encerrarAutomacaoRespondida(c: Conversa, tipo: TipoAutomacao, re
 /** Registra a automação proativa já enviada (confirmação, lembrete...) para associar a resposta do cliente depois. */
 export function registrarAutomacaoEnviada(c: Conversa, dados: { tipo: TipoAutomacao; id: string; referencia: AutomacaoAtiva['referencia']; expiraEm: string; idExterno?: string | undefined; texto: string }, agora = new Date()): Conversa {
   const a = novaAutomacao({ id: dados.id, tipo: dados.tipo, expiraEm: dados.expiraEm, referencia: dados.referencia, iniciadaPor: 'rotina', estado: 'aguardando_resposta', mensagem: { ...(dados.idExterno ? { idExterno: dados.idExterno } : {}), texto: dados.texto, enviadaEm: agora.toISOString() } }, agora);
-  return comSecretaria(c, s => ({ ...s, automacoes: registrarAutomacao(s.automacoes, a), acoes: registrarAcao(s.acoes, acao(dados.tipo === 'confirmacao_consulta' ? 'confirmacao_consulta' : dados.tipo === 'lembrete_consulta' ? 'lembrete_consulta' : 'mensagem_programada', 'executada', 'permitido', agora, a.id, 'Mensagem enviada com recibo do canal.')) }));
+  return comSecretaria(c, s => ({ ...s, automacoes: registrarAutomacao(s.automacoes, a), acoes: registrarAcao(s.acoes, acao(dados.tipo === 'confirmacao_consulta' || dados.tipo === 'agente_confirmacao' ? 'confirmacao_consulta' : dados.tipo === 'lembrete_consulta' ? 'lembrete_consulta' : 'mensagem_programada', 'executada', 'permitido', agora, a.id, 'Mensagem enviada com recibo do canal.')) }));
 }
 
 /** Decisão do motor para uma rotina do servidor a partir do JSON da conversa (sem efeitos). */

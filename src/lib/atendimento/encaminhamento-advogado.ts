@@ -213,7 +213,9 @@ export function sinaisFluxoAnne(c: Conversa, texto: string, canal: string, extra
     || !!a?.horarioPendente && Date.parse(a.horarioPendente) > agora.getTime()
     || !!a?.horariosTeste?.length && !!escolherHorarioAna(a.horariosTeste, texto)
     || !!pedidoHorarioEspecifico(texto, agora) || pedidoOutrasOpcoesAna(texto) || PEDIDO_AGENDA.test(t)
-    || automacoesAguardandoResposta(a?.secretaria?.automacoes, agora).length > 0;
+    // O Agente de Confirmação fica aberto o dia inteiro da consulta: a resposta a ele já foi lida antes; o que sobra aqui
+    // é outro assunto e segue para o advogado como em qualquer dia.
+    || automacoesAguardandoResposta(a?.secretaria?.automacoes, agora).some(x => x.tipo !== 'agente_confirmacao');
   const pedidoPendente = !!extras.processoPendente || !!a?.pedidosProcesso?.some(p => p.status === 'pendente' && !p.evento);
   const processo = pedidoNoticiaProcesso(texto) || !!a?.aguardandoAssuntoProcesso || !!a?.aguardandoCpfProcesso || !!a?.consultaProcessoEmCurso
     || pedidoPendente && !!respostaDuranteEspera(texto, '', true);

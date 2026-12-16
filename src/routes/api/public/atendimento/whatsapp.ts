@@ -13,6 +13,7 @@ import { anexoDoSistema, decidirEntradaWhatsApp, destinoIgnoradoWhatsApp, espera
 import type { Conversa } from '@/lib/mock-data';
 import type { AIMode } from '@/lib/atendimento';
 import { numeroWhatsAppAtendido } from '@/lib/atendimento/production-channel';
+import { registrarEcoAgente } from '@/lib/atendimento/agente-confirmacao';
 import { aplicarAck, ecoDaConfirmacao, statusDoAck, vincularEco, type StatusRecibo } from '@/lib/atendimento/recibos-whatsapp';
 import { analisavel } from '@/lib/atendimento/arquivos-drive';
 import { marcarArquivosPendentes, type ResultadoArquivoCliente } from '@/lib/atendimento/arquivo-conversa';
@@ -121,6 +122,8 @@ async function registrarRespostaManual(admin: Admin, contato: { conversa_id: str
       const c40 = c.agenteAna?.confirmacao40;
       return c40 && ecoDaConfirmacao(c, texto) ? { ...c, agenteAna: { ...c.agenteAna, confirmacao40: { ...c40, ecoEm: new Date().toISOString(), idWhatsApp: data.id } } } : c;
     }).catch(() => undefined);
+    // Mesmo cuidado para as etapas do Agente de Confirmação (15/12/2026).
+    if (registrarEcoAgente(conversa, texto, data.id)) await atualizarConversa(admin, conversaId, c => registrarEcoAgente(c, texto, data.id) ?? c).catch(() => undefined);
     return Response.json({ ok: true, sistema: true });
   }
   const agora = new Date(timestampWhatsApp(data.timestamp));

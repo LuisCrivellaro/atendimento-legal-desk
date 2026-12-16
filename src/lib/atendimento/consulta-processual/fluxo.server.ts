@@ -351,7 +351,7 @@ export async function tentarConsultaProcessual(db: Db, e: EntradaConsultaServido
     const alvo = atual.mensagens.find(m => m.id === e.mensagemId);
     const assoc = associarResposta({ automacoes, mensagem: { texto: e.texto, ...(alvo?.arquivo ? { arquivo: alvo.arquivo } : {}) }, ultimaDoEscritorio: ultimaEsc ? { idExterno: ultimaEsc.idExterno, texto: ultimaEsc.texto } : undefined, agora });
     const daAutomacao = assoc.tipo === 'ambigua' || (assoc.tipo === 'automacao' && assoc.resposta.tipo !== 'escolha_horario');
-    if (daAutomacao || (!pedidoClaro(intencao) && automacoesAguardandoResposta(automacoes, agora).length)) return 'ignorada';
+    if (daAutomacao || (!pedidoClaro(intencao) && automacoesAguardandoResposta(automacoes, agora).some(a => a.tipo !== 'agente_confirmacao'))) return 'ignorada';
   }
   if (e.fase === 'hibrido' && !(await reivindicar(db, e))) return 'ignorada';
   const { atualizarConversa } = await import('../ana.server');

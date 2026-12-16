@@ -47,6 +47,8 @@ export interface AnaState {
   lembreteConsulta?: {inicio:string;enviadoEm:string;confirmadoEm?:string | undefined} | undefined;
   /** Confirmação 40 minutos antes (rotina do servidor); reservada antes do envio, nunca reenviada. */
   confirmacao40?: import('./confirmacao-consulta').Confirmacao40 | undefined;
+  /** Agente de Confirmação (15/12/2026): versão, etapas enviadas e oferta de remarcação desta consulta. */
+  agenteConfirmacao?: import('./agente-confirmacao').EstadoAgenteConfirmacao | undefined;
   /** Lembretes de coleta (contrato e faltantes) enviados pela rotina do servidor; limite por pendência. */
   lembretesColeta?: import('./coleta').EstadoLembretesColeta | undefined;
   /** Pergunta de encerramento depois da notícia aprovada e entregue (uma vez por pedido). */

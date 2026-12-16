@@ -9,6 +9,7 @@ import { lerBiblioteca } from '../biblioteca/renderizar';
 import type { ContextoOperacional, PortasOperacionais } from './operacional';
 import { lerInstrucoes } from '../instrucoes-operacionais';
 import { nomeInternoSemAgenda } from '../nomes-contatos';
+import { agenteConfirmacaoAtivo } from '../agente-confirmacao-config';
 
 type Db = SupabaseClient<Database>;
 
@@ -20,6 +21,14 @@ export function configDoEstado(state: unknown): ConfigSecretaria {
 /** Flag efetiva: área de trabalho + chave mestra do servidor `ANNE_SECRETARIA_DESLIGADA`. */
 export function secretariaLigada(state: unknown) {
   return secretariaAtiva(configDoEstado(state), process.env['ANNE_SECRETARIA_DESLIGADA']);
+}
+
+/**
+ * Agente de Confirmação ligado para esta conta. Depende da secretaria (as respostas do cliente são lidas por ela) e da
+ * chave mestra `ANNE_AGENTE_CONFIRMACAO_DESLIGADA`.
+ */
+export function agenteConfirmacaoLigado(state: unknown) {
+  return secretariaLigada(state) && agenteConfirmacaoAtivo(configDoEstado(state).agenteConfirmacao, process.env['ANNE_AGENTE_CONFIRMACAO_DESLIGADA']);
 }
 
 /**
@@ -101,6 +110,10 @@ export function portasSupabase(db: Db, ownerId: string, conversaId: string): Por
         // Reserva o novo antes de concluir o anterior, confirma por leitura e desfaz se a conclusão falhar.
         return remarcarAgenda(db, ownerId, conversaId, atual, novo, true, new Date(), clienteAgenda(c), { revalidar: revalidarInstrucoes(db, ownerId, clienteAgenda(c).tipo), semProvisoria: true });
       },
+    },
+    avisoGrupo: async aviso => {
+      const { enfileirarAvisoGrupo } = await import('../agente-confirmacao.server');
+      await enfileirarAvisoGrupo(db, aviso);
     },
     auditar: async (acao, resumo, status) => {
       await db.rpc('registrar_audit_log', { p_ator: 'Anne', p_perfil: 'sistema', p_acao: acao, p_resumo: resumo.slice(0, 300), p_status: status });

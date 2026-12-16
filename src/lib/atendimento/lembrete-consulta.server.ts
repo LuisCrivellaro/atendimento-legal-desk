@@ -11,7 +11,7 @@ import { consultaSuspensa, situacaoConsulta } from './situacao-consulta';
 import { atualizarConversa } from './ana.server';
 import { hora } from './ana-scheduling';
 import { registrarAviso } from './avisos-equipe';
-import { secretariaLigada } from './secretaria/secretaria.server';
+import { agenteConfirmacaoLigado, secretariaLigada } from './secretaria/secretaria.server';
 import { automacaoSuspensa } from './instrucoes-operacionais';
 import { concluirEnvioRotina, contextoRotina, decidirLembreteSecretaria, motorPermiteRotina, reservarEnvioRotina } from './secretaria/rotinas';
 
@@ -49,6 +49,8 @@ export async function enviarLembretesConsulta(db: SupabaseClient<Database>, agor
     if (Date.parse(reserva.inicio) - agora.getTime() < 30 * 60000) continue;
     const contato = porConversa.get(row.id);
     const state = estados.get(row.owner_id);
+    // Agente de Confirmação ligado (15/12/2026): a mensagem de início do dia é dele.
+    if (agenteConfirmacaoLigado(state)) continue;
     // Instrução operacional vigente suspendendo lembretes: nada é enviado nem reservado (volta sozinho ao expirar).
     if (automacaoSuspensa(state, 'lembretes', agora)) continue;
     const ctxSecretaria = secretariaLigada(state) ? contextoRotina({ state, agenteAtivo: cfg.data.agente_ativo === true, canalAtivo: cfg.data.canal_ativo === 'ultramsg', contato, modoPadrao: state?.automations?.modoIA ?? defaultAutomations.modoIA }) : undefined;

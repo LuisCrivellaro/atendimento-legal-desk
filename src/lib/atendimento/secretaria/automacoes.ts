@@ -1,6 +1,7 @@
 import type { Funcionalidade } from './config';
 import { respostaConfirmacao40 } from '../confirmacao-consulta';
 import { respostaLembreteAna } from '../lembrete-consulta';
+import { etapaDaAutomacao, etapaPergunta, lerRespostaAgente } from '../agente-confirmacao';
 
 /**
  * Automações com contexto e ciclo de vida próprios (JSON do caso, sem migração).
@@ -11,6 +12,8 @@ import { respostaLembreteAna } from '../lembrete-consulta';
 export type TipoAutomacao =
   | 'confirmacao_consulta'
   | 'lembrete_consulta'
+  /** Agente de Confirmação (15/12/2026): início do dia, 3 horas e 30 minutos antes. */
+  | 'agente_confirmacao'
   | 'reagendamento'
   | 'cancelamento'
   | 'solicitacao_documentos'
@@ -33,6 +36,7 @@ export const ESTADOS_FINAIS: EstadoAutomacao[] = ['concluida', 'cancelada', 'exp
 export const ROTULOS_TIPO: Record<TipoAutomacao, string> = {
   confirmacao_consulta: 'Confirmação da consulta (40 min)',
   lembrete_consulta: 'Lembrete do dia da consulta',
+  agente_confirmacao: 'Agente de Confirmação',
   reagendamento: 'Reagendamento',
   cancelamento: 'Cancelamento',
   solicitacao_documentos: 'Solicitação de documentos',
@@ -56,6 +60,7 @@ export const ROTULOS_ESTADO: Record<EstadoAutomacao, string> = {
 export const PERMISSAO_DO_TIPO: Record<TipoAutomacao, Funcionalidade> = {
   confirmacao_consulta: 'confirmacao_consulta',
   lembrete_consulta: 'lembrete_consulta',
+  agente_confirmacao: 'confirmacao_consulta',
   reagendamento: 'reagendamento',
   cancelamento: 'cancelamento',
   solicitacao_documentos: 'solicitacao_documentos',
@@ -160,6 +165,8 @@ export type RespostaAutomacao =
   | { tipo: 'confirmar' }
   | { tipo: 'nao_pode' }
   | { tipo: 'escolha_horario'; texto: string }
+  /** Não é resposta que a automação resolva sozinha (dificuldade para entrar, atraso, cancelamento). */
+  | { tipo: 'avisar_equipe'; assunto: 'ajuda' | 'atraso' | 'cancelar' }
   | { tipo: 'documento' };
 
 export interface MensagemCliente {
@@ -168,6 +175,9 @@ export interface MensagemCliente {
   /** Arquivo guardado pelo servidor (path + salvoStart). */
   temRecibo?: boolean | undefined;
 }
+
+/** Resultado gravado na automação do Agente quando o cliente confirma; ela continua aberta para um pedido posterior. */
+export const PRESENCA_CONFIRMADA = 'presença confirmada';
 
 type Interpretador = (m: MensagemCliente, a: AutomacaoAtiva) => RespostaAutomacao | undefined;
 
@@ -181,6 +191,13 @@ const INTERPRETADORES: Partial<Record<TipoAutomacao, Interpretador>> = {
     if (m.arquivo) return undefined;
     const r = respostaLembreteAna(m.texto);
     return r === 'sim' ? { tipo: 'confirmar' } : r === 'nao' ? { tipo: 'nao_pode' } : undefined;
+  },
+  // Depois da presença confirmada, só um pedido escrito por extenso muda alguma coisa ("2" e "não" soltos, não).
+  agente_confirmacao: (m, a) => {
+    if (m.arquivo) return undefined;
+    const r = lerRespostaAgente(m.texto, etapaPergunta(etapaDaAutomacao(a.id)) && a.resultado !== PRESENCA_CONFIRMADA);
+    if (!r) return undefined;
+    return r === 'confirmar' ? { tipo: 'confirmar' } : r === 'remarcar' ? { tipo: 'nao_pode' } : { tipo: 'avisar_equipe', assunto: r };
   },
   // Reagendamento: o próprio fluxo (reagendamento.ts) decide se o texto é escolha, aceite ou outra coisa.
   reagendamento: m => (m.arquivo ? undefined : { tipo: 'escolha_horario', texto: m.texto }),

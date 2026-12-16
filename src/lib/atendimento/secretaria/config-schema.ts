@@ -39,6 +39,8 @@ export const esquemaConfigSecretaria = z.object({
     telefonesTeste: z.array(z.string().refine(numeroTesteValido, 'Número de teste: código do país + número, só dígitos.')).max(5),
     janelaEquipeHoras: z.number().int().min(1).max(720),
   }).optional(),
+  /** Agente de Confirmação (15/12/2026): tela antiga (sem o campo) preserva o que já estava gravado. */
+  agenteConfirmacao: z.object({ ativo: z.boolean() }).optional(),
 });
 
 export type EntradaConfigSecretaria = z.infer<typeof esquemaConfigSecretaria>;

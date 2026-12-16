@@ -75,30 +75,46 @@ export function decidirConfirmacaoOperacional(e: EntradaConfirmacaoOperacional, 
   // máquina de estados da tarefa (nova tentativa, conferência); reserva antiga sem tarefa nunca é repetida.
   if (c40?.inicio === inicio && (c40.enviadoEm || (c40.reservadoEm && !c40.tarefa))) return { tipo: 'ignorar', motivo: 'confirmação já enviada para esta consulta' };
   if (fase === 'cedo') return { tipo: 'aguardar', motivo: 'antes de 40 min do horário', previstaPara: previstaConfirmacao(inicio, e.antecedenciaMin) };
-  const situacao = situacaoConsulta(c).estado;
-  if (situacao === 'cancelada' || situacao === 'realizada' || situacao === 'ausente') return { tipo: 'cancelar', inicio, motivo: `consulta ${situacao === 'ausente' ? 'com ausência registrada' : situacao}` };
-  if (consultaSuspensa(c as Conversa)) return { tipo: 'cancelar', inicio, motivo: 'agenda oficial em conferência (compromisso concluído ou não encontrado no ProJuris)' };
-  if (!e.automacaoLigada) return { tipo: 'cancelar', inicio, motivo: 'confirmação desligada nas automações do escritório' };
-  if (e.permissao === 'desligado') return { tipo: 'cancelar', inicio, motivo: 'confirmação desligada pela administração' };
-  if (e.suspensaPorInstrucao) return { tipo: 'cancelar', inicio, motivo: 'suspensa por instrução operacional vigente' };
-  if (e.bloqueadoPorTeste) return { tipo: 'cancelar', inicio, motivo: 'modo de teste: só o número autorizado recebe' };
+  const impedimento = impedimentoConfirmacao(e, inicio, agora);
+  if (impedimento?.tipo === 'cancelar') return { tipo: 'cancelar', inicio, motivo: impedimento.motivo };
   const { texto, modelo } = textoConfirmacao40(inicio, agora, e.biblioteca);
+  if (impedimento) return { tipo: 'bloquear', inicio, motivo: impedimento.motivo, texto };
+  if (fase === 'perdida') return { tipo: 'bloquear', inicio, motivo: 'perdida', texto };
+  return { tipo: 'enviar', inicio, texto, ...(modelo ? { modelo } : {}) };
+}
+
+export type ImpedimentoConfirmacao = { tipo: 'cancelar'; motivo: string } | { tipo: 'bloquear'; motivo: Exclude<MotivoBloqueioConfirmacao, 'perdida'> };
+
+/**
+ * O que impede uma mensagem operacional sobre esta consulta, fora o horário. Usado pela confirmação de 40 min e pelo
+ * Agente de Confirmação (15/12/2026), para as duas rotinas terem sempre os mesmos bloqueios.
+ */
+export function impedimentoConfirmacao(e: Omit<EntradaConfirmacaoOperacional, 'antecedenciaMin' | 'biblioteca'>, inicio: string, agora: Date): ImpedimentoConfirmacao | undefined {
+  const c = e.conversa;
+  const cancelar = (motivo: string) => ({ tipo: 'cancelar' as const, motivo });
+  const bloquear = (motivo: Exclude<MotivoBloqueioConfirmacao, 'perdida'>) => ({ tipo: 'bloquear' as const, motivo });
+  const situacao = situacaoConsulta(c).estado;
+  if (situacao === 'cancelada' || situacao === 'realizada' || situacao === 'ausente') return cancelar(`consulta ${situacao === 'ausente' ? 'com ausência registrada' : situacao}`);
+  if (consultaSuspensa(c as Conversa)) return cancelar('agenda oficial em conferência (compromisso concluído ou não encontrado no ProJuris)');
+  if (!e.automacaoLigada) return cancelar('confirmação desligada nas automações do escritório');
+  if (e.permissao === 'desligado') return cancelar('confirmação desligada pela administração');
+  if (e.suspensaPorInstrucao) return cancelar('suspensa por instrução operacional vigente');
+  if (e.bloqueadoPorTeste) return cancelar('modo de teste: só o número autorizado recebe');
   // Consulta conferida na agenda oficial: recibo da reserva (ProJuris `pj:<código>` ou reserva da Anne) com o mesmo início.
-  if (c.agenteAna?.reservaCalendar?.inicio !== inicio) return { tipo: 'bloquear', inicio, motivo: 'sem_recibo', texto };
-  if (!e.contato) return { tipo: 'bloquear', inicio, motivo: 'sem_vinculo', texto };
+  if (c.agenteAna?.reservaCalendar?.inicio !== inicio) return bloquear('sem_recibo');
+  if (!e.contato) return bloquear('sem_vinculo');
   // Cancelamento/remarcação em andamento ou falha de agenda registrada (ex.: cancelamento não confirmado): "passando
   // para confirmar" poderia contradizer o que o cliente pediu. A equipe confere.
   const a = c.agenteAna;
-  if (a?.erro || a?.alteracaoConsulta === 'remarcar' || (a?.confirmacaoCancelamento && Date.parse(a.confirmacaoCancelamento.expira) > agora.getTime())) return { tipo: 'bloquear', inicio, motivo: 'pendencia_agenda', texto };
+  if (a?.erro || a?.alteracaoConsulta === 'remarcar' || (a?.confirmacaoCancelamento && Date.parse(a.confirmacaoCancelamento.expira) > agora.getTime())) return bloquear('pendencia_agenda');
   // Cliente certo: o destino é sempre o contato liberado e VINCULADO a esta conversa (`atendimento_contatos_teste`),
   // conferido de novo pelo ponto único de envio no instante da chamada (`contatoEsperado`). O telefone do cadastro pode
   // ser outro número do mesmo cliente, por isso não serve para bloquear.
-  if (bloqueioExplicitoDaEquipe(c)) return { tipo: 'bloquear', inicio, motivo: 'bloqueio_equipe', texto };
-  if (e.permissao === 'aprovacao') return { tipo: 'bloquear', inicio, motivo: 'aprovacao', texto };
-  if (!e.canalAtivo) return { tipo: 'bloquear', inicio, motivo: 'canal_inativo', texto };
-  if (e.annePausada) return { tipo: 'bloquear', inicio, motivo: 'anne_pausada', texto };
-  if (fase === 'perdida') return { tipo: 'bloquear', inicio, motivo: 'perdida', texto };
-  return { tipo: 'enviar', inicio, texto, ...(modelo ? { modelo } : {}) };
+  if (bloqueioExplicitoDaEquipe(c)) return bloquear('bloqueio_equipe');
+  if (e.permissao === 'aprovacao') return bloquear('aprovacao');
+  if (!e.canalAtivo) return bloquear('canal_inativo');
+  if (e.annePausada) return bloquear('anne_pausada');
+  return undefined;
 }
 
 /** Texto do aviso à equipe (Atendimento e Assessor). Nunca inclui dado de outro cliente. */

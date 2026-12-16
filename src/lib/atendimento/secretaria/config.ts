@@ -8,6 +8,7 @@
 import { CHAVES_TEMPLATE } from './templates';
 import { CONFIG_EVENTOS_PADRAO, type ConfigEventos } from '../eventos-processuais';
 import { CONFIG_ENCAMINHAMENTO_PADRAO, lerConfigEncaminhamento, type ConfigEncaminhamento } from './encaminhamento-config';
+import { CONFIG_AGENTE_CONFIRMACAO_PADRAO, lerConfigAgenteConfirmacao, type ConfigAgenteConfirmacao } from '../agente-confirmacao-config';
 import { CONFIG_CONSULTA_PROCESSUAL_PADRAO, lerConfigConsultaProcessual, type ConfigConsultaProcessual } from '../consulta-processual/config';
 
 /** Funcionalidades controladas pela matriz de permissões. */
@@ -127,6 +128,8 @@ export interface ConfigSecretaria {
    * automática; números de teste; janela depois da última mensagem da equipe. Independe da flag `ativa`.
    */
   consultaProcessual: ConfigConsultaProcessual;
+  /** Agente de Confirmação (15/12/2026): desligado por padrão; ligado, substitui o lembrete das 08h e a confirmação de 40 min. */
+  agenteConfirmacao: ConfigAgenteConfirmacao;
   atualizadoEm?: string | undefined;
   atualizadoPor?: string | undefined;
 }
@@ -149,6 +152,7 @@ export const CONFIG_SECRETARIA_PADRAO: ConfigSecretaria = {
   templates: {},
   encaminhamento: CONFIG_ENCAMINHAMENTO_PADRAO,
   consultaProcessual: CONFIG_CONSULTA_PROCESSUAL_PADRAO,
+  agenteConfirmacao: CONFIG_AGENTE_CONFIRMACAO_PADRAO,
 };
 
 const NIVEIS: NivelPermissao[] = ['automatico', 'aprovacao', 'desligado'];
@@ -214,6 +218,7 @@ export function lerConfigSecretaria(salvo: unknown): ConfigSecretaria {
     templates,
     encaminhamento: lerConfigEncaminhamento(s['encaminhamento']),
     consultaProcessual: lerConfigConsultaProcessual(s['consultaProcessual']),
+    agenteConfirmacao: lerConfigAgenteConfirmacao(s['agenteConfirmacao']),
     ...(typeof s['atualizadoEm'] === 'string' ? { atualizadoEm: s['atualizadoEm'] } : {}),
     ...(typeof s['atualizadoPor'] === 'string' ? { atualizadoPor: s['atualizadoPor'].slice(0, 80) } : {}),
   };

@@ -1,5 +1,6 @@
 /**
- * Registro persistente das tarefas da camada operacional (relatório do Fernando e confirmação de consulta).
+ * Registro persistente das tarefas da camada operacional (relatório do Fernando, confirmação de consulta e, desde
+ * 15/12/2026, Agente de Confirmação: mensagens ao cliente e avisos no grupo EQUIPE CS).
  * Módulo puro: estados, chaves idempotentes, política de novas tentativas e classificação de falhas. A gravação
  * fica em `tarefas.server.ts` (linhas `tarefa:*` em `ana_monitoramento`, chave primária = chave idempotente).
  *
@@ -16,7 +17,7 @@
  * - perdida: o prazo útil passou sem envio (nunca sai atrasada); equipe avisada.
  */
 
-export type TipoTarefa = 'relatorio_fernando' | 'confirmacao_consulta';
+export type TipoTarefa = 'relatorio_fernando' | 'confirmacao_consulta' | 'agente_confirmacao' | 'agente_grupo';
 export type StatusTarefa = 'pendente' | 'processando' | 'enviada' | 'entregue' | 'retentando' | 'incerta' | 'falhou' | 'bloqueada' | 'cancelada' | 'perdida';
 export type TipoFalha = 'temporaria' | 'permanente' | 'ambigua';
 
@@ -42,6 +43,12 @@ export interface ReferenciaTarefa {
   verificacao?: 'completa' | 'com_falhas' | 'incompleta' | undefined;
   /** Modelo oficial usado (confirmação). */
   modelo?: string | undefined;
+  /** Agente de Confirmação: etapa (`inicio_dia`, `tres_horas`, `trinta_min`, `remarcacao`). */
+  etapa?: string | undefined;
+  /** Aviso no grupo: evento (`nao_confirmou`, `pediu_remarcacao`, `remarcada`, `lista`), dona da conta e horário novo. */
+  evento?: string | undefined;
+  ownerId?: string | undefined;
+  novoInicio?: string | undefined;
 }
 
 export interface EventoTarefa { em: string; status: StatusTarefa; detalhe?: string | undefined }
@@ -93,6 +100,16 @@ export function chaveRelatorio(numero: string, dia: string, horario: string) {
  */
 export function chaveConfirmacao(chaveDestino: string, inicioIso: string) {
   return `${PREFIXO}confirmacao:${chaveDestino}:${new Date(inicioIso).toISOString()}`;
+}
+
+/** Agente de Confirmação: uma mensagem por telefone, consulta (início) e etapa. */
+export function chaveAgente(etapa: string, chaveDestino: string, inicioIso: string) {
+  return `${PREFIXO}agente:${etapa}:${chaveDestino}:${new Date(inicioIso).toISOString()}`;
+}
+
+/** Aviso no grupo EQUIPE CS: um por evento e referência (conversa + início, ou conta + dia da lista). */
+export function chaveAgenteGrupo(evento: string, referencia: string) {
+  return `${PREFIXO}agente-grupo:${evento}:${referencia}`;
 }
 
 export function chaveTeste(tipo: TipoTarefa, agora: Date) {

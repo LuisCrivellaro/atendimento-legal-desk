@@ -230,7 +230,7 @@ export const lerConfigSecretariaAnne = createServerFn({ method: 'GET' })
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { configConsultaEscritorio } = await import('../consulta-processual/fluxo.server');
     const { origem: consultaProcessualOrigem, ...consultaProcessual } = await configConsultaEscritorio(supabaseAdmin, ws.data?.dados ?? {}, conta);
-    return { config: { ...config, consultaProcessual }, consultaProcessualOrigem, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? '') };
+    return { config: { ...config, consultaProcessual }, consultaProcessualOrigem, podeEditar: await ehGestor(context.supabase, context.userId), chaveMestraDesligada: ['1', 'true'].includes(process.env['ANNE_SECRETARIA_DESLIGADA'] ?? ''), consultaProcessualDesligadaServidor: ['1', 'true'].includes(process.env['ANNE_CONSULTA_PROCESSUAL_DESLIGADA'] ?? ''), agenteConfirmacaoDesligadoServidor: ['1', 'true'].includes(process.env['ANNE_AGENTE_CONFIRMACAO_DESLIGADA'] ?? '') };
   });
 
 export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })
@@ -260,14 +260,17 @@ export const salvarConfigSecretariaAnne = createServerFn({ method: 'POST' })
       const cp = data.consultaProcessual;
       const cpMudou = !!cp && (cp.modo !== anterior.consultaProcessual.modo || JSON.stringify(cp.telefonesTeste) !== JSON.stringify(anterior.consultaProcessual.telefonesTeste) || cp.janelaEquipeHoras !== anterior.consultaProcessual.janelaEquipeHoras);
       const consultaProcessual = cp ? { ...cp, ...(cpMudou ? { alteradoPor: autor, alteradoEm: agoraIso } : { alteradoPor: anterior.consultaProcessual.alteradoPor, alteradoEm: anterior.consultaProcessual.alteradoEm }) } : anterior.consultaProcessual;
-      const config = lerConfigSecretaria({ ...data, ...(confirmacaoAntecedenciaDefinidaEm ? { confirmacaoAntecedenciaDefinidaEm } : {}), encaminhamento: data.encaminhamento ?? anterior.encaminhamento, consultaProcessual, aprovacoesTexto, atualizadoEm: agoraIso, atualizadoPor: autor });
+      // Agente de Confirmação: autor e data da mudança vêm do servidor; tela antiga (sem o campo) preserva o gravado.
+      const ac = data.agenteConfirmacao;
+      const agenteConfirmacao = ac && ac.ativo !== anterior.agenteConfirmacao.ativo ? { ativo: ac.ativo, alteradoPor: autor, alteradoEm: agoraIso } : anterior.agenteConfirmacao;
+      const config = lerConfigSecretaria({ ...data, ...(confirmacaoAntecedenciaDefinidaEm ? { confirmacaoAntecedenciaDefinidaEm } : {}), encaminhamento: data.encaminhamento ?? anterior.encaminhamento, consultaProcessual, agenteConfirmacao, aprovacoesTexto, atualizadoEm: agoraIso, atualizadoPor: autor });
       const dados = { ...((row.data?.dados as Record<string, unknown> | null) ?? {}), secretaria: config };
       const r = row.data
         ? await context.supabase.from('office_workspace').update({ dados: dados as unknown as Json, updated_at: new Date().toISOString() }).eq('owner_id', conta).eq('updated_at', row.data.updated_at).select('owner_id')
         : await context.supabase.from('office_workspace').insert({ owner_id: conta, dados: dados as unknown as Json }).select('owner_id');
       if (r.error) throw new Error('Não foi possível salvar a configuração.');
       if (r.data?.length) {
-        await auditar(context.supabase, autor, 'configSecretariaAnne', `Secretaria ${config.ativa ? 'ligada' : 'desligada'} · janela humana ${config.janelaPrioridadeHumanaMin} min · encaminhamento a ${config.encaminhamento.responsavel} ${config.encaminhamento.ativo ? 'ligado' : 'desligado'}, relatório ${config.encaminhamento.relatorioAtivo ? config.encaminhamento.horarios.join('/') : 'desligado'} · consulta processual ${config.consultaProcessual.modo}${config.consultaProcessual.telefonesTeste.length ? ` (+${config.consultaProcessual.telefonesTeste.length} número(s) de teste)` : ''}`);
+        await auditar(context.supabase, autor, 'configSecretariaAnne', `Secretaria ${config.ativa ? 'ligada' : 'desligada'} · janela humana ${config.janelaPrioridadeHumanaMin} min · encaminhamento a ${config.encaminhamento.responsavel} ${config.encaminhamento.ativo ? 'ligado' : 'desligado'}, relatório ${config.encaminhamento.relatorioAtivo ? config.encaminhamento.horarios.join('/') : 'desligado'} · consulta processual ${config.consultaProcessual.modo}${config.consultaProcessual.telefonesTeste.length ? ` (+${config.consultaProcessual.telefonesTeste.length} número(s) de teste)` : ''} · Agente de Confirmação ${config.agenteConfirmacao.ativo ? 'ligado' : 'desligado'}`);
         return config;
       }
     }

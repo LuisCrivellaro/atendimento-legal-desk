@@ -91,6 +91,7 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
   if (ws.error) throw new Error('Automações indisponíveis.');
   const estados = new Map((ws.data ?? []).map(w => [w.owner_id, w.dados as unknown as OfficeState]));
   const ordem = new Map(ids.map((id, i) => [id, i]));
+  const { agenteConfirmacaoLigado } = await import('./secretaria/secretaria.server');
   let envios = 0;
 
   for (const row of [...rows.data].sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0))) {
@@ -98,6 +99,8 @@ export async function enviarConfirmacoesConsulta(db: Db, agora = new Date(), rel
     const c = row.dados as unknown as Conversa;
     const state = estados.get(row.owner_id);
     const configSec = lerConfigSecretaria((state as { secretaria?: unknown } | undefined)?.secretaria);
+    // Agente de Confirmação ligado (15/12/2026): ele cuida desta consulta; o cliente nunca recebe os dois conjuntos.
+    if (agenteConfirmacaoLigado(state)) { contar('com o Agente de Confirmação'); continue; }
     const contato = porConversa.get(row.id);
     const decisao = decidirConfirmacaoOperacional({
       conversa: c,

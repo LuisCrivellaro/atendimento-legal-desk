@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/integrations/supabase/types';
 import type { DepsConfirmacao } from '../confirmacao-consulta.server';
+import type { DepsAgente } from '../agente-confirmacao.server';
 import { ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA, type EstadoCamada, type OrigemCamada, type ResultadoParte, type ValorResumo } from './camada-estado';
 
 export { ID_CAMADA, ID_INICIO_CAMADA, ID_TRAVA_CAMADA, camadaAtrasada, intervaloEsperadoMin, type EstadoCamada, type OrigemCamada } from './camada-estado';
@@ -36,6 +37,7 @@ export interface OpcoesCamada {
   relogio?: () => number;
   token?: string;
   confirmacoes?: DepsConfirmacao;
+  agente?: DepsAgente;
   relatorio?: Parameters<typeof import('../relatorio-advogado.server').enviarRelatoriosAdvogado>[2];
   estadoInstancia?: () => Promise<{ ok: true; corpo: unknown } | { ok: false; erro: string }>;
   /** Partes substituídas nos testes. `paralelo`: roda junto com as outras paralelas, antes das demais. */
@@ -121,6 +123,9 @@ async function executar(db: Db, agora: Date, opcoes: OpcoesCamada): Promise<Esta
         return (await import('../lembrete-consulta.server')).enviarLembretesConsulta(db, agora) as unknown as Promise<Record<string, unknown>>;
       },
     },
+    // Agente de Confirmação (15/12/2026): início do dia, 3 h e 30 min antes, remarcação e grupo EQUIPE CS. Só trabalha nas
+    // contas em que está ligado; nelas, a confirmação de 40 min e o lembrete das 08h não saem.
+    { nome: 'agente-confirmacao', paralelo: true, limiteMs: segundoPlano ? 20000 : 8000, executar: async () => (await import('../agente-confirmacao.server')).executarAgenteConfirmacao(db, agora, relogio, opcoes.agente) as unknown as Promise<Record<string, unknown>> },
     { nome: 'manutencao', limiteMs: 6000, executar: async () => (await import('../confirmacao-consulta.server')).manterTarefasConfirmacao(db, agora, opcoes.confirmacoes) as unknown as Promise<Record<string, unknown>> },
     // Fila do Fernando na tela do Atendimento (sem enviar nada): a verificação avança um pouco a cada execução, com
     // progresso salvo. O relatório não depende dela desde 15/12/2026: lê as conversas na hora.
