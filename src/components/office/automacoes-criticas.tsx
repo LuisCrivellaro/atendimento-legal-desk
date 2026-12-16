@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { camadaAtrasada, execucaoCortada, intervaloEsperadoMin, proximaExecucao, ROTULO_PARTE, ultimaAgendada } from '@/lib/atendimento/operacional/camada-estado';
-import { ROTULO_STATUS_TAREFA, type StatusTarefa } from '@/lib/atendimento/operacional/tarefas';
+import { ROTULO_STATUS_TAREFA, type StatusTarefa, type TipoTarefa } from '@/lib/atendimento/operacional/tarefas';
 import { enviarTesteAutomacao, executarAutomacoesAgora } from '@/lib/atendimento/operacional/automacoes.functions';
 import { EstadoServico } from './blocos';
 import { CabecalhoBloco } from './shared';
@@ -18,6 +18,7 @@ const VARIANTE: Partial<Record<StatusTarefa | keyof typeof ROTULO_RELATORIO, 'su
 // Resumo aberto/fechado com a mesma aparência em toda a tela (seta + texto em turquesa).
 // Botão com rótulo longo (nome e número): quebra a linha em vez de cortar o texto ou alargar a tela.
 const botaoLongo = 'h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left';
+const ROTULO_TESTE: Record<TipoTarefa, string> = { relatorio_fernando: 'relatório', confirmacao_consulta: 'confirmação', agente_confirmacao: 'Agente de Confirmação', agente_grupo: 'grupo EQUIPE CS' };
 const resumoClasse = 'inline-flex min-h-6 cursor-pointer list-none items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden';
 
 /**
@@ -39,7 +40,7 @@ export function AutomacoesCriticasPanel() {
     onError: e => toast.error((e as Error).message || 'Não foi possível executar agora.'),
   });
   const teste = useMutation({
-    mutationFn: (tipo: 'relatorio_fernando' | 'confirmacao_consulta') => testar({ data: { tipo } }),
+    mutationFn: (tipo: TipoTarefa) => testar({ data: { tipo } }),
     onSuccess: r => { if (r.ok) toast.success(`Teste aceito pelo WhatsApp (${r.destino}).`); else toast.error(`Teste não enviado: ${r.erro}`); void qc.invalidateQueries({ queryKey: ['automacoes-criticas'] }); },
     onError: e => toast.error((e as Error).message || 'Teste não enviado.'),
   });
@@ -50,7 +51,7 @@ export function AutomacoesCriticasPanel() {
   const cortada = d ? execucaoCortada(d.inicio, c, new Date(d.agora)) : false;
   const zap = c?.whatsapp?.estado;
   const minuto = c?.porOrigem?.minuto;
-  const confirmacoes = (d?.tarefas ?? []).filter(t => t.tipo === 'confirmacao_consulta' && !t.teste);
+  const confirmacoes = (d?.tarefas ?? []).filter(t => t.tipo !== 'relatorio_fernando' && !t.teste);
   const testes = (d?.tarefas ?? []).filter(t => t.teste).slice(0, 4);
   const geral = estadoCamada(d);
   const annePausada = !!d && d.canal.whatsapp === 'ultramsg' && !d.canal.anneConversacional;
@@ -59,7 +60,7 @@ export function AutomacoesCriticasPanel() {
       <CabecalhoBloco
         id="automacoes-criticas-titulo"
         icone={Workflow}
-        titulo="Automações críticas: confirmação 40 min antes e relatório do Fernando"
+        titulo="Automações críticas: confirmação de consulta e relatório do Fernando"
         descricao="Rodam no servidor, sem o sistema aberto, e param com a Anne pausada · atualiza a cada minuto"
       >
         {!q.error && <EstadoServico variante="pilula" estado={geral.estado} rotulo={geral.rotulo} />}
@@ -95,7 +96,7 @@ export function AutomacoesCriticasPanel() {
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Próxima prevista</dt><dd className="font-medium tabular-nums">{fmt(proximaExecucao(c, new Date(d.agora)))}</dd></div>
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">WhatsApp (UltraMsg)</dt><dd className="font-medium">{zap === 'conectado' ? 'Conectado' : zap === 'desconectado' ? 'Desconectado' : zap === 'carregando' ? 'Conectando' : c?.whatsapp ? `Não confirmado (${c.whatsapp.bruto})` : 'Não verificado'}{c?.whatsapp ? ` · ${hora(c.whatsapp.verificadoEm)}` : ''}</dd></div>
           <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Anne</dt><dd className="font-medium">{d.canal.anneConversacional ? 'Ativa' : <>Pausada <span className="font-normal text-muted-foreground">(estas automações também param)</span></>}</dd></div>
-          <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Antecedência da confirmação</dt><dd className="font-medium">{d.antecedenciaMin} min antes</dd></div>
+          <div className="min-w-0"><dt className="text-2xs text-muted-foreground">Confirmação de consulta</dt><dd className="font-medium">{d.agenteConfirmacao ? 'Agente de Confirmação ligado' : `${d.antecedenciaMin} min antes`}</dd></div>
         </dl>
 
         <div className="grid divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
@@ -119,13 +120,22 @@ export function AutomacoesCriticasPanel() {
           <section className="min-w-0" aria-label="Confirmações de consulta">
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-2">
               <h3 className="text-sm font-semibold">Confirmações de consulta (hoje)</h3>
-              <Button size="sm" variant="outline" className={botaoLongo} disabled={teste.isPending || !d.teste.numeroConfirmacao} title={d.teste.numeroConfirmacao ? undefined : 'Configure o número de teste em Automações do atendimento → Secretaria digital'} onClick={() => teste.mutate('confirmacao_consulta')}><Send />{d.teste.numeroConfirmacao ? `Enviar teste ao número de teste (${d.teste.numeroConfirmacao})` : 'Teste: configure o número de teste'}</Button>
+              <Button size="sm" variant="outline" className={botaoLongo} disabled={teste.isPending || !d.teste.numeroConfirmacao} title={d.teste.numeroConfirmacao ? undefined : 'Configure o número de teste em Automações do atendimento → Secretaria digital'} onClick={() => teste.mutate(d.agenteConfirmacao ? 'agente_confirmacao' : 'confirmacao_consulta')}><Send />{d.teste.numeroConfirmacao ? `Enviar teste ao número de teste (${d.teste.numeroConfirmacao})` : 'Teste: configure o número de teste'}</Button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-2">
+              <p className="min-w-0 basis-full text-xs text-muted-foreground sm:flex-1 sm:basis-0">{d.agenteConfirmacao ? 'As mensagens saem no início do dia, 3 horas antes e 30 minutos antes, com o link.' : 'O Agente de Confirmação está desligado. Para ligar: Automações do atendimento → Secretaria digital.'}</p>
+              <Button size="sm" variant="outline" className={botaoLongo} disabled={teste.isPending} onClick={() => { if (window.confirm('Enviar um aviso de teste ao grupo EQUIPE CS? Todos do grupo vão ver a mensagem.')) teste.mutate('agente_grupo'); }}><Send />Enviar teste ao grupo EQUIPE CS</Button>
             </div>
             <ul className="divide-y border-t">
               {d.consultasHoje.length ? d.consultasHoje.map(x => (
                 <li key={x.conversaId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                   <span><span className="font-medium tabular-nums">{hora(x.inicio)}</span> · {x.nome} · {x.telefone}</span>
-                  <span className="text-xs text-muted-foreground">confirmação às {hora(x.previstaPara)} · {x.situacao}</span>
+                  {x.agente ? (
+                    <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">{x.agente.situacao}{x.situacao ? ` · ${x.situacao}` : ''}</span>
+                      {x.agente.etapas.map(e => <span key={e.etapa} className="tabular-nums">{e.rotulo}: {e.enviadaEm ? `enviada ${hora(e.enviadaEm)}` : `a partir de ${hora(e.desde)}`}</span>)}
+                    </span>
+                  ) : <span className="text-xs text-muted-foreground">confirmação às {hora(x.previstaPara)} · {x.situacao}</span>}
                 </li>
               )) : <li className="px-4 py-2.5 text-muted-foreground">Nenhuma consulta a começar hoje.</li>}
             </ul>
@@ -136,7 +146,8 @@ export function AutomacoesCriticasPanel() {
                   {confirmacoes.map(t => (
                     <li key={t.id} className="flex flex-wrap items-center gap-2">
                       <Badge variant={VARIANTE[t.status] ?? 'secondary'}>{ROTULO_STATUS_TAREFA[t.status]}</Badge>
-                      <span className="tabular-nums">consulta {fmt(t.inicio)} · {t.telefone ?? '—'} · tentativas {t.tentativas}/{t.maxTentativas}</span>
+                      {t.etapa && <span className="font-medium">{t.etapa}</span>}
+                      <span className="tabular-nums">{t.inicio ? `consulta ${fmt(t.inicio)} · ` : ''}{t.tipo === 'agente_grupo' ? 'grupo EQUIPE CS' : t.telefone ?? '—'} · tentativas {t.tentativas}/{t.maxTentativas}</span>
                       {t.aceitaEm && <span className="text-muted-foreground">aceita {hora(t.aceitaEm)}</span>}
                       {t.entregueEm && <span className="text-muted-foreground">entregue (recibo) {hora(t.entregueEm)}</span>}
                       {(t.motivo || t.erro) && <span className="text-muted-foreground">· {t.motivo ?? t.erro}</span>}
@@ -145,7 +156,7 @@ export function AutomacoesCriticasPanel() {
                 </ul>
               </details>
             )}
-            {!!testes.length && <p className="border-t px-4 py-2 text-xs text-muted-foreground">Testes recentes: {testes.map(t => `${t.tipo === 'relatorio_fernando' ? 'relatório' : 'confirmação'} ${hora(t.previstaPara)} (${ROTULO_STATUS_TAREFA[t.status].toLowerCase()})`).join(' · ')}</p>}
+            {!!testes.length && <p className="border-t px-4 py-2 text-xs text-muted-foreground">Testes recentes: {testes.map(t => `${ROTULO_TESTE[t.tipo]} ${hora(t.previstaPara)} (${ROTULO_STATUS_TAREFA[t.status].toLowerCase()})`).join(' · ')}</p>}
           </section>
         </div>
 

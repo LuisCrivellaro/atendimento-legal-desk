@@ -55,6 +55,8 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
     // Ligar a resposta automática para todos pede confirmação explícita (a revisão da Dra. deixa de ser obrigatória).
     if (c.consultaProcessual.modo === 'automatico' && data.config.consultaProcessual.modo !== 'automatico'
       && !window.confirm('Ligar a consulta processual automática para todos os clientes? As respostas de andamento passam a sair sem a aprovação da Dra. Decisões, dúvidas jurídicas e falhas continuam indo para a equipe.')) return;
+    if (c.agenteConfirmacao.ativo && !data.config.agenteConfirmacao.ativo
+      && !window.confirm('Ligar o Agente de Confirmação? As mensagens de início do dia, 3 horas antes e 30 minutos antes passam a sair sozinhas para os clientes com consulta, e os avisos vão para o grupo EQUIPE CS. A confirmação de 40 minutos e o lembrete das 08h param. A rotina antiga do Claude precisa estar desligada, senão o cliente recebe mensagem em dobro.')) return;
     void salvarConfig();
   };
   const salvarConfig = () => executar('Salvar secretaria digital', async () => {
@@ -67,7 +69,7 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
     const aprovacoesTexto = Object.fromEntries(Object.entries(c.aprovacoesTexto).flatMap(([k, v]) => (v ? [[k, { texto: v.texto }]] : [])));
     const telefonesTeste = [...new Set(c.consultaProcessual.telefonesTeste.map(t => t.replace(/\D/g, '')).filter(Boolean))];
     if (telefonesTeste.some(t => !numeroTesteValido(t))) throw new Error('Números de teste da consulta processual: use o código do país + número, só dígitos (ex.: 5511999999999 ou 351912345678).');
-    const r = await salvar({ data: { consultaProcessual: { modo: c.consultaProcessual.modo, telefonesTeste, janelaEquipeHoras: c.consultaProcessual.janelaEquipeHoras }, encaminhamento: { ...c.encaminhamento, responsavel: c.encaminhamento.responsavel.trim() || 'Fernando', whatsapp: whatsappResponsavel, horarios }, aprovacoesTexto, eventos: { ...c.eventos, antecedenciaAudiencia: c.eventos.antecedenciaAudiencia?.trim() || null }, ativa: c.ativa, permissoes: c.permissoes, janelaPrioridadeHumanaMin: c.janelaPrioridadeHumanaMin, retornoAutomaticoHoras: c.retornoAutomaticoHoras, janelaAutomacoes: c.janelaAutomacoes, confirmacaoAntecedenciaMin: c.confirmacaoAntecedenciaMin, testeAutomacoes: c.testeAutomacoes, templates: Object.fromEntries(Object.entries(c.templates).filter(([k, v]) => (CHAVES_TEMPLATE as string[]).includes(k) && !!v?.trim())) as Record<string, string> } });
+    const r = await salvar({ data: { agenteConfirmacao: { ativo: c.agenteConfirmacao.ativo }, consultaProcessual: { modo: c.consultaProcessual.modo, telefonesTeste, janelaEquipeHoras: c.consultaProcessual.janelaEquipeHoras }, encaminhamento: { ...c.encaminhamento, responsavel: c.encaminhamento.responsavel.trim() || 'Fernando', whatsapp: whatsappResponsavel, horarios }, aprovacoesTexto, eventos: { ...c.eventos, antecedenciaAudiencia: c.eventos.antecedenciaAudiencia?.trim() || null }, ativa: c.ativa, permissoes: c.permissoes, janelaPrioridadeHumanaMin: c.janelaPrioridadeHumanaMin, retornoAutomaticoHoras: c.retornoAutomaticoHoras, janelaAutomacoes: c.janelaAutomacoes, confirmacaoAntecedenciaMin: c.confirmacaoAntecedenciaMin, testeAutomacoes: c.testeAutomacoes, templates: Object.fromEntries(Object.entries(c.templates).filter(([k, v]) => (CHAVES_TEMPLATE as string[]).includes(k) && !!v?.trim())) as Record<string, string> } });
     await qc.invalidateQueries({ queryKey: ['secretaria-config'] });
     return r;
   });
@@ -165,6 +167,18 @@ export function AnneSecretariaConfig({ respostasProntas }: { respostasProntas?: 
           <span className="block text-xs font-medium text-muted-foreground">Antecedência para o T11.2 ([antecedência])</span>
           <Input value={c.eventos.antecedenciaAudiencia ?? ''} maxLength={60} placeholder="ex.: uma hora de antecedência" disabled={!editar} onChange={e => mudar(x => ({ ...x, eventos: { ...x.eventos, antecedenciaAudiencia: e.target.value.trim() ? e.target.value : null } }))} />
         </label>
+      </div>
+      <div className="space-y-2 border-t pt-3">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Agente de Confirmação</p>
+            <p className="text-xs text-muted-foreground">No dia da consulta, manda os textos aprovados pela Dra.: no início do dia, 3 horas antes e 30 minutos antes, com o link. Registra quem confirmou, oferece dois horários da agenda a quem pede para remarcar ou não confirma e avisa o grupo EQUIPE CS.</p>
+            {data.agenteConfirmacaoDesligadoServidor && <p className="text-xs font-medium text-destructive">Desligado pelo servidor (ANNE_AGENTE_CONFIRMACAO_DESLIGADA).</p>}
+          </div>
+          <Switch checked={c.agenteConfirmacao.ativo} disabled={!editar} onCheckedChange={v => mudar(x => ({ ...x, agenteConfirmacao: { ...x.agenteConfirmacao, ativo: v } }))} aria-label="Ligar Agente de Confirmação" />
+        </div>
+        <p className="text-xs text-muted-foreground">Ligado, substitui a confirmação de 40 minutos e o lembrete das 08h. Antes de ligar, desligue a rotina "Agente de Confirmação Atendimento Inicial" no Claude: com as duas ativas, o cliente recebe cada mensagem em dobro.{c.agenteConfirmacao.alteradoEm ? <> Alterado por {c.agenteConfirmacao.alteradoPor ?? 'equipe'} em {dataHoraCurta(c.agenteConfirmacao.alteradoEm)}.</> : null}</p>
+        {c.agenteConfirmacao.ativo && (!c.ativa || c.permissoes.confirmacao_consulta !== 'automatico') && <p className="text-xs font-medium text-destructive">Para as mensagens saírem, a secretaria digital precisa estar ligada e a permissão "{FUNCIONALIDADES.confirmacao_consulta.titulo}" em Automático.</p>}
       </div>
       <div className="space-y-2 border-t pt-3">
         <div className="flex items-start justify-between gap-4">

@@ -12,6 +12,7 @@ import { nomeDoCaso, nomeRegistrado } from '../nome-cliente';
  * Painel das automações críticas (Integrações): relatório do Fernando e confirmação 40 min antes.
  * Só advogada sênior ou admin. Leitura com o cliente privilegiado no servidor (as tabelas de estado são só do
  * service role); nada de dado de cliente além do primeiro nome e dos 4 últimos dígitos do telefone.
+ * Com o Agente de Confirmação ligado, as consultas de hoje mostram as três mensagens dele no lugar da de 40 min.
  * Ações: executar agora (mesma camada, trava e tarefas idempotentes do agendador) e envio de TESTE marcado como teste,
  * só para destinatário autorizado (WhatsApp do responsável ou número de teste da administração), nunca para cliente.
  */
@@ -28,6 +29,8 @@ async function exigirGestor(supabase: Db, userId: string) {
 }
 
 const primeiroNome = (n: string | undefined) => (n ?? '').trim().split(/\s+/)[0]?.slice(0, 30) || 'Cliente';
+const ROTULO_EVENTO: Record<string, string> = { lista: 'lista do dia', nao_confirmou: 'não confirmou', pediu_remarcacao: 'pediu remarcação', remarcada: 'remarcada' };
+const ROTULO_SECAO = { confirmados: 'presença confirmada', aguardando: 'aguardando confirmação', remarcacao: 'em remarcação', cancelada: 'cancelada' } as const;
 const final4 = (t: string | null | undefined) => { const d = (t ?? '').replace(/\D/g, ''); return d ? `••••${d.slice(-4)}` : '—'; };
 
 function partesSP(d: Date) {
@@ -61,8 +64,10 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     const { listarTarefas } = await import('./tarefas.server');
     const { destinatariosRelatorio, soConfigDeGestores } = await import('../relatorio-advogado.server');
     const { lerConfigSecretaria } = await import('../secretaria/config');
-    const { decidirConfirmacaoOperacional, previstaConfirmacao } = await import('./confirmacao');
+    const { decidirConfirmacaoOperacional, impedimentoConfirmacao, previstaConfirmacao } = await import('./confirmacao');
     const { consultaNoDia } = await import('../confirmacao-consulta');
+    const { etapasDoPainel, ROTULO_ETAPA, secaoDaLista } = await import('../agente-confirmacao');
+    const { agenteConfirmacaoLigado } = await import('../secretaria/secretaria.server');
     const desde = new Date(agora.getTime() - 3 * 86400000).toISOString();
     const { ID_INICIO_CAMADA } = await import('./camada-estado');
     const [camada, relatorios, ws, lista, canal, inicio] = await Promise.all([
@@ -81,7 +86,7 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
     const proximos = await Promise.all(destinatarios.map(async d => ({ responsavel: d.responsavel, numero: final4(d.numero), horarios: d.horarios, proximos: await proximosRelatorios(d.horarios, agora) })));
     // Consultas de hoje ainda não começadas: quando a confirmação sai e se há impedimento conhecido agora.
     const hoje = ((lista.data ?? []) as unknown as { id: string; consulta: string | null }[]).filter(r => r.consulta && consultaNoDia(r.consulta, agora) && Date.parse(r.consulta) > agora.getTime());
-    let consultas: { conversaId: string; nome: string; telefone: string; inicio: string; previstaPara: string; situacao: string }[] = [];
+    let consultas: { conversaId: string; nome: string; telefone: string; inicio: string; previstaPara: string; situacao: string; agente: { situacao: string; etapas: ReturnType<typeof etapasDoPainel> } | null }[] = [];
     if (hoje.length) {
       const ids = hoje.map(r => r.id);
       const [rows, contatos] = await Promise.all([
@@ -98,15 +103,18 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
         const cfg = lerConfigSecretaria((state as { secretaria?: unknown } | undefined)?.secretaria);
         const contato = porConversa.get(r.id);
         const inicio = r.dados.consultaAgendada ?? '';
-        const d = decidirConfirmacaoOperacional({
+        const entrada = {
           conversa: r.dados, antecedenciaMin: cfg.confirmacaoAntecedenciaMin,
           automacaoLigada: (state?.automations?.lembreteConsulta ?? defaultAutomations.lembreteConsulta) !== false,
           permissao: nivelPermissao(cfg, 'confirmacao_consulta'), suspensaPorInstrucao: !!automacaoSuspensa(state, 'confirmacoes', agora),
           contato, bloqueadoPorTeste: bloqueadoPorTeste(cfg, contato), canalAtivo: canal.data?.canal_ativo === 'ultramsg',
           annePausada: canal.data?.agente_ativo === false,
-        }, agora);
+        };
+        const d = decidirConfirmacaoOperacional(entrada, agora);
+        const agente = agenteConfirmacaoLigado(state) ? { situacao: ROTULO_SECAO[secaoDaLista(r.dados) ?? 'cancelada'], etapas: etapasDoPainel(r.dados) } : null;
+        const impedido = agente ? impedimentoConfirmacao(entrada, inicio, agora)?.motivo : undefined;
         const situacao = d.tipo === 'aguardar' ? 'prevista' : d.tipo === 'enviar' ? 'saindo agora' : d.tipo === 'ignorar' ? d.motivo : d.tipo === 'cancelar' ? `não sai: ${d.motivo}` : d.motivo === 'anne_pausada' ? 'não sai: Anne pausada' : `não sai: ${d.motivo.replace(/_/g, ' ')}`;
-        return { conversaId: r.id, nome: primeiroNome(nomeRegistrado(r.dados) || nomeDoCaso({ ...r.dados, nome: r.nome })), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao };
+        return { conversaId: r.id, nome: primeiroNome(nomeRegistrado(r.dados) || nomeDoCaso({ ...r.dados, nome: r.nome })), telefone: final4(contato ?? r.dados.telefone), inicio, previstaPara: previstaConfirmacao(inicio, cfg.confirmacaoAntecedenciaMin), situacao: agente ? (impedido ? `não sai: ${impedido === 'sem_vinculo' ? 'sem número do WhatsApp vinculado' : impedido.replace(/_/g, ' ')}` : '') : situacao, agente };
       }).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio));
     }
     const cfgPrincipal = lerConfigSecretaria(((workspaces.find(w => w.owner_id === conta)?.dados) as { secretaria?: unknown } | undefined)?.secretaria);
@@ -121,9 +129,10 @@ export const lerAutomacoesCriticas = createServerFn({ method: 'GET' })
         return { id: r.id.replace(/:\d{8,}(\d{4}):/, ':••••$1:'), horario: horario ?? '', estado: e.estado, tentativas: e.tentativas, pendentes: e.pendentes ?? null, verificacao: e.verificacao ?? null, enviadoEm: e.enviadoEm ?? null, erro: e.erro ?? null, definitiva: !!e.definitiva, teste: !!e.teste };
       }),
       proximosRelatorios: proximos,
-      tarefas: tarefas.map(t => ({ id: t.id.replace(/confirmacao:(\d*)(\d{4}):/, 'confirmacao:••••$2:'), tipo: t.tipo, status: t.status, previstaPara: t.previstaPara, validaAte: t.validaAte, tentativas: t.tentativas, maxTentativas: t.maxTentativas, aceitaEm: t.aceitaEm ?? null, entregueEm: t.entregueEm ?? null, erro: t.erro ?? null, motivo: t.motivo ?? null, inicio: t.referencia.inicio ?? null, telefone: t.referencia.telefoneFinal ?? null, conversaId: t.referencia.conversaId ?? null, teste: !!t.teste, historico: t.historico.slice(-4) })),
+      tarefas: tarefas.map(t => ({ id: t.id.replace(/:\d{4,}(\d{4}):/, ':••••$1:'), tipo: t.tipo, status: t.status, previstaPara: t.previstaPara, validaAte: t.validaAte, tentativas: t.tentativas, maxTentativas: t.maxTentativas, aceitaEm: t.aceitaEm ?? null, entregueEm: t.entregueEm ?? null, erro: t.erro ?? null, motivo: t.motivo ?? null, etapa: ROTULO_ETAPA[t.referencia.etapa as keyof typeof ROTULO_ETAPA] ?? ROTULO_EVENTO[t.referencia.evento ?? ''] ?? null, inicio: t.referencia.inicio ?? null, telefone: t.referencia.telefoneFinal ?? null, conversaId: t.referencia.conversaId ?? null, teste: !!t.teste, historico: t.historico.slice(-4) })),
       consultasHoje: consultas,
       antecedenciaMin: cfgPrincipal.confirmacaoAntecedenciaMin,
+      agenteConfirmacao: agenteConfirmacaoLigado(workspaces.find(w => w.owner_id === conta)?.dados as OfficeState | undefined),
       teste: { numeroConfirmacao: cfgPrincipal.testeAutomacoes.numero ? final4(cfgPrincipal.testeAutomacoes.numero) : null, responsavel: cfgPrincipal.encaminhamento.responsavel, numeroResponsavel: final4(cfgPrincipal.encaminhamento.whatsapp) },
     };
   });
@@ -145,13 +154,15 @@ const INTERVALO_TESTE_MS = 2 * 60000;
 /**
  * Envio de teste, marcado como TESTE no texto e no registro:
  * - relatório: o relatório real do momento (só leitura da fila) para o WhatsApp do responsável configurado;
- * - confirmação: o modelo oficial preenchido com um horário fictício para o número de teste da administração.
+ * - confirmação: o modelo oficial preenchido com um horário fictício para o número de teste da administração;
+ * - Agente de Confirmação: a mensagem oficial de 3 horas antes, com nome e horário fictícios, para o mesmo número;
+ * - grupo: um aviso de teste no grupo EQUIPE CS, que confere se o sistema acha o grupo e consegue escrever nele.
  * O teste da confirmação nunca vai para número de contato de cliente; o do relatório vai para o WhatsApp do
  * responsável (da equipe). No máximo um teste de cada tipo a cada 2 minutos.
  */
 export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ tipo: z.enum(['relatorio_fernando', 'confirmacao_consulta']) }))
+  .inputValidator(z.object({ tipo: z.enum(['relatorio_fernando', 'confirmacao_consulta', 'agente_confirmacao', 'agente_grupo']) }))
   .handler(async ({ data, context }) => {
     const autor = await exigirGestor(context.supabase, context.userId);
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
@@ -183,6 +194,9 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       numero = d.numero;
       const { itens } = await pendenciasDoDestinatario(db, d, configPorOwner, agora);
       partes = textoRelatorioFernando(itens, { horario: horaSP(agora), responsavel: d.responsavel }).partes.map(p => ({ texto: `🧪 TESTE DO MANAGER ADV — não substitui o relatório das 09h/16h\n\n${p.texto}` }));
+    } else if (data.tipo === 'agente_grupo') {
+      numero = '';
+      texto = '🧪 TESTE DO MANAGER ADV\n\nAviso de teste do Agente de Confirmação. Nenhuma consulta foi alterada.';
     } else {
       if (!cfg.testeAutomacoes.numero) throw new Error('Configure o número de teste em Automações do atendimento → Secretaria digital (modo de teste) para testar a confirmação.');
       numero = cfg.testeAutomacoes.numero.startsWith('55') ? cfg.testeAutomacoes.numero : `55${cfg.testeAutomacoes.numero}`;
@@ -195,18 +209,23 @@ export const enviarTesteAutomacao = createServerFn({ method: 'POST' })
       const { lerBiblioteca } = await import('../biblioteca/renderizar');
       const ficticio = new Date(Math.ceil((agora.getTime() + 40 * 60000) / (10 * 60000)) * 10 * 60000).toISOString();
       const estado = workspaces.find(w => w.owner_id === conta)?.dados as { bibliotecaMensagens?: unknown } | undefined;
-      texto = `🧪 TESTE DO MANAGER ADV — não é uma consulta real\n\n${textoConfirmacao40(ficticio, agora, lerBiblioteca(estado?.bibliotecaMensagens)).texto}`;
+      const { textoEtapaAgente, versaoAgente } = await import('../agente-confirmacao');
+      const modelo = data.tipo === 'agente_confirmacao' ? textoEtapaAgente('tres_horas', versaoAgente(agora.toISOString(), 1), { nome: 'Cliente Teste', inicio: new Date(Math.ceil((agora.getTime() + 180 * 60000) / (10 * 60000)) * 10 * 60000).toISOString() })
+        : textoConfirmacao40(ficticio, agora, lerBiblioteca(estado?.bibliotecaMensagens)).texto;
+      if (!modelo) throw new Error('Modelo da mensagem indisponível.');
+      texto = `🧪 TESTE DO MANAGER ADV — não é uma consulta real\n\n${modelo}`;
     }
-    const tarefa = await obterOuCriarTarefa(db, novaTarefa({ id: chaveTeste(data.tipo, agora), tipo: data.tipo, previstaPara: agora.toISOString(), validaAte: new Date(agora.getTime() + 10 * 60000).toISOString(), maxTentativas: 1, referencia: { telefoneFinal: final4(numero), destinatario: autor.slice(0, 40) }, teste: true }, agora));
+    const destino = data.tipo === 'agente_grupo' ? 'grupo EQUIPE CS' : final4(numero);
+    const tarefa = await obterOuCriarTarefa(db, novaTarefa({ id: chaveTeste(data.tipo, agora), tipo: data.tipo, previstaPara: agora.toISOString(), validaAte: new Date(agora.getTime() + 10 * 60000).toISOString(), maxTentativas: 1, referencia: { ...(numero ? { telefoneFinal: final4(numero) } : {}), destinatario: autor.slice(0, 40) }, teste: true }, agora));
     const reservada = avancar(tarefa, 'processando', agora, { tentativas: 1, processandoDesde: agora.toISOString() });
     if (!(await salvarTarefa(db, tarefa, reservada))) throw new Error('Teste já em andamento.');
     const ultramsg = await import('../canais/ultramsg');
-    const r = data.tipo === 'relatorio_fernando' ? await (await import('../relatorio-advogado.server')).enviarPartesRelatorio(numero, partes, (n, t) => ultramsg.enviarTextoResponsavel(n, t)) : await ultramsg.enviarTextoTesteAutorizado(numero, texto);
+    const r = data.tipo === 'relatorio_fernando' ? await (await import('../relatorio-advogado.server')).enviarPartesRelatorio(numero, partes, (n, t) => ultramsg.enviarTextoResponsavel(n, t)) : data.tipo === 'agente_grupo' ? await ultramsg.enviarTextoGrupoEquipe(texto) : await ultramsg.enviarTextoTesteAutorizado(numero, texto);
     const final = r.ok ? avancar(reservada, 'enviada', agora, { aceitaEm: agora.toISOString(), ...(r.idExterno ? { idExterno: r.idExterno } : {}), processandoDesde: undefined }, 'teste aceito pelo WhatsApp')
       : avancar(reservada, classificarFalha(r) === 'ambigua' ? 'incerta' : 'falhou', agora, { erro: (r.erro ?? 'Envio recusado.').slice(0, 160), processandoDesde: undefined }, 'teste não confirmado');
     await salvarTarefa(db, reservada, final);
-    await db.rpc('registrar_audit_log', { p_ator: autor.slice(0, 80), p_perfil: 'gestor', p_acao: 'testeAutomacao', p_resumo: `Teste de ${data.tipo === 'relatorio_fernando' ? 'relatório do Fernando' : 'confirmação de consulta'} para ${final4(numero)}: ${r.ok ? 'aceito pelo WhatsApp' : 'não enviado'}`, p_status: r.ok ? 'sucesso' : 'erro', ...(r.ok ? {} : { p_erro: (r.erro ?? '').slice(0, 160) }) });
-    return { ok: r.ok, destino: final4(numero), erro: r.ok ? null : r.erro ?? 'Envio recusado.' };
+    await db.rpc('registrar_audit_log', { p_ator: autor.slice(0, 80), p_perfil: 'gestor', p_acao: 'testeAutomacao', p_resumo: `Teste de ${{ relatorio_fernando: 'relatório do Fernando', confirmacao_consulta: 'confirmação de consulta', agente_confirmacao: 'mensagem do Agente de Confirmação', agente_grupo: 'aviso do Agente de Confirmação' }[data.tipo]} para ${destino}: ${r.ok ? 'aceito pelo WhatsApp' : 'não enviado'}`, p_status: r.ok ? 'sucesso' : 'erro', ...(r.ok ? {} : { p_erro: (r.erro ?? '').slice(0, 160) }) });
+    return { ok: r.ok, destino, erro: r.ok ? null : r.erro ?? 'Envio recusado.' };
   });
 
 export type PainelAutomacoesCriticas = Awaited<ReturnType<typeof lerAutomacoesCriticas>>;

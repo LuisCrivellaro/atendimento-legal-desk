@@ -214,6 +214,16 @@ export function linkPerdido(e: { inicio: string; marcadaEm?: string | undefined;
   return { etapa: 'trinta_min', previstaPara: new Date(inicio - 35 * MIN).toISOString(), validaAte: new Date(inicio - 10 * MIN).toISOString() };
 }
 
+/** As três mensagens do dia para o painel: a partir de quando cada uma pode sair e quando saiu. */
+export function etapasDoPainel(c: Pick<Conversa, 'consultaAgendada' | 'agenteAna'>) {
+  const inicio = c.consultaAgendada ?? '', ms = Date.parse(inicio);
+  if (!Number.isFinite(ms)) return [];
+  const manha = new Date(`${dataAgenda(inicio)}T${String(Math.floor(JANELA_INICIO_DIA.de / 60)).padStart(2, '0')}:${String(JANELA_INICIO_DIA.de % 60).padStart(2, '0')}:00-03:00`).toISOString();
+  const etapas = estadoAgente(c, inicio)?.etapas ?? {};
+  const desde: Record<EtapaAgente, string> = { inicio_dia: manha, tres_horas: new Date(ms - 190 * MIN).toISOString(), trinta_min: new Date(ms - 35 * MIN).toISOString() };
+  return ETAPAS_AGENTE.map(etapa => ({ etapa, rotulo: ROTULO_ETAPA[etapa], desde: desde[etapa], enviadaEm: etapas[etapa]?.enviadoEm ?? null }));
+}
+
 const presencaRegistrada = (c: Pick<Conversa, 'consultaAgendada' | 'agenteAna'>) => situacaoConsulta(c).estado === 'confirmada' || !!estadoAgente(c, c.consultaAgendada)?.confirmadoEm;
 const primeiroEnvio = (e: EstadoAgenteConfirmacao) => Math.min(...ETAPAS_AGENTE.map(x => Date.parse(e.etapas[x]?.enviadoEm ?? '')).filter(Number.isFinite));
 
