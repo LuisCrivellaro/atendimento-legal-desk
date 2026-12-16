@@ -152,9 +152,33 @@ describe('consulta provisória que não entra no ProJuris', () => {
         }) }
         : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { estado: { itens: [{ codigoExterno: 'manageradv:consulta:c9:1', conversaId: 'c9', inicioMs: H(14), fimMs: H(14, 30), criadaEm: 'x' }] } }, error: null }) }) }), update: () => ({ eq: () => ({ eq: () => liberar }) }) },
     };
-    expect(await sincronizarReservasPendentes(db as never)).toBe(0);
+    expect(await sincronizarReservasPendentes(db as never, new Date(H(10)))).toBe(0);
     expect(conversa.avisosEquipe).toEqual([expect.objectContaining({ id: 'pendencia-projuris:manageradv:consulta:c9:1', tipo: 'projuris', prioridade: true })]);
     expect(conversa.avisosEquipe?.[0]?.texto).toContain('14:00');
+  });
+
+  // Caso real (15/12/2026): consulta de 01/12 com o horário ocupado no ProJuris, tentada a cada 5 min por duas semanas.
+  it('consulta que já passou há mais de 24 h não é tentada de novo nem segura a trava da agenda; a equipe é avisada uma vez', async () => {
+    const reserva = { id: 'evento-google', inicio: new Date(H(14)).toISOString(), fim: new Date(H(14, 30)).toISOString(), pendenteProjuris: { titulo: 'Consulta', descricao: 'x', codigoExterno: 'manageradv:consulta:c9:1' } };
+    let conversa = { id: 'c9', timeline: [], avisosEquipe: [], agenteAna: { reservaCalendar: reserva } } as unknown as Conversa;
+    mocks.atualizar.mockImplementation(async (_db: unknown, _id: string, f: (c: Conversa) => Conversa) => { conversa = f(conversa); return conversa; });
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    const db = {
+      rpc,
+      from: (tabela: string) => tabela === 'casos'
+        ? { select: () => ({ gte: () => ({ not: async () => ({ data: [{ id: 'c9', owner_id: 'dono', dados: conversa }], error: null }) }) }) }
+        : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) },
+    };
+    const depois = new Date(H(14, 30) + 24 * 3600000 + 60000);
+    expect(await sincronizarReservasPendentes(db as never, depois)).toBe(0);
+    expect(await sincronizarReservasPendentes(db as never, depois)).toBe(0);
+    expect(mocks.chamar).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(mocks.atualizar).toHaveBeenCalledTimes(1);
+    expect(conversa.avisosEquipe).toEqual([expect.objectContaining({ id: 'pendencia-projuris:manageradv:consulta:c9:1', prioridade: true })]);
+    expect(conversa.avisosEquipe?.[0]?.texto).toContain('não tenta mais');
+    // O recibo da conversa continua como estava: nada é apagado.
+    expect(conversa.agenteAna?.reservaCalendar).toEqual(reserva);
   });
 });
 

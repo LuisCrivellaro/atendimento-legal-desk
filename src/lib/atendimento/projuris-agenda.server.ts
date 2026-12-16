@@ -386,6 +386,12 @@ export async function remarcarAgenda(
   return nova;
 }
 
+/**
+ * Depois deste tempo do fim da consulta, a provisória não é mais lançada no ProJuris. Uma consulta de 01/12/2026, com o
+ * horário ocupado lá, era tentada a cada 5 min e segurava a trava da agenda em que a Anne reserva (15/12/2026).
+ */
+export const LIMITE_LANCAMENTO_TARDIO_MS = 24 * 3600000;
+
 /** Lança no ProJuris as consultas reservadas só no Google enquanto ele estava fora. Idempotente por codigoExterno. */
 export async function sincronizarReservasPendentes(db: Db, agora = new Date()): Promise<number> {
   // 15/12/2026: a consulta abria o JSON de todas as conversas a cada 5 min, e esta etapa falhava com o banco lento. Agora
@@ -405,6 +411,14 @@ export async function sincronizarReservasPendentes(db: Db, agora = new Date()): 
     const pend = reserva?.pendenteProjuris;
     if (!reserva || !pend) continue;
     try {
+      if (agora.getTime() > Date.parse(reserva.fim) + LIMITE_LANCAMENTO_TARDIO_MS) {
+        const aviso = `pendencia-projuris:${pend.codigoExterno}`;
+        if ((row.dados as { avisosEquipe?: { id: string }[] } | null)?.avisosEquipe?.some(a => a.id === aviso)) continue;
+        const quando = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(reserva.inicio));
+        await atualizarConversa(db, row.id, x => registrarAviso(x, { id: aviso, tipo: 'projuris', prioridade: true, criadoEm: agora.toISOString(),
+          texto: `Consulta de ${quando} confirmada ao cliente quando o ProJuris estava fora não entrou no ProJuris, e o horário já passou. O sistema não tenta mais; registrar no ProJuris, se for o caso.` }));
+        continue;
+      }
       const r = await reservarCompromisso(db, row.owner_id, { titulo: pend.titulo, inicioMs: Date.parse(reserva.inicio), fimMs: Date.parse(reserva.fim), codigoExterno: pend.codigoExterno, descricao: pend.descricao });
       if (!r.ok) {
         console.error('Pendência ProJuris não lançada', r.motivo);

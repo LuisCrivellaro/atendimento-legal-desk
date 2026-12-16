@@ -35,6 +35,13 @@ async function montarProdutividade(db:Leitor,casos:Record<string,unknown>[],work
  const revisoes=workspaces.flatMap(w=>Object.values((w.casos??{}) as Record<string,{revisoes?:{porNome:string;acao:string;em:string}[]}>).flatMap(c=>c?.revisoes??[]));
  return {linhas:produtividade({aprovacoes,mensagens,revisoes},agora),erro:false,janelaDias:JANELA_PRODUTIVIDADE_DIAS,semAutor:aprovacoes.filter(a=>!a.pessoa).length};
 }
+/** Casos com alguma aprovação de checklist registrada (vigente ou não; quem decide se vale é material_status). */
+async function casosComChecklistAprovada(){
+ const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+ const {emPaginas}=await import('@/lib/atendimento/conversas-lote.server');
+ const linhas=await emPaginas((de,ate)=>supabaseAdmin.from('legal_approvals').select('caso_id').eq('kind','checklist').order('id').range(de,ate),'Não foi possível atualizar o painel.',1000);
+ return new Set(linhas.map(l=>l.caso_id));
+}
 export const officeDashboard = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const roles=await context.supabase.from('user_roles').select('role').eq('user_id',context.userId);
  if(roles.error)throw new Error('Não foi possível conferir o acesso ao painel.');
@@ -58,7 +65,11 @@ export const officeDashboard = createServerFn({method:'GET'}).middleware([requir
   if(cases.error||workspaces.error||profiles.error||checklist.error)throw new Error('Não foi possível atualizar o painel.');
   // Aprovação lida com o login de quem pede (A15): material_status confere o papel de quem está logado, e com o acesso
   // do servidor (sem pessoa) ele recusava todos os casos, e o Painel da sênior mostrava "checklists aprovadas" = 0.
-  const statuses=soConversas?[]:await Promise.all((cases.data??[]).map(c=>context.supabase.rpc('material_status',{p_case:c.id})));
+  // 15/12/2026: só os casos com checklist aprovada registrada são perguntados. Sem registro em legal_approvals a regra
+  // do banco (material_approved) sempre devolve false, e uma chamada por caso (415 por minuto em cada tela aberta)
+  // sobrecarregava o banco a ponto de o monitor da Anne perder ciclos.
+  const comAprovacao=soConversas?new Set<string>():await casosComChecklistAprovada();
+  const statuses=await Promise.all((cases.data??[]).map(c=>comAprovacao.has(c.id)?context.supabase.rpc('material_status',{p_case:c.id}):null));
   // A16: quem revisa cada caso (designação da fila de minutas), para o aviso ir só a quem foi designado. Sem leitura,
   // o aviso vai a todos que revisam.
   const designados=soConversas?null:await client.from('draft_review_assignments').select('caso_id,lawyer_id').then(r=>r.error?null:r.data,()=>null);

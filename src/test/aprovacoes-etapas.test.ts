@@ -116,21 +116,33 @@ describe('A15 · Painel da sênior com a aprovação real', () => {
   it('material_status é lido com o login de quem pede, mesmo vendo o escritório inteiro', async () => {
     const rpc = vi.fn(async () => ({ data: { checklist: true, draft: false }, error: null }));
     const tabela = (dados: unknown[]) => {
-      const q = { select: () => q, order: () => q, eq: () => q, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: dados, error: null }).then(ok) };
+      const q = { select: () => q, order: () => q, eq: () => q, range: () => q, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: dados, error: null }).then(ok) };
       return q;
     };
     const linhas: Record<string, unknown[]> = {
       user_roles: [{ role: 'advogada_senior' }],
-      casos: [{ id: 'c1', owner_id: 'outra', nome: 'Cliente', etapa: 'producao', updated_at: '2026-12-08T10:00:00Z', etapaPipeline: 3 }],
-      office_workspace: [], profiles: [], checklist_itens: [],
+      casos: ['c1', 'c2', 'c3'].map(id => ({ id, owner_id: 'outra', nome: 'Cliente', etapa: 'producao', updated_at: '2026-12-08T10:00:00Z', etapaPipeline: 3 })),
+      office_workspace: [], profiles: [], checklist_itens: [], legal_approvals: [{ caso_id: 'c1' }, { caso_id: 'c1' }],
     };
     const fromAdmin = vi.fn((t: string) => tabela(linhas[t] ?? []));
     Object.assign(admin, { from: fromAdmin, rpc: admin.rpc });
     const contexto = { userId: 'senior', supabase: { from: (t: string) => tabela(linhas[t] ?? []), rpc } };
     const painel = await (officeDashboard as unknown as (a: { context: unknown }) => Promise<{ cases: { checklistApproved: boolean }[] }>)({ context: contexto });
     expect(rpc).toHaveBeenCalledWith('material_status', { p_case: 'c1' });
+    // 15/12/2026: caso sem aprovação registrada não gasta uma chamada ao banco (eram 415 por minuto em cada tela).
+    expect((rpc.mock.calls as unknown as [string][]).filter(([nome]) => nome === 'material_status')).toHaveLength(1);
     expect(admin.rpc).not.toHaveBeenCalled();
-    expect(painel.cases[0]?.checklistApproved).toBe(true);
+    expect(painel.cases.map(c => c.checklistApproved)).toEqual([true, false, false]);
+  });
+  it('falha ao ler as aprovações não mostra zero: o painel avisa e mantém o que estava na tela', async () => {
+    const tabela = (dados: unknown[], error: unknown = null) => {
+      const q = { select: () => q, order: () => q, eq: () => q, range: () => q, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: error ? null : dados, error }).then(ok) };
+      return q;
+    };
+    const linhas: Record<string, unknown[]> = { user_roles: [{ role: 'advogada_senior' }] };
+    Object.assign(admin, { from: (t: string) => tabela(linhas[t] ?? [], t === 'legal_approvals' ? new Error('fora') : null), rpc: admin.rpc });
+    const contexto = { userId: 'senior', supabase: { from: (t: string) => tabela(linhas[t] ?? []), rpc: async () => ({ data: null, error: null }) } };
+    await expect((officeDashboard as unknown as (a: { context: unknown }) => Promise<unknown>)({ context: contexto })).rejects.toThrow('Não foi possível atualizar o painel.');
   });
 });
 
