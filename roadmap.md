@@ -185,7 +185,7 @@ Implementado e testado com mocks; nada publicado, nada enviado ao Lovable, rotin
 
 ## UltraMsg restrito — 27/10/2026
 - [x] Retirar Telegram dos controles e recebimento (410); recebimento removido no Telegram, contato antigo bloqueado, históricos e Claude preservados.
-- [x] Restringir entrada, liberação e envio UltraMsg a 11999600306 e 11942074361; entrada geral fechada e outros contatos bloqueados. 357 testes aprovados e compilação limpa.
+- [x] Restringir entrada, liberação e envio UltraMsg a dois números autorizados da equipe; entrada geral fechada e outros contatos bloqueados. 357 testes aprovados e compilação limpa.
 - [x] Ambos vinculados à conta da Dra.; UltraMsg e Ana ativos, recebimento registrado HTTP 200 e instância authenticated, sem envio fictício.
 - [ ] Disponibilizar alterações publicadas e confirmar nova mensagem real — publicação e mensagem externa pendentes.
 

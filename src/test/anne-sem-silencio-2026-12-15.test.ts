@@ -212,8 +212,8 @@ describe('casos reais de 15/12/2026 em produção', () => {
     await expect(conferirAcessoProjuris(ok, undefined, negado)).resolves.toBeUndefined();
   });
   it('código de caso no nome salvo identifica o cliente da casa', () => {
-    for (const n of ['RT 031 - Isabel', 'AC 137 - Giovana', 'Ac 346 Claudia', 'AC - 293- Kelly', 'RT - 067 - VICTORIA', 'RT 33 + AC 409- Giuliano', 'AC 147 /400 - Katia']) expect(codigoDeCasoNoNome(n)).toBe(true);
-    for (const n of ['Isabel', 'Artur 31', 'Academia 24h', 'Dra. Sheila', '', undefined, '+55 11 97850-6319']) expect(codigoDeCasoNoNome(n)).toBe(false);
+    for (const n of ['RT 001 - Fulana', 'AC 102 - Beltrana', 'Ac 203 Sicrana', 'AC - 304- Fulana', 'RT - 005 - BELTRANA', 'RT 06 + AC 407- Sicrano', 'AC 108 /409 - Fulana']) expect(codigoDeCasoNoNome(n)).toBe(true);
+    for (const n of ['Fulana', 'Beltrano 31', 'Academia 24h', 'Dra. Fulana', '', undefined, '+55 11 90000-0000']) expect(codigoDeCasoNoNome(n)).toBe(false);
     const rel = (texto: string, salvo: boolean) => relacionamentoAna(conversa([texto]), '5588900000000', 'ultramsg', FORA, 0, salvo);
     expect(rel('Bom dia', true)).toMatchObject({ situacao: 'incerto', consultaInicial: false });
     expect(rel('Bom dia', false)).toMatchObject({ situacao: 'novo_lead', consultaInicial: true });
